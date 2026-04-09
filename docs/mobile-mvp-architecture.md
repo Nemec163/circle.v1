@@ -1508,6 +1508,20 @@ Rules for OTA updates:
 - crash and performance review
 - staging load and resilience testing
 - API and upload retry hardening
+
+## Supporting Operational Docs
+
+- [Seed Content Plan](./seed-content-plan.md)
+- [Community Guidelines](./moderation/community-guidelines.md)
+- [Moderator Escalation Guide](./moderation/escalation-guide.md)
+- [Moderation Ownership Model](./moderation/ownership-model.md)
+- [App Review Strategy](./release/app-review-strategy.md)
+- [Private Beta Smoke Checklist](./release/private-beta-smoke-checklist.md)
+- [Store Metadata Draft](./release/store-metadata-draft.md)
+- [Sentry Setup And Activation](./operations/sentry-setup.md)
+- [Everything Is Down Runbook](./operations/everything-is-down-runbook.md)
+- [Privacy Policy Draft](./policies/privacy-policy-draft.md)
+- [Terms Of Service Draft](./policies/terms-of-service-draft.md)
 - analytics batching + rollups
 - App Store privacy/compliance checklist
 - full accessibility audit

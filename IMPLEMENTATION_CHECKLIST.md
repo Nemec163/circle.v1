@@ -460,14 +460,18 @@ Done when:
 
 ### 3.4 Moderation Policy And Ownership
 
-- [!] Write community guidelines
-- [!] Write moderator escalation guide
-- [!] Decide moderation ownership:
+- [x] Write community guidelines
+- [x] Write moderator escalation guide
+- [x] Decide moderation ownership:
   - who reviews
   - timezone
   - night/weekend plan
 
-Blocked by: operational policy writing + staffing decisions outside the codebase.
+Reference docs:
+
+- `docs/moderation/community-guidelines.md`
+- `docs/moderation/escalation-guide.md`
+- `docs/moderation/ownership-model.md`
 
 Done when:
 
@@ -499,20 +503,25 @@ Goal: safe, honest beta release for a limited external cohort.
 - [x] Upload status screen polished
 - [x] `/uploads` recovery flow works
 - [x] Self-visible shadow validated
-- [!] App Review / reviewer-safe strategy chosen
+- [x] App Review / reviewer-safe strategy chosen
 - [!] Permission flow validated
 - [x] Empty state UX validated
 - [x] Support inbox live
-- [!] Store metadata/assets drafted enough for the next step
+- [x] Store metadata/assets drafted enough for the next step
 - [!] Basic crash reporting active
 - [x] Rollback path understood
 
 Blocked by:
 - seed content production + moderation signoff
-- App Review / reviewer-safe operating decision
 - physical-device permission + push QA
-- store metadata / marketing asset drafting
 - Sentry wiring is in code for API + mobile, but production/private-beta DSNs and project provisioning are still required
+
+Reference docs:
+
+- `docs/release/app-review-strategy.md`
+- `docs/release/store-metadata-draft.md`
+- `docs/release/private-beta-smoke-checklist.md`
+- `docs/operations/sentry-setup.md`
 
 ### Nice To Have, Not Required For Private Beta
 
@@ -564,11 +573,11 @@ Public launch exit criteria:
 
 ### Before public launch
 
-- [ ] Privacy Policy text + URL
-- [ ] Terms of Service text + URL
-- [ ] Community Guidelines text
-- [ ] moderator escalation guide
-- [ ] “everything is down” runbook
+- [-] Privacy Policy text + URL
+- [-] Terms of Service text + URL
+- [x] Community Guidelines text
+- [x] moderator escalation guide
+- [x] “everything is down” runbook
 - [ ] final App Store / Play metadata assets
 
 ---

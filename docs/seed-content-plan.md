@@ -19,3 +19,14 @@ Date: 2026-04-09
 - Count: 30-50 before first tester.
 - Status: every seed clip must be playable and moderation-reviewed.
 - Owner: one named internal owner signs off the inventory before invites go out.
+
+## Signoff Evidence
+
+- admin queue confirms clips are approved or otherwise in the intended visible state
+- feed returns non-empty playable inventory for a clean anonymous session
+- at least one recent device smoke run confirms seeded content renders as expected
+
+## Related Docs
+
+- [App Review Strategy](./release/app-review-strategy.md)
+- [Private Beta Smoke Checklist](./release/private-beta-smoke-checklist.md)
