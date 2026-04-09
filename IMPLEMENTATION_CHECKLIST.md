@@ -366,8 +366,8 @@ Done when:
 
 ### 2.5 Mux Webhook + Reconciliation
 
-- [ ] Implement webhook verification
-- [ ] Persist upload/asset transitions
+- [x] Implement webhook verification
+- [!] Persist upload/asset transitions
 - [ ] Add reconciliation job
 - [ ] Add stale upload cleanup job
 
@@ -398,7 +398,7 @@ Done when:
 
 - [!] Upload lifecycle tests
 - [!] Recovery tests
-- [ ] Webhook verification tests
+- [x] Webhook verification tests
 - [ ] Mobile smoke:
   - record
   - upload

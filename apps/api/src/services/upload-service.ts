@@ -18,6 +18,7 @@ type StoredUpload = {
   sessionId: string;
   provider: 'mux' | 'stub';
   providerUploadId: string;
+  providerAssetId: string | null;
   status: UploadLifecycleStatus;
   moderationStatus: UploadModerationStatus;
   expiresAt: string;
@@ -38,6 +39,7 @@ export interface UploadService {
     sessionId: string,
     uploadId: string,
   ): Promise<UploadStatus | null>;
+  processMuxWebhook(event: MuxWebhookEvent): Promise<boolean>;
 }
 
 export class UploadServiceError extends Error {
@@ -69,6 +71,26 @@ type UploadProviderResult = {
 interface UploadProvider {
   createUpload(uploadId: string): Promise<UploadProviderResult>;
 }
+
+type MuxPlaybackId = {
+  id?: string;
+  policy?: string;
+};
+
+type MuxWebhookEvent = {
+  type: string;
+  data: {
+    id?: string;
+    upload_id?: string;
+    passthrough?: string;
+    duration?: number;
+    playback_ids?: MuxPlaybackId[];
+    errors?: {
+      type?: string;
+      messages?: string[];
+    };
+  };
+};
 
 type UploadServiceOptions = {
   now?: () => Date;
@@ -109,6 +131,7 @@ export function createUploadService(
         sessionId,
         provider: providerUpload.provider,
         providerUploadId: providerUpload.providerUploadId,
+        providerAssetId: null,
         status: 'waiting_for_upload',
         moderationStatus: 'under_review',
         expiresAt: providerUpload.expiresAt,
@@ -175,13 +198,62 @@ export function createUploadService(
 
       return toUploadStatus(syncUploadState(nextUpload, now));
     },
+    async processMuxWebhook(event) {
+      const upload = resolveMuxUpload(event, uploadsById);
+
+      if (!upload) {
+        return false;
+      }
+
+      const timestamp = now().toISOString();
+      upload.updatedAt = timestamp;
+
+      if (event.data.id) {
+        upload.providerAssetId = event.data.id;
+      }
+
+      if (event.type === 'video.asset.ready') {
+        const playbackId = event.data.playback_ids?.find(
+          (entry) => entry.policy === 'public' && entry.id,
+        )?.id;
+
+        upload.status = 'ready';
+        upload.failureCode = null;
+        upload.failureMessage = null;
+        upload.playbackUrl = playbackId
+          ? `https://stream.mux.com/${playbackId}.m3u8`
+          : null;
+        upload.posterUrl = playbackId
+          ? `https://image.mux.com/${playbackId}/thumbnail.jpg?time=1`
+          : null;
+        return true;
+      }
+
+      if (event.type === 'video.asset.errored') {
+        upload.status = 'failed';
+        upload.failureCode = event.data.errors?.type ?? 'mux_asset_errored';
+        upload.failureMessage =
+          event.data.errors?.messages?.[0] ??
+          'Mux could not finish processing the uploaded asset.';
+        return true;
+      }
+
+      if (event.type === 'video.asset.created') {
+        upload.status = 'processing';
+        upload.failureCode = null;
+        upload.failureMessage = null;
+        return true;
+      }
+
+      return false;
+    },
   };
 }
 
 function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
   if (env.MUX_TOKEN_ID && env.MUX_TOKEN_SECRET) {
     return {
-      async createUpload() {
+      async createUpload(uploadId) {
         const response = await fetch('https://api.mux.com/video/v1/uploads', {
           method: 'POST',
           headers: {
@@ -193,6 +265,7 @@ function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
           body: JSON.stringify({
             cors_origin: '*',
             new_asset_settings: {
+              passthrough: uploadId,
               playback_policies: ['public'],
               video_quality: 'basic',
             },
@@ -295,6 +368,31 @@ function syncUploadState(upload: StoredUpload, now: () => Date): StoredUpload {
   }
 
   return upload;
+}
+
+function resolveMuxUpload(
+  event: MuxWebhookEvent,
+  uploadsById: Map<string, StoredUpload>,
+) {
+  const eventUploadId = event.data.upload_id;
+  const passthroughUploadId = event.data.passthrough;
+  const eventAssetId = event.data.id;
+
+  for (const upload of uploadsById.values()) {
+    if (upload.provider !== 'mux') {
+      continue;
+    }
+
+    if (
+      (eventUploadId && upload.providerUploadId === eventUploadId) ||
+      (passthroughUploadId && upload.uploadId === passthroughUploadId) ||
+      (eventAssetId && upload.providerAssetId === eventAssetId)
+    ) {
+      return upload;
+    }
+  }
+
+  return null;
 }
 
 function isActiveUpload(status: UploadLifecycleStatus) {

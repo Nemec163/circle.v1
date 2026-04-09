@@ -8,6 +8,7 @@ import { registerNotificationRoutes } from './notifications.js';
 import { registerReportRoutes } from './reports.js';
 import { registerSessionRoutes } from './session.js';
 import { registerUploadRoutes } from './uploads.js';
+import { registerWebhookRoutes } from './webhooks.js';
 
 export async function registerRoutes(app: FastifyInstance) {
   app.get('/health', async () => ({
@@ -23,6 +24,7 @@ export async function registerRoutes(app: FastifyInstance) {
   await app.register(registerNotificationRoutes, {
     prefix: '/v1/notifications',
   });
+  await app.register(registerWebhookRoutes, { prefix: '/v1/webhooks' });
   await app.register(registerReportRoutes, { prefix: '/v1/reports' });
   await app.register(registerModerationRoutes, { prefix: '/v1/moderation' });
   await app.register(registerAnalyticsRoutes, { prefix: '/v1/analytics' });
