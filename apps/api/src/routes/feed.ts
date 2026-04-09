@@ -1,0 +1,15 @@
+import type { FastifyInstance } from 'fastify';
+
+import { requireSession } from '../lib/auth.js';
+
+export async function registerFeedRoutes(app: FastifyInstance) {
+  app.get('/next', async (request, reply) => {
+    const session = requireSession(app.services, request, reply);
+
+    if (!session) {
+      return reply;
+    }
+
+    return app.services.feed.getNext(session.id);
+  });
+}

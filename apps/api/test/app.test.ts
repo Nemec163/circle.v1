@@ -1,0 +1,138 @@
+import { describe, expect, it } from 'vitest';
+
+import { buildApp } from '../src/app.js';
+
+const baseEnv = {
+  NODE_ENV: 'test' as const,
+  LOG_LEVEL: 'silent' as const,
+  API_HOST: '127.0.0.1',
+  API_PORT: 3001,
+  API_BASE_URL: 'http://localhost:3001',
+  CORS_ORIGINS: 'http://localhost:3000',
+  DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+  REDIS_URL: 'redis://localhost:6379',
+  MUX_TOKEN_ID: '',
+  MUX_TOKEN_SECRET: '',
+  MUX_WEBHOOK_SECRET: '',
+  SENTRY_DSN: '',
+  ADMIN_SESSION_SECRET: 'test-secret',
+  ADMIN_ALLOWED_GOOGLE_DOMAIN: '',
+  ADMIN_ALLOWED_EMAILS: '',
+  GOOGLE_CLIENT_ID: '',
+  GOOGLE_CLIENT_SECRET: '',
+  RUNTIME_MAX_RECORDING_DURATION_SECONDS: 30,
+  RUNTIME_MAX_UPLOAD_SIZE_MB: 200,
+  RUNTIME_FEED_BATCH_SIZE: 3,
+  RUNTIME_PREFETCH_DEPTH: 1,
+  RUNTIME_UPLOADS_ENABLED: true,
+  RUNTIME_FEED_ENABLED: true,
+  RUNTIME_SHADOW_PUBLISH_MODE: 'manual',
+  RUNTIME_PLAYBACK_FALLBACK_POLICY: 'mp4-first',
+  RUNTIME_MAINTENANCE_BANNER_TEXT: '',
+  RUNTIME_MINIMUM_APP_VERSION: '1.0.0',
+  RUNTIME_FEATURE_FLAGS: 'videoFallback',
+  SEED_VIDEO_ONE_URL: 'https://example.com/video-1.mp4',
+  SEED_VIDEO_ONE_POSTER_URL: 'https://example.com/poster-1.jpg',
+  SEED_VIDEO_TWO_URL: 'https://example.com/video-2.mp4',
+  SEED_VIDEO_TWO_POSTER_URL: 'https://example.com/poster-2.jpg',
+  SEED_VIDEO_THREE_URL: 'https://example.com/video-3.mp4',
+  SEED_VIDEO_THREE_POSTER_URL: 'https://example.com/poster-3.jpg',
+};
+
+describe('circle api', () => {
+  it('creates anonymous sessions and returns health/config payloads', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    const health = await app.inject({ method: 'GET', url: '/health' });
+    expect(health.statusCode).toBe(200);
+    expect(health.json()).toMatchObject({
+      ok: true,
+      service: 'circle-api',
+    });
+
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+
+    expect(sessionResponse.statusCode).toBe(201);
+    expect(sessionResponse.json()).toMatchObject({
+      token: expect.any(String),
+      session: {
+        id: expect.any(String),
+      },
+    });
+
+    const config = await app.inject({ method: 'GET', url: '/v1/config' });
+    expect(config.statusCode).toBe(200);
+    expect(config.json()).toMatchObject({
+      recording: {
+        maxDurationSeconds: 30,
+      },
+      feed: {
+        batchSize: 3,
+      },
+      features: {
+        feedEnabled: true,
+        uploadsEnabled: true,
+      },
+    });
+
+    await app.close();
+  });
+
+  it('serves feed items without immediate repeats for a session', async () => {
+    const app = await buildApp({ env: baseEnv });
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = sessionResponse.json();
+
+    const first = await app.inject({
+      method: 'GET',
+      url: '/v1/feed/next',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const second = await app.inject({
+      method: 'GET',
+      url: '/v1/feed/next',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(first.statusCode).toBe(200);
+    expect(second.statusCode).toBe(200);
+    expect(first.json().item.id).not.toBe(second.json().item.id);
+
+    await app.close();
+  });
+
+  it('returns an intentional empty state when inventory is missing', async () => {
+    const env = {
+      ...baseEnv,
+      SEED_VIDEO_ONE_URL: undefined,
+      SEED_VIDEO_TWO_URL: undefined,
+      SEED_VIDEO_THREE_URL: undefined,
+    };
+    const app = await buildApp({ env });
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = sessionResponse.json();
+
+    const feed = await app.inject({
+      method: 'GET',
+      url: '/v1/feed/next',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(feed.statusCode).toBe(200);
+    expect(feed.json()).toMatchObject({
+      item: null,
+      emptyReason: 'inventory_empty',
+    });
+
+    await app.close();
+  });
+});

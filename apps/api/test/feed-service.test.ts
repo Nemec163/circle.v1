@@ -1,0 +1,145 @@
+import { loadApiEnv } from '@circle/config';
+import { describe, expect, it } from 'vitest';
+
+import {
+  createFeedService,
+  type FeedCacheAdapter,
+} from '../src/services/feed-service.js';
+
+describe('createFeedService', () => {
+  const env = loadApiEnv({
+    API_BASE_URL: 'http://localhost:3001',
+    DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+    REDIS_URL: 'redis://localhost:6379',
+    ADMIN_SESSION_SECRET: 'change-me',
+    SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
+    SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
+    SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
+  });
+
+  it('avoids obvious repeats until inventory is exhausted', async () => {
+    const service = createFeedService(env);
+    const sessionId = 'session-1';
+
+    const first = (await service.getNext(sessionId)).item;
+    const second = (await service.getNext(sessionId)).item;
+    const third = (await service.getNext(sessionId)).item;
+
+    expect(first?.id).toBeTruthy();
+    expect(second?.id).toBeTruthy();
+    expect(third?.id).toBeTruthy();
+    expect(new Set([first?.id, second?.id, third?.id]).size).toBe(3);
+
+    await service.close();
+  });
+
+  it('resurfaces inventory without immediately repeating the last served item', async () => {
+    const service = createFeedService(env);
+    const sessionId = 'session-2';
+
+    const first = (await service.getNext(sessionId)).item;
+    const second = (await service.getNext(sessionId)).item;
+    const third = (await service.getNext(sessionId)).item;
+    const fourth = (await service.getNext(sessionId)).item;
+
+    expect(fourth?.id).not.toBe(third?.id);
+    expect([first?.id, second?.id]).toContain(fourth?.id);
+
+    await service.close();
+  });
+
+  it('returns an honest empty state when inventory is empty', async () => {
+    const emptyEnv = loadApiEnv({
+      API_BASE_URL: 'http://localhost:3001',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      REDIS_URL: 'redis://localhost:6379',
+      ADMIN_SESSION_SECRET: 'change-me',
+    });
+    const service = createFeedService(emptyEnv);
+
+    await expect(service.getNext('session-empty')).resolves.toEqual({
+      item: null,
+      emptyReason: 'inventory_empty',
+    });
+
+    await service.close();
+  });
+
+  it('uses a cached feed_pool:default before falling back to seeds', async () => {
+    const cache = createInMemoryCache([
+      createFeedItem('a3b5fa91-5392-48d2-9c88-1cbf0d4ca001', 'cached-playback'),
+    ]);
+    const service = createFeedService(env, {
+      cache,
+      loadDatabaseInventory: async () => [],
+    });
+
+    const response = await service.getNext('session-cache');
+
+    expect(response.item?.id).toBe('a3b5fa91-5392-48d2-9c88-1cbf0d4ca001');
+
+    await service.close();
+  });
+
+  it('falls back to database inventory when the cache is empty', async () => {
+    const cache = createInMemoryCache([]);
+    const service = createFeedService(env, {
+      cache,
+      loadDatabaseInventory: async () => [
+        createFeedItem('2fda8537-cbac-4a6f-a71d-6386534d5d11', 'db-playback'),
+      ],
+    });
+
+    const response = await service.getNext('session-db');
+
+    expect(response.item?.id).toBe('2fda8537-cbac-4a6f-a71d-6386534d5d11');
+    expect(await cache.getPool()).toHaveLength(1);
+
+    await service.close();
+  });
+});
+
+function createFeedItem(id: string, playbackId: string) {
+  return {
+    id,
+    playbackId,
+    playbackUrl: `https://example.com/${playbackId}.m3u8`,
+    fallbackPlaybackUrl: `https://example.com/${playbackId}.mp4`,
+    posterUrl: `https://example.com/${playbackId}.jpg`,
+    caption: 'Cached feed item',
+    durationSeconds: 15,
+    creator: {
+      id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+      displayName: 'cache',
+    },
+    publishedAt: new Date().toISOString(),
+  } as const;
+}
+
+function createInMemoryCache(seedPool: ReturnType<typeof createFeedItem>[]) {
+  const pool = [...seedPool];
+  const seen = new Map<string, Set<string>>();
+  const last = new Map<string, string>();
+
+  return {
+    async close() {},
+    async getLastServedId(sessionId) {
+      return last.get(sessionId) ?? null;
+    },
+    async getPool() {
+      return [...pool];
+    },
+    async getSeen(sessionId) {
+      return new Set(seen.get(sessionId) ?? []);
+    },
+    async markServed(sessionId, itemId) {
+      const nextSeen = new Set(seen.get(sessionId) ?? []);
+      nextSeen.add(itemId);
+      seen.set(sessionId, nextSeen);
+      last.set(sessionId, itemId);
+    },
+    async primePool(items) {
+      pool.splice(0, pool.length, ...items);
+    },
+  } satisfies FeedCacheAdapter;
+}

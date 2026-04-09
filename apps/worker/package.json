@@ -1,0 +1,14 @@
+{
+  "name": "@circle/worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/worker.ts",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@circle/config": "workspace:*",
+    "bullmq": "^5.61.2"
+  }
+}
