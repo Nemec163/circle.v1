@@ -5,6 +5,7 @@ import { colors, shape } from '@circle/design-tokens';
 
 import { ScreenShell } from '../src/components/screen-shell';
 import { useUploadsList } from '../src/hooks/use-uploads-list';
+import { getUploadStatusLabel } from '../src/lib/upload-status-ui';
 
 export default function UploadsScreen() {
   const uploadsQuery = useUploadsList();
@@ -50,7 +51,9 @@ export default function UploadsScreen() {
           key={upload.uploadId}
           style={styles.uploadCard}
         >
-          <Text style={styles.title}>{statusLabel[upload.status]}</Text>
+          <Text style={styles.title}>
+            {getUploadStatusLabel(upload.status)}
+          </Text>
           <Text style={styles.body}>{upload.uploadId}</Text>
         </Link>
       ))}
@@ -60,14 +63,6 @@ export default function UploadsScreen() {
     </ScreenShell>
   );
 }
-
-const statusLabel: Record<string, string> = {
-  failed: 'Failed',
-  processing: 'Processing',
-  ready: 'Under review',
-  uploading: 'Uploading',
-  waiting_for_upload: 'Waiting for upload',
-};
 
 const styles = StyleSheet.create({
   card: {

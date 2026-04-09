@@ -43,16 +43,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     );
 
     if (!upload) {
-      return reply
-        .status(404)
-        .send(
-          createErrorEnvelope(
-            'UPLOAD_NOT_FOUND',
-            'Upload was not found for this session.',
-            undefined,
-            { requestId: getRequestId(request) },
-          ),
-        );
+      return sendUploadNotFound(request, reply);
     }
 
     return upload;
@@ -71,16 +62,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     );
 
     if (!upload) {
-      return reply
-        .status(404)
-        .send(
-          createErrorEnvelope(
-            'UPLOAD_NOT_FOUND',
-            'Upload was not found for this session.',
-            undefined,
-            { requestId: getRequestId(request) },
-          ),
-        );
+      return sendUploadNotFound(request, reply);
     }
 
     return upload;
@@ -102,4 +84,17 @@ function sendUploadError(
   }
 
   throw error;
+}
+
+function sendUploadNotFound(request: FastifyRequest, reply: FastifyReply) {
+  return reply
+    .status(404)
+    .send(
+      createErrorEnvelope(
+        'UPLOAD_NOT_FOUND',
+        'Upload was not found for this session.',
+        undefined,
+        { requestId: getRequestId(request) },
+      ),
+    );
 }

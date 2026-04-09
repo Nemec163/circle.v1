@@ -8,6 +8,11 @@ import { ScreenShell } from '../../src/components/screen-shell';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
 import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import { mobileApiClient } from '../../src/lib/circle-api-client';
+import {
+  getUploadStatusCopy,
+  getUploadStatusLabel,
+  getUploadStatusTitle,
+} from '../../src/lib/upload-status-ui';
 
 export default function UploadDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -26,7 +31,7 @@ export default function UploadDetailScreen() {
   return (
     <ScreenShell
       eyebrow="Upload status"
-      title={statusTitle(uploadStatus?.status)}
+      title={getUploadStatusTitle(uploadStatus?.status)}
       description={
         configQuery.data?.copy.moderationNotice ??
         'Uploads may stay visible to you while under review.'
@@ -44,10 +49,13 @@ export default function UploadDetailScreen() {
             ? 'Loading…'
             : uploadQuery.isError
               ? 'Unavailable'
-              : statusLabel(uploadStatus?.status)}
+              : getUploadStatusLabel(uploadStatus?.status)}
         </Text>
         <Text style={styles.body}>
-          {uploadCopy(uploadStatus?.status, uploadStatus?.failureMessage)}
+          {getUploadStatusCopy(
+            uploadStatus?.status,
+            uploadStatus?.failureMessage,
+          )}
         </Text>
       </View>
       {uploadStatus ? (
@@ -78,53 +86,6 @@ export default function UploadDetailScreen() {
       ) : null}
     </ScreenShell>
   );
-}
-
-function statusTitle(status?: string) {
-  switch (status) {
-    case 'failed':
-      return 'Upload needs attention';
-    case 'processing':
-      return 'Processing your circle…';
-    case 'ready':
-      return 'Your circle is waiting for review';
-    case 'waiting_for_upload':
-      return 'Upload is ready to start';
-    default:
-      return 'Preparing your circle...';
-  }
-}
-
-function statusLabel(status?: string) {
-  switch (status) {
-    case 'failed':
-      return 'Failed';
-    case 'processing':
-      return 'Processing';
-    case 'ready':
-      return 'Under review';
-    case 'uploading':
-      return 'Uploading';
-    case 'waiting_for_upload':
-      return 'Waiting for upload';
-    default:
-      return 'Preparing…';
-  }
-}
-
-function uploadCopy(status?: string, failureMessage?: string | null) {
-  switch (status) {
-    case 'failed':
-      return failureMessage ?? 'The upload needs to be retried.';
-    case 'processing':
-      return 'Server truth is catching up while Mux finishes processing.';
-    case 'ready':
-      return 'The uploader can see this status immediately, even while the clip stays shadowed from the public feed.';
-    case 'waiting_for_upload':
-      return 'The upload slot exists. Once transport finishes, this screen should keep telling the user what happened next.';
-    default:
-      return 'We are recovering the latest known status now.';
-  }
 }
 
 const styles = StyleSheet.create({
