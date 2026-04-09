@@ -330,7 +330,7 @@ Done when:
 - [x] Issue short-lived upload grant
 - [x] Enforce per-session upload quotas
 - [!] Upload directly to Mux
-- [ ] Persist upload intent id and resumable info locally if supported
+- [x] Persist upload intent id and resumable info locally if supported
 
 Done when:
 

@@ -1,13 +1,34 @@
+import { useEffect } from 'react';
+
 import { useQuery } from '@tanstack/react-query';
 
+import {
+  persistedUploadToStatus,
+  serializePersistedUploads,
+} from '../lib/upload-recovery';
+import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
 import { mobileApiClient } from '../lib/circle-api-client';
+import { useMobileShellStore } from '../store/mobile-shell-store';
 
 const pollableStates = new Set(['waiting_for_upload', 'processing']);
 
 export function useUploadStatus(uploadId: string | null | undefined) {
-  return useQuery({
+  const sessionToken = useMobileShellStore((state) => state.sessionToken);
+  const uploadRecovery = useMobileShellStore((state) => state.uploadRecovery);
+  const persistedUpload = useMobileShellStore((state) =>
+    state.uploadRecovery.find((upload) => upload.uploadId === uploadId),
+  );
+  const setLastUploadId = useMobileShellStore((state) => state.setLastUploadId);
+  const setUploadRecovery = useMobileShellStore(
+    (state) => state.setUploadRecovery,
+  );
+
+  const query = useQuery({
     queryKey: ['upload-status', uploadId],
     enabled: Boolean(uploadId),
+    initialData: persistedUpload
+      ? persistedUploadToStatus(persistedUpload)
+      : undefined,
     retry: false,
     queryFn: () => mobileApiClient.getUploadStatus(uploadId!),
     refetchInterval: (query) => {
@@ -15,4 +36,30 @@ export function useUploadStatus(uploadId: string | null | undefined) {
       return status && pollableStates.has(status) ? 1_500 : false;
     },
   });
+
+  useEffect(() => {
+    if (!query.data) {
+      return;
+    }
+
+    setLastUploadId(query.data.uploadId);
+    void uploadRecoveryStorage
+      .persistStatus(sessionToken, query.data)
+      .then((uploads) => {
+        if (
+          serializePersistedUploads(uploadRecovery) !==
+          serializePersistedUploads(uploads)
+        ) {
+          setUploadRecovery(uploads);
+        }
+      });
+  }, [
+    query.data,
+    sessionToken,
+    setLastUploadId,
+    setUploadRecovery,
+    uploadRecovery,
+  ]);
+
+  return query;
 }

@@ -20,6 +20,7 @@ export default function UploadDetailScreen() {
   const configQuery = useRuntimeConfig(true);
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
+  const isShowingLocalRecovery = uploadQuery.isError && Boolean(uploadStatus);
   const clientComplete = useMutation({
     mutationFn: async () => mobileApiClient.markUploadClientComplete(id!),
     onSuccess: async () => {
@@ -47,7 +48,7 @@ export default function UploadDetailScreen() {
         <Text style={styles.value}>
           {uploadQuery.isLoading
             ? 'Loading…'
-            : uploadQuery.isError
+            : uploadQuery.isError && !uploadStatus
               ? 'Unavailable'
               : getUploadStatusLabel(uploadStatus?.status)}
         </Text>
@@ -57,6 +58,12 @@ export default function UploadDetailScreen() {
             uploadStatus?.failureMessage,
           )}
         </Text>
+        {isShowingLocalRecovery ? (
+          <Text style={styles.body}>
+            Showing the last status saved on this device until the server is
+            reachable again.
+          </Text>
+        ) : null}
       </View>
       {uploadStatus ? (
         <View style={styles.card}>

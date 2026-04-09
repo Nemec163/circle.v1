@@ -10,6 +10,7 @@ import { getUploadStatusLabel } from '../src/lib/upload-status-ui';
 export default function UploadsScreen() {
   const uploadsQuery = useUploadsList();
   const uploads = uploadsQuery.data?.items ?? [];
+  const isShowingLocalRecovery = uploadsQuery.isError && uploads.length > 0;
 
   return (
     <ScreenShell
@@ -26,13 +27,22 @@ export default function UploadsScreen() {
           </Text>
         </View>
       ) : null}
-      {uploadsQuery.isError ? (
+      {uploadsQuery.isError && uploads.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.title}>Could not load uploads</Text>
           <Text style={styles.body}>
             {uploadsQuery.error instanceof Error
               ? uploadsQuery.error.message
               : 'Please retry in a moment.'}
+          </Text>
+        </View>
+      ) : null}
+      {isShowingLocalRecovery ? (
+        <View style={styles.card}>
+          <Text style={styles.title}>Showing last known local status</Text>
+          <Text style={styles.body}>
+            The device kept your recent upload states so the recovery path stays
+            useful while the network reconnects.
           </Text>
         </View>
       ) : null}
