@@ -48,7 +48,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
       );
       reply.header(
         'Access-Control-Allow-Methods',
-        'GET, POST, DELETE, OPTIONS',
+        'GET, POST, PUT, DELETE, OPTIONS',
       );
     }
 

@@ -18,7 +18,10 @@ describe('createFeedService', () => {
   });
 
   it('avoids obvious repeats until inventory is exhausted', async () => {
-    const service = createFeedService(env);
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      loadDatabaseInventory: async () => [],
+    });
     const sessionId = 'session-1';
 
     const first = (await service.getNext(sessionId)).item;
@@ -34,7 +37,10 @@ describe('createFeedService', () => {
   });
 
   it('resurfaces inventory without immediately repeating the last served item', async () => {
-    const service = createFeedService(env);
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      loadDatabaseInventory: async () => [],
+    });
     const sessionId = 'session-2';
 
     const first = (await service.getNext(sessionId)).item;
@@ -55,7 +61,10 @@ describe('createFeedService', () => {
       REDIS_URL: 'redis://localhost:6379',
       ADMIN_SESSION_SECRET: 'change-me',
     });
-    const service = createFeedService(emptyEnv);
+    const service = createFeedService(emptyEnv, {
+      cache: createInMemoryCache([]),
+      loadDatabaseInventory: async () => [],
+    });
 
     await expect(service.getNext('session-empty')).resolves.toEqual({
       item: null,

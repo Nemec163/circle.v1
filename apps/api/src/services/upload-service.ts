@@ -898,7 +898,7 @@ async function selectUploadRow(
       where ui.id = $1
         and ($2::uuid is null or ui.device_session_id = $2::uuid)
       limit 1
-      for update
+      for update of ui, va
     `,
     [uploadId, sessionId ?? null],
   );
@@ -935,7 +935,7 @@ async function selectUploadRowsBySession(
       left join video_visibility vv on vv.video_asset_id = va.id
       where ui.device_session_id = $1
       order by ui.updated_at desc
-      for update
+      for update of ui, va
     `,
     [sessionId],
   );
@@ -974,7 +974,7 @@ async function selectUploadRowForWebhook(
          or ($2::uuid is not null and ui.id = $2::uuid)
          or ($3::text is not null and va.mux_asset_id = $3)
       limit 1
-      for update
+      for update of ui, va
     `,
     [
       event.data.upload_id ?? null,

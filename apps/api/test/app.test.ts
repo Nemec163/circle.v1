@@ -118,6 +118,7 @@ describe('circle api', () => {
     expect(preflight.headers['access-control-allow-methods']).toContain(
       'OPTIONS',
     );
+    expect(preflight.headers['access-control-allow-methods']).toContain('PUT');
 
     await app.close();
   });
@@ -151,6 +152,7 @@ describe('circle api', () => {
   it('returns an intentional empty state when inventory is missing', async () => {
     const env = {
       ...baseEnv,
+      REDIS_URL: 'redis://localhost:6391',
       SEED_VIDEO_ONE_URL: undefined,
       SEED_VIDEO_TWO_URL: undefined,
       SEED_VIDEO_THREE_URL: undefined,

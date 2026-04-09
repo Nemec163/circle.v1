@@ -50,6 +50,17 @@ export async function registerWebhookRoutes(app: FastifyInstance) {
       >[0];
       const accepted = await app.services.uploads.processMuxWebhook(event);
 
+      if (
+        accepted &&
+        event.data.passthrough &&
+        event.type === 'video.asset.created'
+      ) {
+        void app.services.uploadJobs.scheduleReconciliation(
+          event.data.passthrough,
+          15_000,
+        );
+      }
+
       return reply.status(accepted ? 202 : 200).send({
         accepted,
         received: true,

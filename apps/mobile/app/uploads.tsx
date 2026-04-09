@@ -5,10 +5,7 @@ import { colors, shape } from '@circle/design-tokens';
 
 import { ScreenShell } from '../src/components/screen-shell';
 import { useUploadsList } from '../src/hooks/use-uploads-list';
-import {
-  getUploadModerationLabel,
-  getUploadStatusLabel,
-} from '../src/lib/upload-status-ui';
+import { getUploadStatusLabel } from '../src/lib/upload-status-ui';
 
 export default function UploadsScreen() {
   const uploadsQuery = useUploadsList();
@@ -65,12 +62,9 @@ export default function UploadsScreen() {
           style={styles.uploadCard}
         >
           <Text style={styles.title}>
-            {getUploadModerationLabel(upload.moderationStatus)}
+            {getUploadStatusLabel(upload.status, upload.moderationStatus)}
           </Text>
-          <Text style={styles.body}>
-            {getUploadStatusLabel(upload.status, upload.moderationStatus)} •{' '}
-            {upload.uploadId}
-          </Text>
+          <Text style={styles.body}>{upload.uploadId}</Text>
         </Link>
       ))}
       <Link href="/record" style={styles.linkChip}>

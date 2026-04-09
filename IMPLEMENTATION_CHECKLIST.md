@@ -341,7 +341,7 @@ Done when:
 - [x] Implement `GET /v1/uploads/:id`
 - [x] Implement `GET /v1/uploads`
 - [x] Implement `POST /v1/uploads/:id/client-complete` as hint only
-- [!] Keep Mux webhook as source of truth
+- [x] Keep Mux webhook as source of truth
 
 Done when:
 
@@ -367,9 +367,9 @@ Done when:
 ### 2.5 Mux Webhook + Reconciliation
 
 - [x] Implement webhook verification
-- [!] Persist upload/asset transitions
-- [ ] Add reconciliation job
-- [ ] Add stale upload cleanup job
+- [x] Persist upload/asset transitions
+- [x] Add reconciliation job
+- [x] Add stale upload cleanup job
 
 Done when:
 
@@ -387,7 +387,7 @@ Done when:
 
 ### 2.7 Retention Cleanup
 
-- [ ] Implement basic eligible/delete-candidate cleanup rules
+- [x] Implement basic eligible/delete-candidate cleanup rules
 - [ ] Do not overbuild hot/cold mechanics in code initially
 
 Done when:

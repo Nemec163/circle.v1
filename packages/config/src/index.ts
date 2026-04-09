@@ -83,6 +83,11 @@ export const workerEnvSchema = z.object({
     .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
     .default('info'),
   REDIS_URL: z.string().default('redis://localhost:6379'),
+  DATABASE_URL: z
+    .string()
+    .default('postgresql://postgres:postgres@localhost:5432/circle'),
+  MUX_TOKEN_ID: z.string().optional().default(''),
+  MUX_TOKEN_SECRET: z.string().optional().default(''),
 });
 
 export const adminEnvSchema = z.object({
@@ -168,6 +173,19 @@ export const queueNames = {
 } as const;
 
 export type QueueName = (typeof queueNames)[keyof typeof queueNames];
+
+export const uploadLifecycleJobNames = {
+  reconcile: 'reconcile-upload',
+  cleanup: 'cleanup-stale-upload',
+} as const;
+
+export type UploadReconciliationJobData = {
+  uploadId: string;
+};
+
+export type StaleUploadCleanupJobData = {
+  uploadId: string;
+};
 
 export function createRedisConnection(redisUrl: string) {
   const redis = new Redis(redisUrl, {

@@ -102,7 +102,7 @@ describe('phase 1 API routes', () => {
         NODE_ENV: 'test',
         API_BASE_URL: 'http://localhost:3001',
         DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
-        REDIS_URL: 'redis://localhost:6379',
+        REDIS_URL: 'redis://localhost:6391',
         ADMIN_SESSION_SECRET: 'change-me',
       }),
     });

@@ -25,13 +25,14 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   );
 
   app.put('/:id/stub-upload', async (request, reply) => {
-    const accepted = await app.services.uploads.acceptStubUpload(
-      (request.params as { id: string }).id,
-    );
+    const uploadId = (request.params as { id: string }).id;
+    const accepted = await app.services.uploads.acceptStubUpload(uploadId);
 
     if (!accepted) {
       return sendUploadNotFound(request, reply);
     }
+
+    void app.services.uploadJobs.scheduleReconciliation(uploadId, 3_000);
 
     return reply.status(200).send({ accepted: true });
   });
@@ -45,6 +46,14 @@ export async function registerUploadRoutes(app: FastifyInstance) {
 
     try {
       const uploadIntent = await app.services.uploads.createUpload(session.id);
+      void app.services.uploadJobs.scheduleInitialReconciliation(
+        uploadIntent.uploadId,
+        uploadIntent.expiresAt,
+      );
+      void app.services.uploadJobs.scheduleStaleCleanup(
+        uploadIntent.uploadId,
+        uploadIntent.expiresAt,
+      );
       return reply.status(201).send(uploadIntent);
     } catch (error) {
       return sendUploadError(request, reply, error);
@@ -82,6 +91,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
 
   app.post('/:id/client-complete', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
+    const uploadId = (request.params as { id: string }).id;
 
     if (!session) {
       return reply;
@@ -89,12 +99,14 @@ export async function registerUploadRoutes(app: FastifyInstance) {
 
     const upload = await app.services.uploads.markClientComplete(
       session.id,
-      (request.params as { id: string }).id,
+      uploadId,
     );
 
     if (!upload) {
       return sendUploadNotFound(request, reply);
     }
+
+    void app.services.uploadJobs.scheduleReconciliation(uploadId);
 
     return upload;
   });
