@@ -1,9 +1,10 @@
 import { z } from 'zod';
 
 export const NotificationTypeSchema = z.enum([
-  'asset_ready',
-  'moderation_update',
-  'system',
+  'upload_update',
+  'video_live',
+  'moderation_action',
+  'product_broadcast',
 ]);
 
 export const NotificationSchema = z.object({
@@ -11,6 +12,7 @@ export const NotificationSchema = z.object({
   type: NotificationTypeSchema,
   title: z.string().trim().min(1),
   body: z.string().trim().min(1),
+  deepLink: z.string().trim().min(1).nullable(),
   createdAt: z.iso.datetime(),
   readAt: z.iso.datetime().nullable(),
 });

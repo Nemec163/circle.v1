@@ -118,4 +118,130 @@ describe('createPostgresUploadService', () => {
     expect(query.mock.calls[1]?.[0]).toContain('for update of ui, va');
     expect(query).toHaveBeenCalledWith('commit');
   });
+
+  it('inserts the ready notification inside the webhook transaction', async () => {
+    const row = {
+      upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      device_session_id: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      mux_upload_id: 'mux-upload-123',
+      local_object_key: null,
+      upload_status: 'processing',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      upload_created_at: '2026-04-09T00:00:00.000Z',
+      upload_updated_at: '2026-04-09T00:00:00.000Z',
+      client_completed_at: '2026-04-09T00:00:05.000Z',
+      failure_code: null,
+      failure_message: null,
+      video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+      mux_asset_id: null,
+      mux_playback_id: null,
+      asset_status: 'processing',
+      ready_at: null,
+      visibility_state: 'shadow',
+    };
+    const query = vi
+      .fn<PoolClient['query']>()
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [row] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const service = createPostgresUploadService(env, pool);
+
+    const accepted = await service.processMuxWebhook({
+      type: 'video.asset.ready',
+      data: {
+        id: 'asset-1',
+        upload_id: 'mux-upload-123',
+        passthrough: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+        playback_ids: [{ id: 'playback-1', policy: 'public' }],
+      },
+    });
+
+    expect(accepted).toBe(true);
+    expect(query).toHaveBeenCalledWith('begin');
+    expect(query.mock.calls[4]?.[0]).toContain('insert into notification');
+    expect(query.mock.calls[4]?.[0]).toContain(
+      'on conflict (device_session_id, dedupe_key)',
+    );
+    expect(query).toHaveBeenCalledWith('commit');
+  });
+
+  it('maps reject actions to hidden visibility instead of session-banned visibility', async () => {
+    const row = {
+      upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      device_session_id: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      mux_upload_id: 'mux-upload-123',
+      local_object_key: null,
+      upload_status: 'ready',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      upload_created_at: '2026-04-09T00:00:00.000Z',
+      upload_updated_at: '2026-04-09T00:00:00.000Z',
+      client_completed_at: '2026-04-09T00:00:05.000Z',
+      failure_code: null,
+      failure_message: null,
+      video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+      mux_asset_id: 'asset-1',
+      mux_playback_id: 'playback-1',
+      asset_status: 'ready',
+      ready_at: '2026-04-09T00:00:10.000Z',
+      visibility_state: 'shadow',
+    };
+    const query = vi
+      .fn<PoolClient['query']>()
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [row] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [{ id: 'notification-1' }] } as never)
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            ...row,
+            visibility_state: 'hidden',
+          },
+        ],
+      } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const service = createPostgresUploadService(env, pool);
+
+    const item = await service.moderateUpload(
+      'moderator@circle.test',
+      '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      'reject',
+    );
+
+    expect(item).toMatchObject({
+      moderationStatus: 'rejected',
+      visibilityState: 'hidden',
+    });
+
+    const visibilityUpdateCall = query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('update video_visibility'),
+    );
+
+    expect(visibilityUpdateCall?.[1]).toEqual(
+      expect.arrayContaining([
+        '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+        'hidden',
+      ]),
+    );
+    expect(query).toHaveBeenCalledWith('commit');
+  });
 });

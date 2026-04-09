@@ -1,3 +1,8 @@
+import { notFound, redirect } from 'next/navigation';
+
+import { getAdminSession } from '../../../../src/auth';
+import { getModerationQueue } from '../../../../src/api';
+
 type UploadDetailPageProps = {
   params: Promise<{ uploadId: string }>;
 };
@@ -5,7 +10,19 @@ type UploadDetailPageProps = {
 export default async function UploadDetailPage({
   params,
 }: UploadDetailPageProps) {
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect('/sign-in');
+  }
+
   const { uploadId } = await params;
+  const queue = await getModerationQueue(session.email);
+  const item = queue.items.find((candidate) => candidate.uploadId === uploadId);
+
+  if (!item) {
+    notFound();
+  }
 
   return (
     <section className="page">
@@ -14,23 +31,30 @@ export default async function UploadDetailPage({
           <div className="page__eyebrow">Upload detail</div>
           <h1 className="page__title">{uploadId}</h1>
           <p className="page__description">
-            Processing status, reconciliation state, and retry hooks can land on
-            this route once upload jobs are wired in.
+            Moderator-facing detail stays intentionally thin for private beta:
+            current lifecycle, visibility, and any report signal.
           </p>
         </div>
       </div>
       <div className="grid">
         <article className="card">
           <strong>Status</strong>
-          <p className="page__description">processing</p>
+          <p className="page__description">{item.status}</p>
         </article>
         <article className="card">
-          <strong>Provider</strong>
-          <p className="page__description">Mux direct upload</p>
+          <strong>Visibility</strong>
+          <p className="page__description">{item.visibilityState}</p>
         </article>
         <article className="card">
-          <strong>Recovery action</strong>
-          <p className="page__description">reconcile-upload</p>
+          <strong>Moderator label</strong>
+          <p className="page__description">{item.moderationStatus}</p>
+        </article>
+        <article className="card">
+          <strong>Reports</strong>
+          <p className="page__description">
+            {item.reportCount}{' '}
+            {item.latestReportReason ? `· ${item.latestReportReason}` : ''}
+          </p>
         </article>
       </div>
     </section>

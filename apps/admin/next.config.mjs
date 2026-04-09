@@ -5,6 +5,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const nextConfig = {
   reactStrictMode: true,
+  transpilePackages: ['@circle/contracts'],
   turbopack: {
     root: path.resolve(__dirname, '../..'),
   },

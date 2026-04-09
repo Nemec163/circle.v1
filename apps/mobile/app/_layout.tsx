@@ -3,8 +3,11 @@ import { Stack } from 'expo-router';
 import { colors } from '@circle/design-tokens';
 
 import { AppProviders } from '../src/providers/app-providers';
+import { initializeMobileSentry, withMobileSentry } from '../src/lib/sentry';
 
-export default function RootLayout() {
+initializeMobileSentry();
+
+function RootLayout() {
   return (
     <AppProviders>
       <Stack
@@ -18,3 +21,5 @@ export default function RootLayout() {
     </AppProviders>
   );
 }
+
+export default withMobileSentry(RootLayout);

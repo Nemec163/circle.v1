@@ -9,6 +9,7 @@ export default [
       '**/coverage/**',
       '**/node_modules/**',
       '**/.next/**',
+      '**/.expo/**',
       '.next/**',
       '.omx/**',
       '**/.omx/**',

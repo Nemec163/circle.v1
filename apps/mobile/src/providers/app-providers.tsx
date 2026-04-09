@@ -1,8 +1,20 @@
 import type { PropsWithChildren } from 'react';
 import { useEffect } from 'react';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useRouter } from 'expo-router';
+import * as Notifications from 'expo-notifications';
 
+import { mobileApiClient } from '../lib/circle-api-client';
+import { resolveNotificationHref } from '../lib/notification-deep-link';
+import {
+  extractNotificationDeepLink,
+  extractNotificationId,
+} from '../lib/push-notifications';
 import { recordingDraftStorage } from '../lib/recording-draft-storage';
 import { sessionStorage } from '../lib/session-storage';
 import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
@@ -14,6 +26,15 @@ const queryClient = new QueryClient({
       retry: false,
     },
   },
+});
+
+Notifications.setNotificationHandler({
+  handleNotification: async () => ({
+    shouldPlaySound: false,
+    shouldSetBadge: false,
+    shouldShowBanner: true,
+    shouldShowList: true,
+  }),
 });
 
 function ShellBootstrap({ children }: PropsWithChildren) {
@@ -79,10 +100,71 @@ function ShellBootstrap({ children }: PropsWithChildren) {
   return children;
 }
 
+function NotificationBridge() {
+  const queryClient = useQueryClient();
+  const router = useRouter();
+
+  useEffect(() => {
+    let mounted = true;
+
+    const openFromNotificationData = async (
+      data: unknown,
+      clearLastResponse = false,
+    ) => {
+      const href = resolveNotificationHref(extractNotificationDeepLink(data));
+      const notificationId = extractNotificationId(data);
+
+      if (notificationId) {
+        await mobileApiClient
+          .markNotificationRead(notificationId)
+          .catch(() => null);
+        await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      }
+
+      if (href) {
+        router.push(href);
+      }
+
+      if (clearLastResponse) {
+        await Notifications.clearLastNotificationResponseAsync();
+      }
+    };
+
+    void Notifications.getLastNotificationResponseAsync().then((response) => {
+      if (!mounted || !response) {
+        return;
+      }
+
+      void openFromNotificationData(
+        response.notification.request.content.data,
+        true,
+      );
+    });
+
+    const subscription = Notifications.addNotificationResponseReceivedListener(
+      (response) => {
+        void openFromNotificationData(
+          response.notification.request.content.data,
+        );
+      },
+    );
+
+    return () => {
+      mounted = false;
+      subscription.remove();
+    };
+  }, [queryClient, router]);
+
+  return null;
+}
+
 export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
-      <ShellBootstrap>{children}</ShellBootstrap>
+      <ShellBootstrap>
+        <NotificationBridge />
+        {children}
+      </ShellBootstrap>
     </QueryClientProvider>
   );
 }

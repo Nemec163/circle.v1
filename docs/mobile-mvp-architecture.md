@@ -1113,6 +1113,7 @@ Future upgrade path:
 
 MVP notification taxonomy:
 
+- `upload_update`: sent when creator-only upload state changes meaningfully, for example processing complete, under review, or failed before feed visibility
 - `video_live`: sent when an upload becomes feed-visible
 - `moderation_action`: sent when content is hidden, removed, or otherwise actioned
 - `report_update`: optional for later if we expose report status back to the reporter
@@ -1122,7 +1123,7 @@ Deep linking requirements:
 
 - reserve an app URL scheme such as `circle://`
 - configure associated domains / universal links before external beta so push and share links open the correct route
-- define notification deep-link payloads as typed route targets, for example `circle://video/:id` and `circle://notifications`
+- define notification deep-link payloads as typed route targets, for example `circle://upload/:id` and `circle://notifications` during MVP, with `circle://video/:id` added later once a dedicated video route exists
 - keep Expo Router linking config checked in and versioned with the app shell
 
 ## 16. Moderation Architecture

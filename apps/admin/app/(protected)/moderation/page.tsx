@@ -1,62 +1,185 @@
-const queue = [
-  {
-    id: 'flag-201',
-    reason: 'Potential nudity',
-    submittedAt: '2m ago',
-    priority: 'high',
-  },
-  {
-    id: 'flag-184',
-    reason: 'Violence / self-harm',
-    submittedAt: '11m ago',
-    priority: 'high',
-  },
-  {
-    id: 'flag-173',
-    reason: 'Spam / duplicate upload',
-    submittedAt: '23m ago',
-    priority: 'medium',
-  },
-];
+import Link from 'next/link';
+import { revalidatePath } from 'next/cache';
+import { redirect } from 'next/navigation';
 
-export default function ModerationPage() {
+import { getAdminSession } from '../../../src/auth';
+import {
+  banSession,
+  getModerationQueue,
+  moderateUpload,
+} from '../../../src/api';
+
+export default async function ModerationPage() {
+  const session = await getAdminSession();
+
+  if (!session) {
+    redirect('/sign-in');
+  }
+
+  const queue = await getModerationQueue(session.email);
+  const flaggedCount = queue.items.filter(
+    (item) => item.reportCount > 0,
+  ).length;
+  const publishedCount = queue.items.filter(
+    (item) => item.moderationStatus === 'published',
+  ).length;
+
+  async function moderateAction(formData: FormData) {
+    'use server';
+
+    const session = await getAdminSession();
+
+    if (!session) {
+      redirect('/sign-in');
+    }
+
+    const uploadId = String(formData.get('uploadId') ?? '');
+    const action = String(formData.get('action') ?? '');
+
+    if (
+      uploadId.length === 0 ||
+      (action !== 'approve' && action !== 'hide' && action !== 'reject')
+    ) {
+      return;
+    }
+
+    await moderateUpload({
+      action,
+      actorId: session.email,
+      uploadId,
+    });
+    revalidatePath('/moderation');
+  }
+
+  async function banAction(formData: FormData) {
+    'use server';
+
+    const session = await getAdminSession();
+
+    if (!session) {
+      redirect('/sign-in');
+    }
+
+    const sessionId = String(formData.get('sessionId') ?? '');
+
+    if (sessionId.length === 0) {
+      return;
+    }
+
+    await banSession({
+      actorId: session.email,
+      sessionId,
+    });
+    revalidatePath('/moderation');
+  }
+
   return (
     <section className="page">
       <div className="page__heading">
         <div>
           <div className="page__eyebrow">Moderation queue</div>
-          <h1 className="page__title">Review the highest-risk clips first</h1>
+          <h1 className="page__title">
+            Review newest uploads and reports first
+          </h1>
           <p className="page__description">
-            Placeholder queue wired into the protected shell. This is the first
-            page to replace with live API data once the moderation routes exist.
+            Manual moderation is the MVP rule. Every action below writes an
+            audit trail and updates the creator-visible status flow.
           </p>
         </div>
       </div>
       <div className="grid">
         <article className="metric">
-          <div className="metric__label">Open flags</div>
-          <div className="metric__value">23</div>
+          <div className="metric__label">Open queue items</div>
+          <div className="metric__value">{queue.items.length}</div>
         </article>
         <article className="metric">
-          <div className="metric__label">Escalations due today</div>
-          <div className="metric__value">4</div>
+          <div className="metric__label">Uploads with reports</div>
+          <div className="metric__value">{flaggedCount}</div>
         </article>
         <article className="metric">
-          <div className="metric__label">SLA under 15m</div>
-          <div className="metric__value">91%</div>
+          <div className="metric__label">Already published</div>
+          <div className="metric__value">{publishedCount}</div>
         </article>
       </div>
       <section className="table">
-        {queue.map((item) => (
-          <article className="table__row" key={item.id}>
-            <div>
-              <strong>{item.id}</strong>
-              <p className="auth__hint">{item.reason}</p>
-            </div>
-            <span className="pill">{item.priority}</span>
-            <span className="auth__hint">{item.submittedAt}</span>
+        {queue.items.length === 0 ? (
+          <article className="card">
+            <strong>No uploads need action right now.</strong>
+            <p className="page__description">
+              Newly ready uploads and fresh reports will appear here in reverse
+              activity order.
+            </p>
           </article>
-        ))}
+        ) : (
+          queue.items.map((item) => (
+            <article className="card moderationCard" key={item.uploadId}>
+              <div className="moderationCard__header">
+                <div>
+                  <div className="page__eyebrow">Upload</div>
+                  <h2 className="moderationCard__title">{item.uploadId}</h2>
+                </div>
+                <div className="moderationCard__meta">
+                  <span className="pill">{item.moderationStatus}</span>
+                  <span className="pill">{item.visibilityState}</span>
+                </div>
+              </div>
+              <div className="moderationCard__details">
+                <span>Status: {item.status}</span>
+                <span>Reports: {item.reportCount}</span>
+                <span>
+                  Last activity: {item.lastReportAt ?? item.updatedAt}
+                </span>
+              </div>
+              {item.latestReportReason ? (
+                <p className="page__description">
+                  Latest report reason:{' '}
+                  <strong>{item.latestReportReason}</strong>
+                </p>
+              ) : null}
+              <div className="moderationCard__actions">
+                <Link
+                  className="button button--ghost"
+                  href={`/uploads/${item.uploadId}`}
+                >
+                  Open detail
+                </Link>
+                <form action={moderateAction}>
+                  <input name="uploadId" type="hidden" value={item.uploadId} />
+                  <input name="action" type="hidden" value="approve" />
+                  <button className="button button--primary" type="submit">
+                    Publish
+                  </button>
+                </form>
+                <form action={moderateAction}>
+                  <input name="uploadId" type="hidden" value={item.uploadId} />
+                  <input name="action" type="hidden" value="hide" />
+                  <button className="button button--ghost" type="submit">
+                    Hide
+                  </button>
+                </form>
+                <form action={moderateAction}>
+                  <input name="uploadId" type="hidden" value={item.uploadId} />
+                  <input name="action" type="hidden" value="reject" />
+                  <button className="button button--ghost" type="submit">
+                    Reject
+                  </button>
+                </form>
+                {item.sessionId ? (
+                  <form action={banAction}>
+                    <input
+                      name="sessionId"
+                      type="hidden"
+                      value={item.sessionId}
+                    />
+                    <button className="button button--ghost" type="submit">
+                      Ban session
+                    </button>
+                  </form>
+                ) : null}
+              </div>
+            </article>
+          ))
+        )}
       </section>
     </section>
   );

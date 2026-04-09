@@ -4,6 +4,8 @@ import { createErrorEnvelope, getRequestId } from './error-envelope.js';
 import type { AppServices } from '../services/app-services.js';
 
 const bearerPrefix = 'Bearer ';
+const adminSecretHeader = 'x-circle-admin-secret';
+const adminActorHeader = 'x-circle-admin-actor';
 
 export function getBearerToken(request: FastifyRequest): string | null {
   const authorization = request.headers.authorization;
@@ -52,5 +54,55 @@ export async function requireSession(
     return null;
   }
 
+  if (session.bannedAt) {
+    reply
+      .status(403)
+      .send(
+        createErrorEnvelope(
+          'SESSION_BANNED',
+          'This anonymous session has been banned.',
+          undefined,
+          { requestId: getRequestId(request) },
+        ),
+      );
+    return null;
+  }
+
   return session;
+}
+
+export function requireAdmin(
+  _services: AppServices,
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
+  const secret = request.headers[adminSecretHeader];
+
+  if (
+    typeof secret !== 'string' ||
+    secret.length === 0 ||
+    secret !== request.server.env.ADMIN_SESSION_SECRET
+  ) {
+    reply
+      .status(401)
+      .send(
+        createErrorEnvelope(
+          'ADMIN_AUTH_REQUIRED',
+          'Admin credentials are required for this route.',
+          undefined,
+          { requestId: getRequestId(request) },
+        ),
+      );
+    return null;
+  }
+
+  const actorHeader = request.headers[adminActorHeader];
+  const actorId =
+    typeof actorHeader === 'string' && actorHeader.trim().length > 0
+      ? actorHeader.trim()
+      : 'admin@circle.local';
+
+  return {
+    actorId,
+  };
 }

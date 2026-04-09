@@ -4,6 +4,8 @@ import {
   ErrorEnvelopeSchema,
   FeedResponseSchema,
   NotificationListSchema,
+  NotificationSchema,
+  PushTokenRegistrationResponseSchema,
   UploadIntentSchema,
   UploadListSchema,
   UploadStatusSchema,
@@ -11,7 +13,10 @@ import {
   type Config,
   type ErrorEnvelope,
   type FeedResponse,
+  type Notification,
   type NotificationList,
+  type PushPlatform,
+  type PushTokenRegistrationResponse,
   type UploadIntent,
   type UploadList,
   type UploadStatus,
@@ -107,6 +112,22 @@ export function createApiClient(options: CircleApiClientOptions) {
     },
     listNotifications(): Promise<NotificationList> {
       return request(NotificationListSchema, { path: '/v1/notifications' });
+    },
+    markNotificationRead(notificationId: string): Promise<Notification> {
+      return request(NotificationSchema, {
+        path: `/v1/notifications/${notificationId}/read`,
+        method: 'POST',
+      });
+    },
+    registerPushToken(body: {
+      expoPushToken: string;
+      platform: PushPlatform;
+    }): Promise<PushTokenRegistrationResponse> {
+      return request(PushTokenRegistrationResponseSchema, {
+        path: '/v1/push-tokens',
+        method: 'POST',
+        body,
+      });
     },
   };
 }

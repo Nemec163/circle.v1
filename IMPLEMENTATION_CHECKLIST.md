@@ -329,7 +329,7 @@ Done when:
 - [x] Implement `POST /v1/uploads`
 - [x] Issue short-lived upload grant
 - [x] Enforce per-session upload quotas
-- [!] Upload directly to Mux
+- [x] Upload directly to Mux
 - [x] Persist upload intent id and resumable info locally if supported
 
 Done when:
@@ -350,7 +350,7 @@ Done when:
 
 ### 2.4 Upload Status UI
 
-- [!] Build `/upload/[id]` state machine:
+- [x] Build `/upload/[id]` state machine:
   - uploading
   - processing
   - under review
@@ -388,7 +388,7 @@ Done when:
 ### 2.7 Retention Cleanup
 
 - [x] Implement basic eligible/delete-candidate cleanup rules
-- [ ] Do not overbuild hot/cold mechanics in code initially
+- [x] Do not overbuild hot/cold mechanics in code initially
 
 Done when:
 
@@ -399,7 +399,7 @@ Done when:
 - [x] Upload lifecycle tests
 - [x] Recovery tests
 - [x] Webhook verification tests
-- [ ] Mobile smoke:
+- [!] Mobile smoke:
   - record
   - upload
   - see progress
@@ -418,13 +418,14 @@ Goal: moderation operations work, and users receive meaningful feedback.
 
 ### 3.1 Notification Pipeline
 
-- [ ] Implement push token registration
-- [ ] Implement inbox list
-- [ ] Support notification types:
-  - `video_live`
-  - `moderation_action`
-  - `product_broadcast`
-- [ ] Wire deep links
+- [x] Implement push token registration
+- [x] Implement inbox list
+- [x] Support notification types:
+  - [x] `upload_update`
+  - [x] `video_live`
+  - [x] `moderation_action`
+  - [x] `product_broadcast`
+- [x] Wire deep links
 
 Done when:
 
@@ -432,14 +433,14 @@ Done when:
 
 ### 3.2 Moderation Queue
 
-- [ ] Build moderation queue in admin
-- [ ] Show newest uploads/reports first
-- [ ] Support actions:
+- [x] Build moderation queue in admin
+- [x] Show newest uploads/reports first
+- [x] Support actions:
   - approve/publish
   - hide
   - reject
   - ban session
-- [ ] Record audit log
+- [x] Record audit log
 
 Done when:
 
@@ -447,7 +448,7 @@ Done when:
 
 ### 3.3 Runtime Config Controls
 
-- [ ] Add runtime config editing for:
+- [x] Add runtime config editing for:
   - upload enable/disable
   - feed enable/disable
   - shadow mode
@@ -459,12 +460,14 @@ Done when:
 
 ### 3.4 Moderation Policy And Ownership
 
-- [ ] Write community guidelines
-- [ ] Write moderator escalation guide
-- [ ] Decide moderation ownership:
+- [!] Write community guidelines
+- [!] Write moderator escalation guide
+- [!] Decide moderation ownership:
   - who reviews
   - timezone
   - night/weekend plan
+
+Blocked by: operational policy writing + staffing decisions outside the codebase.
 
 Done when:
 
@@ -472,10 +475,12 @@ Done when:
 
 ### 3.5 Phase 3 Verification
 
-- [ ] Notification delivery test
-- [ ] Deep link test
-- [ ] Moderation action test
-- [ ] Shadow -> published transition test
+- [!] Notification delivery test
+- [!] Deep link test
+- [x] Moderation action test
+- [x] Shadow -> published transition test
+
+Blocked by: physical-device push / app-open verification and review-build validation.
 
 Phase 3 exit criteria:
 
@@ -489,18 +494,25 @@ Goal: safe, honest beta release for a limited external cohort.
 
 ### Required
 
-- [ ] Seed content ready
-- [ ] Feed not empty
-- [ ] Upload status screen polished
-- [ ] `/uploads` recovery flow works
-- [ ] Self-visible shadow validated
-- [ ] App Review / reviewer-safe strategy chosen
-- [ ] Permission flow validated
-- [ ] Empty state UX validated
-- [ ] Support inbox live
-- [ ] Store metadata/assets drafted enough for the next step
-- [ ] Basic crash reporting active
-- [ ] Rollback path understood
+- [!] Seed content ready
+- [!] Feed not empty
+- [x] Upload status screen polished
+- [x] `/uploads` recovery flow works
+- [x] Self-visible shadow validated
+- [!] App Review / reviewer-safe strategy chosen
+- [!] Permission flow validated
+- [x] Empty state UX validated
+- [x] Support inbox live
+- [!] Store metadata/assets drafted enough for the next step
+- [!] Basic crash reporting active
+- [x] Rollback path understood
+
+Blocked by:
+- seed content production + moderation signoff
+- App Review / reviewer-safe operating decision
+- physical-device permission + push QA
+- store metadata / marketing asset drafting
+- Sentry wiring is in code for API + mobile, but production/private-beta DSNs and project provisioning are still required
 
 ### Nice To Have, Not Required For Private Beta
 
@@ -545,10 +557,10 @@ Public launch exit criteria:
 
 ### Before private beta
 
-- [ ] `.env.example`
-- [ ] seed content tracker
-- [ ] support inbox
-- [ ] basic rollback notes
+- [x] `.env.example`
+- [x] seed content tracker
+- [x] support inbox
+- [x] basic rollback notes
 
 ### Before public launch
 

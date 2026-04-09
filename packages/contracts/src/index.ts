@@ -1,3 +1,19 @@
+export {
+  BroadcastNotificationRequestSchema,
+  BroadcastNotificationResponseSchema,
+  ModerationActionRequestSchema,
+  ModerationActionSchema,
+  ModerationQueueItemSchema,
+  ModerationQueueSchema,
+  RuntimeConfigPatchSchema,
+  type BroadcastNotificationRequest,
+  type BroadcastNotificationResponse,
+  type ModerationAction,
+  type ModerationActionRequest,
+  type ModerationQueue,
+  type ModerationQueueItem,
+  type RuntimeConfigPatch,
+} from './admin.js';
 export { ConfigSchema, type Config } from './config.js';
 export { ConfigSchema as runtimeConfigSchema } from './config.js';
 export { ErrorEnvelopeSchema, type ErrorEnvelope } from './error.js';
@@ -24,6 +40,18 @@ export {
   NotificationListSchema as notificationsResponseSchema,
   NotificationSchema as notificationSchema,
 } from './notification.js';
+export {
+  PushPlatformSchema,
+  PushTokenRegistrationRequestSchema,
+  PushTokenRegistrationResponseSchema,
+  type PushPlatform,
+  type PushTokenRegistrationRequest,
+  type PushTokenRegistrationResponse,
+} from './push-token.js';
+export {
+  PushTokenRegistrationRequestSchema as pushTokenRegistrationRequestSchema,
+  PushTokenRegistrationResponseSchema as pushTokenRegistrationResponseSchema,
+} from './push-token.js';
 export {
   AnonymousSessionResponseSchema,
   SessionSchema,

@@ -98,6 +98,7 @@ export const adminEnvSchema = z.object({
 
 export const mobileEnvSchema = z.object({
   EXPO_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
+  EXPO_PUBLIC_SENTRY_DSN: z.string().optional().default(''),
 });
 
 export type ApiEnv = z.infer<typeof apiEnvSchema>;

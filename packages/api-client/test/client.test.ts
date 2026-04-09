@@ -90,4 +90,73 @@ describe('api client transport', () => {
       status: 401,
     });
   });
+
+  it('marks notifications as read through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+          type: 'upload_update',
+          title: 'Your circle is under review',
+          body: 'Your upload finished processing and is waiting for moderation.',
+          deepLink: 'circle://upload/0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+          createdAt: new Date().toISOString(),
+          readAt: new Date().toISOString(),
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await client.markNotificationRead('0ad0f991-16d5-4c1d-ae68-42d73db1b41f');
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/notifications/0ad0f991-16d5-4c1d-ae68-42d73db1b41f/read',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
+
+  it('registers push tokens through the typed client', async () => {
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(
+        new Response(JSON.stringify({ registered: true }), { status: 201 }),
+      );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await client.registerPushToken({
+      expoPushToken: 'ExponentPushToken[test-device]',
+      platform: 'ios',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/push-tokens',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({
+          expoPushToken: 'ExponentPushToken[test-device]',
+          platform: 'ios',
+        }),
+      }),
+    );
+  });
 });

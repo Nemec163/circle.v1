@@ -31,7 +31,9 @@ a {
 }
 
 button,
-input {
+input,
+select,
+textarea {
   font: inherit;
 }
 
@@ -241,6 +243,47 @@ input {
 .auth__hint {
   color: rgba(255, 255, 255, 0.7);
   margin: 0;
+}
+
+.adminForm {
+  display: grid;
+  gap: 1rem;
+}
+
+.adminField {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.adminToggle {
+  grid-template-columns: auto 1fr;
+  align-items: center;
+}
+
+.adminTextarea {
+  min-height: 120px;
+  resize: vertical;
+}
+
+.moderationCard {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.moderationCard__header,
+.moderationCard__actions,
+.moderationCard__details,
+.moderationCard__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.moderationCard__title {
+  margin: 0.25rem 0 0;
+  font-size: 1.1rem;
 }
 
 @media (max-width: 860px) {

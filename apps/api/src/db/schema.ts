@@ -6,6 +6,7 @@ import {
   pgTable,
   text,
   timestamp,
+  uniqueIndex,
   uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
@@ -64,6 +65,8 @@ export const deviceSessions = pgTable('device_session', {
   tokenHash: text('token_hash').notNull().unique(),
   installId: text('install_id').notNull(),
   userProfileId: uuid('user_profile_id'),
+  banReason: text('ban_reason'),
+  bannedAt: timestamp('banned_at', { withTimezone: true }),
   lastSeenAt: timestamp('last_seen_at', { withTimezone: true })
     .defaultNow()
     .notNull(),
@@ -133,26 +136,36 @@ export const videoVisibilities = pgTable('video_visibility', {
   ...timestamps,
 });
 
-export const notifications = pgTable('notification', {
-  id: uuid('id').defaultRandom().primaryKey(),
-  deviceSessionId: uuid('device_session_id').references(
-    () => deviceSessions.id,
-    {
+export const notifications = pgTable(
+  'notification',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    deviceSessionId: uuid('device_session_id').references(
+      () => deviceSessions.id,
+      {
+        onDelete: 'set null',
+      },
+    ),
+    userProfileId: uuid('user_profile_id').references(() => userProfiles.id, {
       onDelete: 'set null',
-    },
-  ),
-  userProfileId: uuid('user_profile_id').references(() => userProfiles.id, {
-    onDelete: 'set null',
+    }),
+    channel: notificationChannel('channel').default('in_app').notNull(),
+    kind: text('kind').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull(),
+    deepLink: text('deep_link'),
+    dedupeKey: text('dedupe_key'),
+    payload: jsonb('payload').$type<Record<string, unknown>>(),
+    readAt: timestamp('read_at', { withTimezone: true }),
+    ...timestamps,
+  },
+  (table) => ({
+    sessionDedupeIndex: uniqueIndex('notification_session_dedupe_idx').on(
+      table.deviceSessionId,
+      table.dedupeKey,
+    ),
   }),
-  channel: notificationChannel('channel').default('in_app').notNull(),
-  kind: text('kind').notNull(),
-  title: text('title').notNull(),
-  body: text('body').notNull(),
-  deepLink: text('deep_link'),
-  payload: jsonb('payload').$type<Record<string, unknown>>(),
-  readAt: timestamp('read_at', { withTimezone: true }),
-  ...timestamps,
-});
+);
 
 export const pushTokens = pgTable('push_token', {
   id: uuid('id').defaultRandom().primaryKey(),

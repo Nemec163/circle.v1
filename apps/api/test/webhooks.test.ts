@@ -31,6 +31,7 @@ describe('mux webhook routes', () => {
   it('verifies mux signatures and advances upload status from webhook truth', async () => {
     const services = createAppServices(env);
     services.uploads = createUploadService(env, {
+      notifications: services.notifications,
       provider: {
         async createUpload(uploadId) {
           return {

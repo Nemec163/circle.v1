@@ -20,12 +20,8 @@ import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import { mobileApiClient } from '../../src/lib/circle-api-client';
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
-import {
-  getUploadStatusCopy,
-  getUploadStatusLabel,
-  getUploadModerationLabel,
-  getUploadStatusTitle,
-} from '../../src/lib/upload-status-ui';
+import { getUploadModerationLabel } from '../../src/lib/upload-status-ui';
+import { getUploadDetailState } from '../../src/lib/upload-detail-state';
 import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function UploadDetailScreen() {
@@ -46,6 +42,7 @@ export default function UploadDetailScreen() {
     (state) => state.clearRecordingDraft,
   );
   const [uploadProgress, setUploadProgress] = useState(0);
+  const hasLinkedDraft = Boolean(linkedDraft);
   const uploadDraft = useMutation({
     mutationFn: async () => {
       if (!id || !persistedUpload || !linkedDraft) {
@@ -81,37 +78,20 @@ export default function UploadDetailScreen() {
     },
   });
   const isUploading = uploadDraft.isPending;
-  const canRetryWaitingUpload =
-    uploadStatus?.status === 'waiting_for_upload' && Boolean(linkedDraft);
-  const uploadButtonVisible = canRetryWaitingUpload;
-  const recoveryActionVisible = uploadStatus?.status === 'failed';
   const uploadProgressPercent = Math.max(1, Math.round(uploadProgress * 100));
-  const uploadTitle = isUploading
-    ? 'Uploading your circle…'
-    : getUploadStatusTitle(
-        uploadStatus?.status,
-        uploadStatus?.moderationStatus,
-      );
-  const uploadLabel = isUploading
-    ? `Uploading ${uploadProgressPercent}%`
-    : uploadQuery.isLoading
-      ? 'Loading…'
-      : uploadQuery.isError && !uploadStatus
-        ? 'Unavailable'
-        : getUploadStatusLabel(
-            uploadStatus?.status,
-            uploadStatus?.moderationStatus,
-          );
-  const uploadCopy = isUploading
-    ? `Sending the saved draft directly to the upload target now. ${uploadProgressPercent}% complete. Keep the app open until this step finishes.`
-    : getUploadStatusCopy(
-        uploadStatus?.status,
-        uploadStatus?.failureMessage,
-        uploadStatus?.moderationStatus,
-      );
+  const detailState = getUploadDetailState({
+    failureMessage: uploadStatus?.failureMessage,
+    hasLinkedDraft,
+    isErrorWithoutStatus: uploadQuery.isError && !uploadStatus,
+    isLoadingWithoutStatus: uploadQuery.isLoading && !uploadStatus,
+    isUploading,
+    moderationStatus: uploadStatus?.moderationStatus,
+    progressPercent: uploadProgressPercent,
+    status: uploadStatus?.status,
+  });
 
   useEffect(() => {
-    if (!uploadDraft.isError || !canRetryWaitingUpload) {
+    if (!uploadDraft.isError || !detailState.showUploadButton) {
       return;
     }
 
@@ -141,7 +121,7 @@ export default function UploadDetailScreen() {
       subscription.remove();
     };
   }, [
-    canRetryWaitingUpload,
+    detailState.showUploadButton,
     uploadDraft,
     uploadDraft.isError,
     uploadDraft.isPending,
@@ -150,7 +130,7 @@ export default function UploadDetailScreen() {
   return (
     <ScreenShell
       eyebrow="Upload status"
-      title={uploadTitle}
+      title={detailState.title}
       description={
         configQuery.data?.copy.moderationNotice ??
         'Uploads may stay visible to you while under review.'
@@ -163,9 +143,9 @@ export default function UploadDetailScreen() {
       </View>
       <View style={styles.card}>
         <Text style={styles.label}>Status</Text>
-        <Text style={styles.value}>{uploadLabel}</Text>
-        <Text style={styles.body}>{uploadCopy}</Text>
-        {isUploading ? (
+        <Text style={styles.value}>{detailState.label}</Text>
+        <Text style={styles.body}>{detailState.copy}</Text>
+        {detailState.showProgressBar ? (
           <View style={styles.progressTrack}>
             <View
               style={[
@@ -196,21 +176,17 @@ export default function UploadDetailScreen() {
               : 'The draft could not be uploaded.'}
           </Text>
         ) : null}
-        {uploadDraft.isError && canRetryWaitingUpload ? (
+        {uploadDraft.isError && detailState.showUploadButton ? (
           <Text style={styles.body}>
             Keep the draft on this screen. Circle will retry when you return to
             the app with connectivity, or you can retry manually now.
           </Text>
         ) : null}
       </View>
-      {uploadStatus?.status === 'waiting_for_upload' ? (
+      {detailState.showLocalDraftCard ? (
         <View style={styles.card}>
           <Text style={styles.label}>Local draft</Text>
-          <Text style={styles.body}>
-            {linkedDraft
-              ? 'This saved draft is linked to the current upload slot and can be sent now.'
-              : 'This upload slot is still waiting for a linked local draft. Return to record, save a clip, then create a fresh upload slot.'}
-          </Text>
+          <Text style={styles.body}>{detailState.localDraftCopy}</Text>
           {linkedDraft ? (
             <Text style={styles.value}>{linkedDraft.uri}</Text>
           ) : null}
@@ -224,7 +200,7 @@ export default function UploadDetailScreen() {
           </Text>
         </View>
       ) : null}
-      {uploadButtonVisible ? (
+      {detailState.showUploadButton ? (
         <Pressable
           disabled={isUploading}
           onPress={() => void uploadDraft.mutateAsync()}
@@ -242,7 +218,7 @@ export default function UploadDetailScreen() {
           </Text>
         </Pressable>
       ) : null}
-      {recoveryActionVisible ? (
+      {detailState.showRecordNewDraftLink ? (
         <Link href="/record" style={styles.linkChip}>
           Record a new draft
         </Link>

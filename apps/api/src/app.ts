@@ -2,6 +2,7 @@ import Fastify, { type FastifyServerOptions } from 'fastify';
 
 import { loadEnv, type AppEnv } from './config/env.js';
 import { createErrorEnvelope } from './lib/error-envelope.js';
+import { captureServerException, flushSentry } from './lib/sentry.js';
 import { registerRoutes } from './routes/index.js';
 import {
   createAppServices,
@@ -48,7 +49,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
       );
       reply.header(
         'Access-Control-Allow-Methods',
-        'GET, POST, PUT, DELETE, OPTIONS',
+        'GET, POST, PUT, PATCH, DELETE, OPTIONS',
       );
     }
 
@@ -59,6 +60,11 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.setErrorHandler((error, request, reply) => {
     app.log.error(error);
+    captureServerException(error, {
+      method: request.method,
+      path: request.url,
+      requestId: request.id,
+    });
     const message = error instanceof Error ? error.message : 'Unknown error';
 
     reply.status(500).send(
@@ -77,7 +83,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.addHook('onClose', async () => {
     await services.feed.close();
-    await services.close();
+    await Promise.all([services.close(), flushSentry()]);
   });
 
   await registerRoutes(app);
