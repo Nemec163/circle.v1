@@ -1,0 +1,12 @@
+{
+  "expo": {
+    "name": "circle",
+    "slug": "circle-mobile",
+    "scheme": "circle",
+    "orientation": "portrait",
+    "plugins": ["expo-router", "expo-secure-store"],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

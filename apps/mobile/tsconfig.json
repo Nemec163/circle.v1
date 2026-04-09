@@ -1,0 +1,15 @@
+{
+  "extends": "expo/tsconfig.base",
+  "compilerOptions": {
+    "strict": true,
+    "baseUrl": ".",
+    "moduleResolution": "bundler",
+    "paths": {
+      "@circle/api-client": ["../../packages/api-client/src/index.ts"],
+      "@circle/contracts": ["../../packages/contracts/src/index.ts"],
+      "@circle/design-tokens": ["../../packages/design-tokens/src/index.ts"]
+    },
+    "types": ["react", "react-native"]
+  },
+  "include": ["app/**/*.ts", "app/**/*.tsx", "src/**/*.ts", "src/**/*.tsx"]
+}

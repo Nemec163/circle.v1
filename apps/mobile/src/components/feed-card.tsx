@@ -1,0 +1,201 @@
+import { useEffect, useRef } from 'react';
+
+import { ImageBackground, StyleSheet, Text, View } from 'react-native';
+import { useVideoPlayer, VideoView } from 'expo-video';
+
+import type { FeedItem } from '@circle/contracts';
+import { colors, shape } from '@circle/design-tokens';
+
+type FeedCardProps = {
+  item: FeedItem;
+  shouldPlay: boolean;
+  useFallbackPlayback: boolean;
+};
+
+export function FeedCard({
+  item,
+  shouldPlay,
+  useFallbackPlayback,
+}: FeedCardProps) {
+  const source = useFallbackPlayback
+    ? (item.fallbackPlaybackUrl ?? item.playbackUrl)
+    : item.playbackUrl;
+  const playStartRef = useRef<number | null>(null);
+  const hasRenderedFirstFrame = useRef(false);
+  const player = useVideoPlayer(source, (videoPlayer) => {
+    videoPlayer.loop = true;
+    videoPlayer.muted = false;
+    if (shouldPlay) {
+      videoPlayer.play();
+    }
+  });
+
+  useEffect(() => {
+    const statusSubscription = player.addListener?.('statusChange', (event) => {
+      if (!hasRenderedFirstFrame.current) {
+        return;
+      }
+
+      if (event.status === 'loading') {
+        playStartRef.current = Date.now();
+        return;
+      }
+
+      if (event.status === 'readyToPlay' && playStartRef.current) {
+        console.info('[feed-performance]', {
+          metric: 'rebufferMs',
+          videoId: item.id,
+          value: Date.now() - playStartRef.current,
+        });
+        playStartRef.current = null;
+      }
+    });
+
+    return () => {
+      statusSubscription?.remove();
+    };
+  }, [item.id, player]);
+
+  useEffect(() => {
+    if (shouldPlay) {
+      playStartRef.current = Date.now();
+      player.play();
+      return;
+    }
+
+    player.pause();
+  }, [player, shouldPlay]);
+
+  return (
+    <View style={styles.card}>
+      <Text style={styles.wordmark}>circle</Text>
+      <View style={styles.frame}>
+        {item.posterUrl ? (
+          <ImageBackground
+            source={{ uri: item.posterUrl }}
+            style={styles.video}
+            imageStyle={styles.videoMask}
+          >
+            <VideoView
+              player={player}
+              style={styles.video}
+              nativeControls={false}
+              contentFit="cover"
+              onFirstFrameRender={() => {
+                if (!playStartRef.current) {
+                  return;
+                }
+
+                hasRenderedFirstFrame.current = true;
+                console.info('[feed-performance]', {
+                  metric: 'ttffMs',
+                  videoId: item.id,
+                  value: Date.now() - playStartRef.current,
+                  source,
+                });
+              }}
+            />
+          </ImageBackground>
+        ) : (
+          <VideoView
+            player={player}
+            style={styles.video}
+            nativeControls={false}
+            contentFit="cover"
+            onFirstFrameRender={() => {
+              if (!playStartRef.current) {
+                return;
+              }
+
+              hasRenderedFirstFrame.current = true;
+              console.info('[feed-performance]', {
+                metric: 'ttffMs',
+                videoId: item.id,
+                value: Date.now() - playStartRef.current,
+                source,
+              });
+            }}
+          />
+        )}
+      </View>
+      <View style={styles.metaRow}>
+        <View style={styles.metaBlock}>
+          <Text style={styles.creator}>
+            {item.creator.displayName ?? 'circle creator'}
+          </Text>
+          <Text style={styles.caption}>{item.caption ?? 'Swipe for next'}</Text>
+        </View>
+        <View style={styles.statusPill}>
+          <Text style={styles.statusText}>
+            {shouldPlay ? 'Playing' : 'Ready next'}
+          </Text>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+    paddingTop: 24,
+    paddingBottom: 132,
+    gap: 20,
+    backgroundColor: colors.background,
+  },
+  wordmark: {
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '600',
+    textTransform: 'lowercase',
+  },
+  frame: {
+    alignSelf: 'center',
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    overflow: 'hidden',
+    backgroundColor: colors.surface2,
+  },
+  video: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  videoMask: {
+    borderRadius: 160,
+  },
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+    alignItems: 'center',
+  },
+  metaBlock: {
+    flex: 1,
+    gap: 8,
+  },
+  creator: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  caption: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  statusPill: {
+    borderRadius: shape.buttonRadius,
+    backgroundColor: colors.surface1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  statusText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+});

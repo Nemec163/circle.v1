@@ -1,0 +1,31 @@
+{
+  "name": "@circle/mobile",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "main": "expo-router/entry",
+  "scripts": {
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@circle/api-client": "workspace:*",
+    "@circle/contracts": "workspace:*",
+    "@circle/design-tokens": "workspace:*",
+    "@tanstack/react-query": "^5.96.2",
+    "expo": "55.0.12",
+    "expo-haptics": "~15.0.7",
+    "expo-router": "55.0.11",
+    "expo-secure-store": "55.0.12",
+    "expo-video": "55.0.14",
+    "react": "19.2.5",
+    "react-native": "0.83.0",
+    "zustand": "^5.0.12"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.5"
+  }
+}
