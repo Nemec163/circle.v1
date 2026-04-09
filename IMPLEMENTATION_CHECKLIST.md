@@ -1,0 +1,535 @@
+# Circle v1 Implementation Checklist
+
+This file is the execution backlog for the MVP.
+
+Use it together with:
+- [`AGENTS.md`](./AGENTS.md)
+- [`docs/mobile-mvp-architecture.md`](./docs/mobile-mvp-architecture.md)
+
+This is not a product wishlist.
+It is the ordered build plan for getting from empty repo to private beta readiness, without overbuilding.
+
+## How To Use This File
+
+- Finish phases in order unless a task is explicitly marked as safe to parallelize.
+- Prefer thin vertical slices that produce a working user-visible result.
+- When a task changes architecture or scope, update the architecture doc in the same change.
+- Do not start public-launch hardening while private-beta-critical flows are still missing.
+
+## Status Legend
+
+- `[ ]` not started
+- `[-]` in progress
+- `[x]` done
+- `[!]` blocked
+
+## Global Definition Of Done
+
+A task is not done until:
+- code exists
+- the main happy path works
+- key failure/recovery state works
+- relevant tests/checks were run
+- docs/contracts were updated if behavior changed
+
+## Cross-Phase Rules
+
+- Keep the feed working at all times.
+- Keep upload status visible at all times.
+- Never land a creation flow that gives the user no feedback.
+- Build `private beta` readiness before `public launch` hardening.
+
+---
+
+## Phase 0: Foundation
+
+Goal: repo, tooling, shared contracts, deploy surfaces, and execution scaffolding exist.
+
+### 0.1 Repo Scaffolding
+
+- [ ] Create workspace layout:
+  - `apps/mobile`
+  - `apps/api`
+  - `apps/admin`
+  - `packages/contracts`
+  - `packages/api-client`
+  - `packages/config`
+- [ ] Add root `package.json`, `pnpm-workspace.yaml`, and base TypeScript config
+- [ ] Add lint/format/test scripts at root
+- [ ] Add `.env.example` with all known variables
+
+Done when:
+- workspace installs cleanly
+- root scripts run without placeholder failures
+
+### 0.2 Shared Contracts
+
+- [ ] Create initial `Zod` contracts package
+- [ ] Define first DTOs for:
+  - session
+  - config
+  - feed item
+  - upload intent
+  - upload status
+  - notification
+  - error envelope
+- [ ] Create typed API client package consuming those schemas
+
+Done when:
+- mobile and API can import the same contract definitions
+- there is no duplicated DTO layer
+
+### 0.3 API Skeleton
+
+- [ ] Create Fastify app
+- [ ] Add health endpoint
+- [ ] Add config loading and env validation
+- [ ] Add request logging and error shape
+- [ ] Add route modules scaffold:
+  - session
+  - config
+  - feed
+  - uploads
+  - notifications
+  - reports
+  - moderation
+  - analytics
+
+Done when:
+- API boots locally
+- `/health` responds
+
+### 0.4 Database And Migrations
+
+- [ ] Set up Drizzle + migration runner
+- [ ] Add initial schema for:
+  - `device_session`
+  - `user_profile`
+  - `upload_intent`
+  - `video_asset`
+  - `video_visibility`
+  - `notification`
+  - `push_token`
+  - `report`
+  - `runtime_config`
+  - `moderation_audit_log`
+- [ ] Add migration script and advisory-lock support
+- [ ] Verify migration path against a fresh database
+
+Done when:
+- migrations apply cleanly from zero
+- schema is reproducible without manual SQL steps
+
+### 0.5 Redis / Queue Skeleton
+
+- [ ] Wire Redis/Valkey-compatible client
+- [ ] Add BullMQ worker skeleton
+- [ ] Add basic queue definitions:
+  - feed refill
+  - upload reconciliation
+  - stale upload cleanup
+  - moderation enrichment placeholder
+
+Done when:
+- worker boots
+- one test job can enqueue and process successfully
+
+### 0.6 Mobile Shell
+
+- [ ] Create Expo app shell
+- [ ] Add Expo Router
+- [ ] Create routes:
+  - `/`
+  - `/record`
+  - `/notifications`
+  - `/uploads`
+  - `/upload/[id]`
+  - `/settings`
+  - `/permissions`
+- [ ] Wire shared API client
+- [ ] Add state foundations:
+  - TanStack Query
+  - Zustand
+  - SecureStore
+
+Done when:
+- app boots on simulator/device
+- route shell navigation works
+
+### 0.7 Admin Shell
+
+- [ ] Create Next.js admin shell
+- [ ] Add auth stub
+- [ ] Add placeholder pages:
+  - moderation queue
+  - reports
+  - upload/video detail
+  - runtime config
+- [ ] Deployable service stub exists
+
+Done when:
+- admin app boots
+- protected route scaffold exists
+
+### 0.8 Seed Content Plan
+
+- [ ] Decide who owns seed-content creation
+- [ ] Decide how seed clips enter the system:
+  - same mobile flow
+  - small admin-assisted import
+- [ ] Set target: at least `30-50` clips before first external tester
+- [ ] Write a short seed checklist:
+  - count
+  - status
+  - owner
+
+Done when:
+- the plan is concrete enough that someone can execute it without more decisions
+
+### 0.9 CI / Deploy Basics
+
+- [ ] Add GitHub Actions for:
+  - install
+  - lint
+  - typecheck
+  - unit tests
+  - migration validation
+- [ ] Configure API deploy target
+- [ ] Configure admin deploy target
+- [ ] Configure mobile build profiles
+
+Done when:
+- CI runs on PR
+- at least preview deploy paths are understood and scripted
+
+---
+
+## Phase 1: Read Path First
+
+Goal: a seeded user can open the app and watch videos smoothly.
+
+### 1.1 Anonymous Session
+
+- [ ] Implement `POST /v1/session/anonymous`
+- [ ] Generate opaque high-entropy token
+- [ ] Store hashed token only
+- [ ] Persist token in SecureStore on mobile
+
+Done when:
+- fresh install can create and reuse a session
+
+### 1.2 Runtime Config
+
+- [ ] Implement `GET /v1/config`
+- [ ] Add binary-default fallback config in mobile
+- [ ] Use config for:
+  - recording limits
+  - feature flags
+  - moderation text
+  - maintenance text
+
+Done when:
+- app works online with server config
+- app can render safe shell offline with defaults
+
+### 1.3 Feed Data Path
+
+- [ ] Implement `GET /v1/feed/next`
+- [ ] Start with one pool: `feed_pool:default`
+- [ ] Add per-session seen-set
+- [ ] Add bounded Postgres fallback if Redis is empty
+- [ ] Handle true empty inventory honestly
+
+Done when:
+- seeded inventory can be served without immediate obvious repeats
+- empty state is intentional, not an error artifact
+
+### 1.4 Feed UI
+
+- [ ] Build vertically paged feed UI
+- [ ] One active player only
+- [ ] One next-item preload only
+- [ ] Poster-first rendering
+- [ ] Empty state UX
+- [ ] Loading skeletons
+- [ ] Error recovery CTA
+
+Done when:
+- user can open app and watch seeded content end-to-end
+
+### 1.5 Feed Performance
+
+- [ ] Wire TTFF/rebuffer instrumentation
+- [ ] Validate one low-cost MP4 fallback in staging
+- [ ] Implement feature-flag gate for fallback
+- [ ] Confirm iOS/Android swipe targets are at least directionally achievable
+
+Done when:
+- performance path is measurable
+- fallback decision is real, not hypothetical
+
+### 1.6 Phase 1 Verification
+
+- [ ] Session creation test
+- [ ] Feed contract test
+- [ ] Feed selection / seen-set test
+- [ ] Mobile happy-path smoke:
+  - open app
+  - get session
+  - watch first clip
+  - swipe next
+
+Phase 1 exit criteria:
+- app can reliably open to a non-empty seeded feed
+- first-user read path feels alive
+
+---
+
+## Phase 2: Record And Publish
+
+Goal: a user can record, upload, track status, and understand what happened.
+
+### 2.1 Permissions And Recording
+
+- [ ] Build permission prompts and recovery path
+- [ ] Request camera/mic only on record intent
+- [ ] Record short vertical clip
+- [ ] Save local draft/temp file
+
+Done when:
+- user can start and complete a recording without dead ends
+
+### 2.2 Upload Intent + Direct Upload
+
+- [ ] Implement `POST /v1/uploads`
+- [ ] Issue short-lived upload grant
+- [ ] Enforce per-session upload quotas
+- [ ] Upload directly to Mux
+- [ ] Persist upload intent id and resumable info locally if supported
+
+Done when:
+- recording can become an active upload
+
+### 2.3 Upload Status API
+
+- [ ] Implement `GET /v1/uploads/:id`
+- [ ] Implement `GET /v1/uploads`
+- [ ] Implement `POST /v1/uploads/:id/client-complete` as hint only
+- [ ] Keep Mux webhook as source of truth
+
+Done when:
+- client can recover upload status after app restart
+- user can see all recent uploads for current session
+
+### 2.4 Upload Status UI
+
+- [ ] Build `/upload/[id]` state machine:
+  - uploading
+  - processing
+  - under review
+  - published
+  - rejected
+  - failed/retry
+- [ ] Build `/uploads` simple session upload list
+- [ ] Add entry point to reach uploads list again later
+
+Done when:
+- a user who uploads a clip is never left wondering what happened
+
+### 2.5 Mux Webhook + Reconciliation
+
+- [ ] Implement webhook verification
+- [ ] Persist upload/asset transitions
+- [ ] Add reconciliation job
+- [ ] Add stale upload cleanup job
+
+Done when:
+- upload lifecycle converges even after client crash or missed hint call
+
+### 2.6 Self-Visible Shadow
+
+- [ ] Ensure uploader can see own upload state immediately
+- [ ] Keep public feed visibility separate from uploader visibility
+- [ ] Ensure moderation status text is explicit
+
+Done when:
+- first upload does not feel like it disappeared
+
+### 2.7 Retention Cleanup
+
+- [ ] Implement basic eligible/delete-candidate cleanup rules
+- [ ] Do not overbuild hot/cold mechanics in code initially
+
+Done when:
+- low-value failed/unused uploads do not accumulate forever
+
+### 2.8 Phase 2 Verification
+
+- [ ] Upload lifecycle tests
+- [ ] Recovery tests
+- [ ] Webhook verification tests
+- [ ] Mobile smoke:
+  - record
+  - upload
+  - see progress
+  - see review state
+  - reopen app and recover status
+
+Phase 2 exit criteria:
+- first creator journey is understandable, recoverable, and not emotionally broken
+
+---
+
+## Phase 3: Notifications And Moderation
+
+Goal: moderation operations work, and users receive meaningful feedback.
+
+### 3.1 Notification Pipeline
+
+- [ ] Implement push token registration
+- [ ] Implement inbox list
+- [ ] Support notification types:
+  - `video_live`
+  - `moderation_action`
+  - `product_broadcast`
+- [ ] Wire deep links
+
+Done when:
+- user can receive and open meaningful notifications
+
+### 3.2 Moderation Queue
+
+- [ ] Build moderation queue in admin
+- [ ] Show newest uploads/reports first
+- [ ] Support actions:
+  - approve/publish
+  - hide
+  - reject
+  - ban session
+- [ ] Record audit log
+
+Done when:
+- a moderator can actually clear a queue without manual DB work
+
+### 3.3 Runtime Config Controls
+
+- [ ] Add runtime config editing for:
+  - upload enable/disable
+  - feed enable/disable
+  - shadow mode
+  - fallback policy
+
+Done when:
+- operational levers exist without redeploying code
+
+### 3.4 Moderation Policy And Ownership
+
+- [ ] Write community guidelines
+- [ ] Write moderator escalation guide
+- [ ] Decide moderation ownership:
+  - who reviews
+  - timezone
+  - night/weekend plan
+
+Done when:
+- moderation is an owned operation, not an abstract feature
+
+### 3.5 Phase 3 Verification
+
+- [ ] Notification delivery test
+- [ ] Deep link test
+- [ ] Moderation action test
+- [ ] Shadow -> published transition test
+
+Phase 3 exit criteria:
+- moderation and feedback loop are operationally real
+
+---
+
+## Phase 3.5: Private Beta Gate
+
+Goal: safe, honest beta release for a limited external cohort.
+
+### Required
+
+- [ ] Seed content ready
+- [ ] Feed not empty
+- [ ] Upload status screen polished
+- [ ] `/uploads` recovery flow works
+- [ ] Self-visible shadow validated
+- [ ] App Review / reviewer-safe strategy chosen
+- [ ] Permission flow validated
+- [ ] Empty state UX validated
+- [ ] Support inbox live
+- [ ] Store metadata/assets drafted enough for the next step
+- [ ] Basic crash reporting active
+- [ ] Rollback path understood
+
+### Nice To Have, Not Required For Private Beta
+
+- [ ] Full attestation rollout
+- [ ] Full edge/WAF stack
+- [ ] Full device matrix
+- [ ] Full accessibility audit
+- [ ] Heavy analytics rollups
+
+Private beta release criteria:
+- a new user can watch seeded content
+- a new user can record and upload
+- that user can later find their upload again
+- the team can moderate and communicate status
+
+---
+
+## Phase 4: Public Launch Hardening
+
+Goal: harden what already works; do not invent new product scope here.
+
+- [ ] Edge/WAF baseline
+- [ ] Stronger attestation/reputation path
+- [ ] Moderation SLA and trust-based auto-promote
+- [ ] Full accessibility audit
+- [ ] Full QA matrix
+- [ ] Load and resilience testing
+- [ ] Public compliance checklist
+- [ ] Final store assets and submission polish
+
+Public launch exit criteria:
+- launch operations are staffed
+- compliance surfaces are live
+- abuse protections are active
+- public traffic will not immediately knock over the app
+
+---
+
+## Non-Code Artifacts Required Before Beta/Public Launch
+
+### Before private beta
+
+- [ ] `.env.example`
+- [ ] seed content tracker
+- [ ] support inbox
+- [ ] basic rollback notes
+
+### Before public launch
+
+- [ ] Privacy Policy text + URL
+- [ ] Terms of Service text + URL
+- [ ] Community Guidelines text
+- [ ] moderator escalation guide
+- [ ] “everything is down” runbook
+- [ ] final App Store / Play metadata assets
+
+---
+
+## Default Task Selection For Agents
+
+When choosing the next task, prefer this order:
+
+1. unblock the current phase
+2. complete the unhappy path for an already-started slice
+3. complete verification for the current slice
+4. only then move to the next phase
+
+Never choose a “future scalability” task over a missing current user journey.
+

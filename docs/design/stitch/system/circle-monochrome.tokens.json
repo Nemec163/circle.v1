@@ -1,0 +1,59 @@
+{
+  "name": "Circle - Monochrome",
+  "stitchProject": {
+    "title": "Circular Video Stream",
+    "projectId": "17243725574182802067"
+  },
+  "designSystem": {
+    "assetId": "13523277071771386849",
+    "version": 3
+  },
+  "typography": {
+    "fontFamily": "Inter",
+    "wordmark": {
+      "text": "circle",
+      "case": "lowercase",
+      "weight": 600
+    },
+    "headlineWeight": 600,
+    "bodyWeight": 400,
+    "labelWeight": 500
+  },
+  "color": {
+    "background": "#0C0C0E",
+    "surface1": "#151518",
+    "surface2": "#1C1C20",
+    "surface3": "#242428",
+    "textPrimary": "#FFFFFF",
+    "textSecondary": "#8E8E93",
+    "textMuted": "#555558",
+    "active": "#FFFFFF",
+    "inactive": "#8E8E93",
+    "error": "#FF6B6B",
+    "recording": "#FF3B30"
+  },
+  "shape": {
+    "videoFrame": "circle",
+    "avatar": "circle",
+    "cardRadius": 16,
+    "buttonRadius": 9999,
+    "tabBarHeight": 80
+  },
+  "rules": {
+    "monochromeUiOnly": true,
+    "allowColorInsideMediaOnly": true,
+    "allowErrorRedOnlyForDestructiveStates": true,
+    "allowRecordingRedOnlyDuringActiveRecording": true,
+    "allowDividers": false,
+    "allowGradients": false,
+    "allowNeonAccent": false
+  },
+  "navigation": {
+    "tabs": [
+      "home",
+      "record",
+      "profile"
+    ],
+    "labelsVisible": false
+  }
+}

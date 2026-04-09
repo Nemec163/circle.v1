@@ -1,0 +1,62 @@
+{
+  "project": {
+    "title": "Circular Video Stream",
+    "projectId": "17243725574182802067",
+    "visibility": "PRIVATE",
+    "selectedDesignSystem": {
+      "name": "Circle - Monochrome",
+      "assetId": "13523277071771386849",
+      "version": 3
+    }
+  },
+  "exports": [
+    {
+      "screenId": "9f57226565d54853abef520d1cd1e4e4",
+      "title": "Feed - Palette A: Monochrome",
+      "screenshot": "screens/feed-palette-a-monochrome.png",
+      "html": "html/feed-palette-a-monochrome.html"
+    },
+    {
+      "screenId": "9f6e5b6f4fc04beeba8fea9b4a0e4b41",
+      "title": "Feed: Empty State",
+      "screenshot": "screens/feed-empty-state.png",
+      "html": "html/feed-empty-state.html"
+    },
+    {
+      "screenId": "85a04720b6154d33bbeff75227bafa0b",
+      "title": "Record: Camera Preview Mono",
+      "screenshot": "screens/record-camera-preview-mono.png",
+      "html": "html/record-camera-preview-mono.html"
+    },
+    {
+      "screenId": "775e8615888d435db76b02e25a1ee01f",
+      "title": "Record: Active Recording",
+      "screenshot": "screens/record-active-recording.png",
+      "html": "html/record-active-recording.html"
+    },
+    {
+      "screenId": "1d28bb49530042f6b791a38a652e95f9",
+      "title": "Notifications Mono",
+      "screenshot": "screens/notifications-mono.png",
+      "html": "html/notifications-mono.html"
+    },
+    {
+      "screenId": "f6ec6b4af54f48838585fb14acb8f64d",
+      "title": "Profile Mono",
+      "screenshot": "screens/profile-mono.png",
+      "html": "html/profile-mono.html"
+    },
+    {
+      "screenId": "466d5ad83f5d42a3bba0d590617528d1",
+      "title": "Settings Mono",
+      "screenshot": "screens/settings-mono.png",
+      "html": "html/settings-mono.html"
+    },
+    {
+      "screenId": "d067ccb347614f55b2b4268d9e4e9fa1",
+      "title": "Upload Processing Mono",
+      "screenshot": "screens/upload-processing-mono.png",
+      "html": "html/upload-processing-mono.html"
+    }
+  ]
+}

@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Profile - Circle</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "primary-container": "#d4d4d4",
+                    "on-error": "#690005",
+                    "on-error-container": "#ffdad6",
+                    "on-surface": "#e5e1e4",
+                    "tertiary-fixed": "#5e5e62",
+                    "surface-bright": "#39393b",
+                    "on-primary": "#1a1c1c",
+                    "on-tertiary-fixed": "#ffffff",
+                    "inverse-surface": "#e5e1e4",
+                    "on-tertiary-fixed-variant": "#e4e1e7",
+                    "inverse-primary": "#5d5f5f",
+                    "secondary-fixed": "#c8c5cb",
+                    "on-primary-fixed-variant": "#e2e2e2",
+                    "primary-fixed-dim": "#454747",
+                    "secondary": "#c8c5cb",
+                    "surface-container-lowest": "#0e0e10",
+                    "primary-fixed": "#5d5f5f",
+                    "primary": "#ffffff",
+                    "on-secondary-fixed-variant": "#3b3b3f",
+                    "on-secondary-fixed": "#1b1b1f",
+                    "on-secondary": "#1b1b1f",
+                    "tertiary-fixed-dim": "#47464b",
+                    "tertiary": "#e4e1e7",
+                    "surface-tint": "#c6c6c7",
+                    "surface-container-high": "#2a2a2c",
+                    "on-background": "#e5e1e4",
+                    "on-primary-fixed": "#ffffff",
+                    "secondary-fixed-dim": "#acaab0",
+                    "on-primary-container": "#000000",
+                    "tertiary-container": "#919095",
+                    "inverse-on-surface": "#313032",
+                    "surface-variant": "#353437",
+                    "on-tertiary-container": "#000000",
+                    "on-secondary-container": "#e4e1e7",
+                    "secondary-container": "#47464b",
+                    "outline": "#919191",
+                    "surface": "#131315",
+                    "on-tertiary": "#1b1b1f",
+                    "outline-variant": "#474747",
+                    "on-surface-variant": "#c6c6c6",
+                    "error-container": "#93000a",
+                    "background": "#131315",
+                    "surface-container-highest": "#353437",
+                    "error": "#ffb4ab",
+                    "surface-container": "#201f21",
+                    "surface-dim": "#131315",
+                    "surface-container-low": "#1b1b1d"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.25rem",
+                    "lg": "0.5rem",
+                    "xl": "0.75rem",
+                    "full": "9999px"
+            },
+            "fontFamily": {
+                    "headline": ["Inter"],
+                    "body": ["Inter"],
+                    "label": ["Inter"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body {
+            background-color: #0C0C0E;
+            color: #FFFFFF;
+            font-family: 'Inter', sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+        .circle-crop {
+            clip-path: circle(50% at 50% 50%);
+        }
+        .pb-safe {
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-[#0C0C0E]">
+<!-- TopAppBar -->
+<header class="fixed top-0 w-full h-16 z-50 flex justify-between items-center px-4 bg-[#0C0C0E] text-white">
+<div class="flex items-center gap-3">
+<span class="material-symbols-outlined text-white active:scale-95 duration-200 cursor-pointer" data-icon="arrow_back">arrow_back</span>
+<h1 class="font-['Inter'] font-semibold text-lg lowercase">profile</h1>
+</div>
+<button class="hover:opacity-80 transition-opacity active:scale-95 duration-200">
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="settings">settings</span>
+</button>
+</header>
+<main class="pt-20 pb-32 px-6 max-w-md mx-auto">
+<!-- Profile Header -->
+<section class="flex flex-col items-center mb-8">
+<div class="w-20 h-20 mb-4 rounded-full overflow-hidden circle-crop bg-surface-container">
+<img alt="Profile Avatar" class="w-full h-full object-cover" data-alt="Close-up portrait of a young man with a neutral expression wearing a simple white tee, soft natural lighting against a dark background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDjglM_nZKvf8WsJC485aeCtU5VZeRk4EHpWe4PQUINM5qXyRUhSGIj3RbAMlTS_lETfabEb8ETDO8vvvPFf0bOugiA4pC-XaHuLE6aOkhuCnBnaFOkYIg9rgnU5DIR_ZhNHoVptY2Jysu3tgbJJHMp2WP3Mqje4UVif-s5Pk-P9kcHSJ4q2SAYk5cUVbtRRoTSzMP4Hsc4e5ygYHmYK9b-a500QN5Z44cw4cL7DNNYO64FAhod8IZVSQL-3vpIzrIyIZCf9i4L09I2"/>
+</div>
+<h2 class="text-white font-semibold text-lg">@alex</h2>
+<p class="text-[#8E8E93] text-sm mt-1">Joined March 2026</p>
+</section>
+<!-- Stats Row -->
+<section class="flex justify-center gap-10 mb-12">
+<div class="text-center">
+<span class="text-white font-semibold">12</span>
+<span class="text-[#8E8E93] ml-1">circles</span>
+</div>
+<div class="text-center">
+<span class="text-white font-semibold">1.4k</span>
+<span class="text-[#8E8E93] ml-1">views</span>
+</div>
+</section>
+<!-- Content Section -->
+<section>
+<h3 class="text-[#8E8E93] font-medium text-xs uppercase tracking-widest mb-6 px-1">My circles</h3>
+<div class="grid grid-cols-3 gap-y-8 gap-x-3">
+<!-- Item 1 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Cinematic wide shot of a snowy mountain peak piercing through thick white clouds under a clear blue sky" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBU_h3ydioaG8IbJc1zkGLry3IeWE3Ez18qgTA5ExHKNHYNYw3OHbZL-DYFWTEvUrYXM6qPdL2AUvnvPpVX6kErtqSmdpJ1s7cu_GI62t3MXtDMeKktt1c7Xvw-PdYLcNiD4Sik5fe9_sp3n4vvmYiJ4hON1uGU9Z2hBRrIlZfFIDjJSlaRRon0BUeA-01GW_JQ397TovGuimrQPHXBgLee97yscXVv08Nysv4a6NrWhBJPptNp0gUi4-ioCbsh6GPjSYROkw5AVFQV"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">2d</span>
+</div>
+<!-- Item 2 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Looking up through a dense forest canopy with sunlight filtering through vibrant green leaves and tall trunks" src="https://lh3.googleusercontent.com/aida-public/AB6AXuC5a6JAVzdCIR6XZI8sIdcGRHVEWKxzCtsvg_tAIqbcQO4-6NWPBYX--eCJ09Uta4iQttIU8lzYuDDTfCcgOYrdAgBNgjSpMOq-WvvSjsCRPOuVaxxBYe6EYb1jCHA8UsFacV2KXN89s8-QDZlmF7BgWxMEE5BhuNaFynU575-Ht_s-GTuYLaUBBX45mJBuv0W4qAqiIg5DPRdejYrXYAKwGjUcf_R98Kb8FmpvfBwoqmBt-ukBRPmQj9LpZTYiYAeWzfSCqj80V6Tl"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">5d</span>
+</div>
+<!-- Item 3 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Misty rolling hills at dawn with soft layers of fog settled in the valleys under a pale grey sky" src="https://lh3.googleusercontent.com/aida-public/AB6AXuArzP0ojOXidBrHvJR1zoVX3Mqj97Y57PHEabQl8kXO7UB90X77reOJHoAKl_gA180-dNWq-U3fEA7V2SFfRQbXunXREC5ymeXbYL1wt4koxfgauCOcp2bc8r0SGu63-PggtWOuWzFdXAw3Njsj6h41f9uUppgZteqJ0RXMMexBRZJDA5ZKnLIZeHJPAbwEjc4_Livk_19oufBjiXZHRt8kKPLRb6y6-Wx53mCBCI-bKmtVAPedz-ekaXpeuViKobcztFMxUrk1QgGF"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">1w</span>
+</div>
+<!-- Item 4 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Dramatic sunset over calm ocean waters with ripples reflecting deep orange and purple hues of the sky" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBNI3KGcIKRQI_IiPnG0_Ug6vSOTrOG6UMVtuJftnkkvXX103UIsv9DWCpsf2eLOjKtbixiwORgLuwUkOiX_UdKLL9MxbWW01BrZZBJ7kqRiKvkWOa2bYGev7aRBGyjesmRol9JxyrI-VZB4NgzOaYBkNxZwD4mKV8aLDFFdxBxqhN5jzq988cVAFm-KeIJOg60ZVaBSNV2llyLwVMe0bqAXAjsxBL50jYBStOSnq_PZ701Ve7XcrUOTb5DrRSwUVc2XJQEYyQgTwwp"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">2w</span>
+</div>
+<!-- Item 5 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Detailed macro shot of a single green fern leaf with intricate patterns and soft morning dew drops" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCXZH1ZX0Fn3_pLPUM1RuHRRF7TQeJE4Kup37tfSql5BBklWohiWnuwNiaJFDlvdWNnI-0QcOM1FeiJKctVkRarPjnT_rVd6EwMoCOGmx-P92pZhnoiEJk72UUyUlupgukT2ELEFdFTBtxAqmEh_j2LTESZTnk40xn7CohdgrUkGS-FbV2t6Dd9zYBgUkroMYY_HOA1MHq9uLdCtnY7Ei8FXnEX6Ns1Z_6W5pwUXUXMSrsEh4TSy1zFbPYysaP7Oerfx8f1HMRD9HgZ"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">3w</span>
+</div>
+<!-- Item 6 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover grayscale" data-alt="Moody black and white portrait of a person looking off-camera with dramatic contrast and deep shadows" src="https://lh3.googleusercontent.com/aida-public/AB6AXuAmSilLi6xd3A8ZvEamuqFcaszjIgO6zp3KOLL4-0zgE877DFpdpmygq2ED0_qzBOo25vZmB_UymKOMaMLNC7ofDVC7dvZ6NTsaSJCKsHm1LmdS82oHx7qpqqIU0V-Nsur2fWnYeQz_dlZZA-HSh9VIvDvEOxzQJdFfiNrfr3Q-D80OBneMzavr_fR4cmS8rpxhSNQD3HvXwZSBjUI0x4tFAZhe0Ls7NH3w4gqhTrOiRf3o8WiNtMs4MYm0LwT27MStMjd6O37ALvEL"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">4w</span>
+</div>
+<!-- Item 7 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Vast mountain range under a blanket of swirling white clouds with jagged rocky peaks emerging" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBO27gqUJpu-OScY-prOGIZ-ZOFFF4Sy4Rd0lg8PXJMQK0Sb5eEC9RI7Qdoos9K13BUjMtAtNqs86vCN7_UCG-rRRnDryh7jFrbTrqUX0TcoJBq8rz7BxNfOp3OHxd2rhvZNuhJKSsmMFn5AksaD0U36T2xXnuLA_zroowpoV13TV6OGdu78lktHdqlbFiafKJ20EN_1Oi4fIMQiH9b9lGzo9sMVcUblMKlYxkQtD6VOtt4AEgmobYKHtQlwY2vxInsCdUPQas_izCB"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">1m</span>
+</div>
+<!-- Item 8 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Lush green field under a dark storm sky with a single bright patch of sunlight hitting the grass" src="https://lh3.googleusercontent.com/aida-public/AB6AXuA8rgm9HizTv66jhGmDoiI68RHUtVg7uaBGHzX7zAaFKXaT9LgZXZp2AsSVSQEOiZAW72lLKJIeEu5rR4guPOLZW-IMt4JJ526E6iLDMh6AOISgZ30R1fPjRbhmK25QkJlCbKSR1iQKVO5J1rjgNyiHzLpZnnXxeIlDL2EFQDFdIKN96ju6y9SGbFHkEk9aHClwDu8xPTel7x7CjoC95uujv8YEdVhDBPzvAgd62EeJ_CwnHII6YiD6gKc4twD3LG9URU7TiAPxcrDE"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">1m</span>
+</div>
+<!-- Item 9 -->
+<div class="flex flex-col items-center gap-2">
+<div class="w-[100px] h-[100px] rounded-full overflow-hidden circle-crop bg-surface-container-high">
+<img class="w-full h-full object-cover" data-alt="Deep orange and red sandstone canyon walls with narrow passages and dramatic light glowing from above" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBaSncmRUm0anCLJBHuQQh8giNH8zLr9cC-GAc4tp5iYiOcJFhSK2XTmJFz7q4PMA-ALIo1iuWRVhspOPU-7waXX5eIyJihHtWdJPiCHXm_R8xR4-83o8gJ5agAPLuB_XSjuOGlqkf0lddDKeyG_55KDu9iggi1mxN7yMnFbIM6sK89wEY8zRKPgugFBeOA7RZfd576HRlGIIckFOH8dU4QjVgvYdAdPfTdZZGpjLiZ-LeYWq-k2yTgnseWlF7BEqFCQcabRrDM57oX"/>
+</div>
+<span class="text-[#8E8E93] text-[10px] font-medium">1m</span>
+</div>
+</div>
+</section>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 left-0 w-full z-50 flex justify-around items-center bg-[#151518] h-20 px-6 pb-safe">
+<!-- Home -->
+<div class="flex items-center justify-center text-[#8E8E93] hover:text-white transition-colors active:scale-90 duration-150 cursor-pointer">
+<span class="material-symbols-outlined text-2xl" data-icon="home">home</span>
+</div>
+<!-- Add/Record -->
+<div class="flex items-center justify-center bg-white text-[#151518] rounded-full w-12 h-12 active:scale-90 duration-150 cursor-pointer">
+<span class="material-symbols-outlined text-3xl font-bold" data-icon="add">add</span>
+</div>
+<!-- Profile (Active) -->
+<div class="flex items-center justify-center text-white scale-110 active:scale-90 duration-150 cursor-pointer">
+<span class="material-symbols-outlined text-2xl" data-icon="person" style="font-variation-settings: 'FILL' 1;">person</span>
+</div>
+</nav>
+</body></html>

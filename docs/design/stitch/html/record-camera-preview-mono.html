@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<script id="tailwind-config">
+    tailwind.config = {
+      darkMode: "class",
+      theme: {
+        extend: {
+          "colors": {
+            "on-tertiary-fixed-variant": "#e4e1e7",
+            "on-surface": "#e5e1e4",
+            "tertiary-fixed-dim": "#47464b",
+            "inverse-surface": "#e5e1e4",
+            "inverse-on-surface": "#313032",
+            "background": "#0C0C0E",
+            "tertiary-fixed": "#5e5e62",
+            "surface": "#131315",
+            "surface-container": "#201f21",
+            "on-tertiary": "#1b1b1f",
+            "surface-container-lowest": "#0e0e10",
+            "on-primary": "#1a1c1c",
+            "primary-fixed-dim": "#454747",
+            "tertiary-container": "#919095",
+            "surface-container-high": "#2a2a2c",
+            "surface-bright": "#39393b",
+            "on-tertiary-container": "#000000",
+            "outline-variant": "#474747",
+            "error": "#ffb4ab",
+            "outline": "#919191",
+            "on-secondary-fixed-variant": "#3b3b3f",
+            "surface-container-highest": "#353437",
+            "secondary-fixed-dim": "#acaab0",
+            "surface-tint": "#c6c6c7",
+            "on-surface-variant": "#c6c6c6",
+            "secondary-fixed": "#c8c5cb",
+            "surface-variant": "#353437",
+            "on-secondary-container": "#e4e1e7",
+            "error-container": "#93000a",
+            "surface-dim": "#131315",
+            "on-error": "#690005",
+            "on-background": "#e5e1e4",
+            "primary": "#ffffff",
+            "on-tertiary-fixed": "#ffffff",
+            "on-secondary-fixed": "#1b1b1f",
+            "on-primary-fixed": "#ffffff",
+            "on-error-container": "#ffdad6",
+            "on-primary-container": "#000000",
+            "primary-fixed": "#5d5f5f",
+            "inverse-primary": "#5d5f5f",
+            "tertiary": "#e4e1e7",
+            "surface-container-low": "#1b1b1d",
+            "secondary": "#c8c5cb",
+            "on-secondary": "#1b1b1f",
+            "on-primary-fixed-variant": "#e2e2e2",
+            "primary-container": "#d4d4d4",
+            "secondary-container": "#47464b"
+          },
+          "borderRadius": {
+            "DEFAULT": "0.25rem",
+            "lg": "0.5rem",
+            "xl": "0.75rem",
+            "full": "9999px"
+          },
+          "fontFamily": {
+            "headline": ["Inter"],
+            "body": ["Inter"],
+            "label": ["Inter"]
+          }
+        },
+      },
+    }
+  </script>
+<style>
+    body {
+      background-color: #0C0C0E;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      color: #FFFFFF;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    /* Circular Mask Layout */
+    .camera-viewport {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    .camera-feed {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    .overlay-mask {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 10;
+      background: rgba(0, 0, 0, 0.55);
+      /* Use mask-image to create the clear circular center */
+      mask-image: radial-gradient(circle 37.5vw at center, transparent 99%, black 100%);
+      -webkit-mask-image: radial-gradient(circle 37.5vw at center, transparent 99%, black 100%);
+    }
+
+    .ui-layer {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .ui-element {
+      pointer-events: auto;
+    }
+
+    .material-symbols-outlined {
+      font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+    }
+  </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="bg-[#0C0C0E]">
+<div class="camera-viewport">
+<!-- Camera Preview Background -->
+<img alt="close-up portrait of a young person looking into camera lens with soft urban lighting" class="camera-feed" data-alt="close-up portrait of a young person looking into camera lens with soft urban lighting" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDz7yIE8h4d-kpv7HfOrb1wVaXG9P8-X68e27XEbthE0ciQMF2cHUWD5G_85yxG0oGCO8imUL6yfASqKhqeDn8DTOBIZooGqR-9bFgSAfeJy69RDXURhxvFde3SbUMs1QERg_YZ4sBQO1ciGSKhBmabxHdGxU-7BnWnH4mVuJ5RQyFjN_GGG7fMrCC5n-kNbIRFbEmXr5gCLq2EtnK3at2M5mOhgPcUTRWrhiTgoQg4Pa9hV5GcfPWM9_4-iHPEBPrPrYnuUm2vgWfG"/>
+<!-- The 55% Opacity Dark Mask with Circular Cutout -->
+<div class="overlay-mask"></div>
+<!-- UI Elements Layer -->
+<div class="ui-layer">
+<!-- Top Bar (From TopAppBar Shared Component Logic) -->
+<nav class="fixed top-0 w-full z-50 flex justify-between items-center px-4 h-16 bg-transparent">
+<button class="ui-element text-white flex items-center justify-center w-10 h-10 hover:opacity-80 transition-opacity active:scale-95 duration-150">
+<span class="material-symbols-outlined text-2xl">close</span>
+</button>
+<div class="text-xl font-semibold text-white tracking-tight lowercase font-['Inter']">
+          circle
+        </div>
+<button class="ui-element text-white flex items-center justify-center w-10 h-10 hover:opacity-80 transition-opacity active:scale-95 duration-150">
+<span class="material-symbols-outlined text-2xl">flip_camera_ios</span>
+</button>
+</nav>
+<!-- Center content spacer -->
+<div class="flex-grow"></div>
+<!-- Bottom Controls -->
+<div class="pb-16 flex flex-col items-center gap-4">
+<!-- Record Button -->
+<button class="ui-element group relative flex items-center justify-center active:scale-90 duration-200">
+<!-- White Ring: 3px stroke, 64px diameter -->
+<div class="w-[64px] h-[64px] border-[3px] border-white rounded-full flex items-center justify-center">
+<!-- Transparent center, ready for interaction state -->
+</div>
+</button>
+<!-- Instruction Label -->
+<div class="ui-element">
+<span class="text-white text-opacity-60 text-sm font-medium font-['Inter']">
+            Tap to record
+          </span>
+</div>
+</div>
+</div>
+<!-- Status Bar Simulation Area (Visual Only) -->
+<div class="absolute top-2 w-full flex justify-center pointer-events-none z-[60]">
+<div class="w-16 h-1 bg-white/20 rounded-full"></div>
+</div>
+</div>
+<!-- Note: BottomNavBar is suppressed for this transactional camera screen as per UI shell rules -->
+</body></html>

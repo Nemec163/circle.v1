@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+
+<html class="dark" lang="en"><head>
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Settings — Circle</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+        tailwind.config = {
+            darkMode: "class",
+            theme: {
+                extend: {
+                    "colors": {
+                        "outline-variant": "#474747",
+                        "on-surface": "#e5e1e4",
+                        "tertiary": "#e4e1e7",
+                        "surface-tint": "#c6c6c7",
+                        "on-error": "#690005",
+                        "surface-container-highest": "#353437",
+                        "on-primary-fixed": "#ffffff",
+                        "on-secondary": "#1b1b1f",
+                        "on-tertiary-fixed": "#ffffff",
+                        "tertiary-fixed": "#5e5e62",
+                        "surface": "#131315",
+                        "secondary-fixed": "#c8c5cb",
+                        "inverse-on-surface": "#313032",
+                        "surface-container": "#201f21",
+                        "secondary": "#c8c5cb",
+                        "on-secondary-container": "#e4e1e7",
+                        "surface-container-low": "#1b1b1d",
+                        "surface-variant": "#353437",
+                        "on-secondary-fixed": "#1b1b1f",
+                        "secondary-fixed-dim": "#acaab0",
+                        "on-background": "#e5e1e4",
+                        "inverse-primary": "#5d5f5f",
+                        "surface-container-lowest": "#0e0e10",
+                        "on-tertiary": "#1b1b1f",
+                        "primary": "#ffffff",
+                        "on-secondary-fixed-variant": "#3b3b3f",
+                        "on-surface-variant": "#c6c6c6",
+                        "on-tertiary-container": "#000000",
+                        "primary-fixed-dim": "#454747",
+                        "primary-container": "#d4d4d4",
+                        "on-primary-fixed-variant": "#e2e2e2",
+                        "surface-dim": "#131315",
+                        "tertiary-fixed-dim": "#47464b",
+                        "on-primary": "#1a1c1c",
+                        "on-tertiary-fixed-variant": "#e4e1e7",
+                        "secondary-container": "#47464b",
+                        "inverse-surface": "#e5e1e4",
+                        "surface-bright": "#39393b",
+                        "background": "#131315",
+                        "error": "#ffb4ab",
+                        "outline": "#919191",
+                        "on-primary-container": "#000000",
+                        "surface-container-high": "#2a2a2c",
+                        "error-container": "#93000a",
+                        "tertiary-container": "#919095",
+                        "primary-fixed": "#5d5f5f",
+                        "on-error-container": "#ffdad6"
+                    },
+                    "borderRadius": {
+                        "DEFAULT": "0.25rem",
+                        "lg": "0.5rem",
+                        "xl": "0.75rem",
+                        "full": "9999px"
+                    },
+                    "fontFamily": {
+                        "headline": ["Inter"],
+                        "body": ["Inter"],
+                        "label": ["Inter"]
+                    }
+                },
+            },
+        }
+    </script>
+<style>
+        body {
+            background-color: #0C0C0E;
+            font-family: 'Inter', sans-serif;
+            color: #FFFFFF;
+        }
+        .material-symbols-outlined {
+            font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+        }
+    </style>
+<style>
+    body {
+      min-height: max(884px, 100dvh);
+    }
+  </style>
+  </head>
+<body class="flex flex-col min-h-screen">
+<!-- TopAppBar -->
+<header class="w-full top-0 sticky z-50 bg-[#0C0C0E] flex items-center px-4 h-16 w-full">
+<div class="flex items-center gap-4">
+<button class="hover:opacity-80 transition-opacity duration-200">
+<span class="material-symbols-outlined text-[#FFFFFF] text-2xl" data-icon="arrow_back">arrow_back</span>
+</button>
+<h1 class="font-['Inter'] font-semibold text-lg text-white">Settings</h1>
+</div>
+</header>
+<!-- Content Area -->
+<main class="flex-1 px-6 pt-4 pb-32 max-w-lg mx-auto w-full">
+<div class="flex flex-col gap-6">
+<!-- Account Section -->
+<section class="flex flex-col gap-4">
+<h2 class="text-[#8E8E93] text-sm font-medium tracking-wide uppercase">Account</h2>
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<div class="w-9 h-9 rounded-full overflow-hidden">
+<img alt="Profile" class="w-full h-full object-cover" data-alt="Monochrome artistic close-up portrait of a person with high contrast lighting and sharp focus against a dark background" src="https://lh3.googleusercontent.com/aida-public/AB6AXuCyrlLQ6Nb5BRG3ilkAg-W1hdArpju4YFixUdjpme6huSzXWk5_cAwZSg_0ab2NnVWo5UBehukXgDylyRXb2_ns7yiCbzxOYv00VvaUKFn0XgOB877jlucbcffkDNyEp8HMY4N7PN9rFSTk8QUAO_BC5WLcy4z9NiFUPsbcI-P-RxhHGNBPJOrWf_0Dncwu6fr1klRCnqiOz35ijrgjigtg5QP8qYkqPoKx_AlChd8CBkvhr4QxfzwhINbM3TnI7T3oq0bcIldt_4HP"/>
+</div>
+<span class="font-medium text-white">@username</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+</section>
+<!-- Preferences Section -->
+<section class="flex flex-col gap-4">
+<h2 class="text-[#8E8E93] text-sm font-medium tracking-wide uppercase">Preferences</h2>
+<div class="flex flex-col gap-3">
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-white" data-icon="notifications">notifications</span>
+<span class="text-white">Notifications</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-white" data-icon="shield">shield</span>
+<span class="text-white">Privacy</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+</section>
+<!-- About Section -->
+<section class="flex flex-col gap-4">
+<h2 class="text-[#8E8E93] text-sm font-medium tracking-wide uppercase">About</h2>
+<div class="flex flex-col gap-3">
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-white" data-icon="description">description</span>
+<span class="text-white">Terms of service</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-white" data-icon="lock">lock</span>
+<span class="text-white">Privacy policy</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="info">info</span>
+<span class="text-[#8E8E93]">App version 1.0.0</span>
+</div>
+</div>
+<div class="bg-[#151518] rounded-xl p-4 flex items-center justify-between hover:opacity-80 transition-opacity cursor-pointer">
+<div class="flex items-center gap-4">
+<span class="material-symbols-outlined text-white" data-icon="headphones">headphones</span>
+<span class="text-white">Help center</span>
+</div>
+<span class="material-symbols-outlined text-[#8E8E93]" data-icon="chevron_right">chevron_right</span>
+</div>
+</div>
+</section>
+<!-- Dangerous Area -->
+<section class="mt-12 flex justify-center items-center">
+<button class="text-[#FF6B6B] font-medium text-center hover:underline decoration-1 underline-offset-4 transition-all">
+                    Delete my data
+                </button>
+</section>
+</div>
+</main>
+<!-- BottomNavBar -->
+<nav class="fixed bottom-0 w-full z-50 h-[80px] bg-[#151518] flex justify-around items-center px-6 pb-safe">
+<button class="flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform duration-200">
+<span class="material-symbols-outlined text-[#8E8E93] text-[28px]" data-icon="home">home</span>
+</button>
+<button class="flex flex-col items-center justify-center hover:scale-105 active:scale-95 transition-transform duration-200 -mt-2">
+<div class="w-12 h-12 rounded-full bg-white flex items-center justify-center">
+<span class="material-symbols-outlined text-[#0C0C0E] text-[32px] font-bold" data-icon="add_circle" style="font-variation-settings: 'FILL' 1;">add</span>
+</div>
+</button>
+<!-- Active Navigation: Profile is active since we are in Settings -->
+<button class="flex flex-col items-center justify-center scale-100 hover:scale-105 active:scale-95 transition-transform duration-200">
+<span class="material-symbols-outlined text-white text-[28px]" data-icon="person" style="font-variation-settings: 'FILL' 1;">person</span>
+</button>
+</nav>
+</body></html>
