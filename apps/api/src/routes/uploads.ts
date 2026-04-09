@@ -5,8 +5,39 @@ import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerUploadRoutes(app: FastifyInstance) {
+  const rawUploadBodyParser = (
+    _request: FastifyRequest,
+    payload: string | Buffer,
+    done: (error: Error | null, body: Buffer) => void,
+  ) => {
+    done(null, Buffer.isBuffer(payload) ? payload : Buffer.from(payload));
+  };
+
+  app.addContentTypeParser(
+    'application/octet-stream',
+    { parseAs: 'buffer' },
+    rawUploadBodyParser,
+  );
+  app.addContentTypeParser(
+    /^video\/.*/,
+    { parseAs: 'buffer' },
+    rawUploadBodyParser,
+  );
+
+  app.put('/:id/stub-upload', async (request, reply) => {
+    const accepted = await app.services.uploads.acceptStubUpload(
+      (request.params as { id: string }).id,
+    );
+
+    if (!accepted) {
+      return sendUploadNotFound(request, reply);
+    }
+
+    return reply.status(200).send({ accepted: true });
+  });
+
   app.post('/', async (request, reply) => {
-    const session = requireSession(app.services, request, reply);
+    const session = await requireSession(app.services, request, reply);
 
     if (!session) {
       return reply;
@@ -21,7 +52,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   });
 
   app.get('/', async (request, reply) => {
-    const session = requireSession(app.services, request, reply);
+    const session = await requireSession(app.services, request, reply);
 
     if (!session) {
       return reply;
@@ -31,7 +62,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   });
 
   app.get('/:id', async (request, reply) => {
-    const session = requireSession(app.services, request, reply);
+    const session = await requireSession(app.services, request, reply);
 
     if (!session) {
       return reply;
@@ -50,7 +81,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   });
 
   app.post('/:id/client-complete', async (request, reply) => {
-    const session = requireSession(app.services, request, reply);
+    const session = await requireSession(app.services, request, reply);
 
     if (!session) {
       return reply;

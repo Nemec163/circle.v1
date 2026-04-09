@@ -1,6 +1,6 @@
 import type { PropsWithChildren } from 'react';
 
-import { Link } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, shape } from '@circle/design-tokens';
@@ -11,7 +11,7 @@ type ScreenShellProps = PropsWithChildren<{
   eyebrow: string;
   title: string;
   description: string;
-  ctaHref?: string;
+  ctaHref?: Href;
   ctaLabel?: string;
   withBottomNav?: boolean;
 }>;

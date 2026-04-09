@@ -1,7 +1,6 @@
-import * as SecureStore from 'expo-secure-store';
-
 import type { UploadIntent, UploadStatus } from '@circle/contracts';
 
+import { asyncKeyValueStorage } from './async-key-value-storage';
 import {
   parsePersistedUploads,
   persistUploadIntent,
@@ -19,7 +18,7 @@ function getUploadRecoveryStorageKey(sessionToken: string) {
 
 export const uploadRecoveryStorage = {
   async clearLegacyUploads() {
-    await SecureStore.deleteItemAsync(UPLOAD_RECOVERY_KEY);
+    await asyncKeyValueStorage.deleteItem(UPLOAD_RECOVERY_KEY);
   },
   async getUploads(sessionToken: string | null | undefined) {
     if (!sessionToken) {
@@ -29,8 +28,8 @@ export const uploadRecoveryStorage = {
 
     const scopedKey = getUploadRecoveryStorageKey(sessionToken);
     const [scopedUploads, legacyUploads] = await Promise.all([
-      SecureStore.getItemAsync(scopedKey),
-      SecureStore.getItemAsync(UPLOAD_RECOVERY_KEY),
+      asyncKeyValueStorage.getItem(scopedKey),
+      asyncKeyValueStorage.getItem(UPLOAD_RECOVERY_KEY),
     ]);
 
     const parsedScopedUploads = parsePersistedUploads(scopedUploads);
@@ -58,7 +57,7 @@ export const uploadRecoveryStorage = {
       return;
     }
 
-    await SecureStore.setItemAsync(
+    await asyncKeyValueStorage.setItem(
       getUploadRecoveryStorageKey(sessionToken),
       serializePersistedUploads(uploads),
     );

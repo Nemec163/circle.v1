@@ -3,6 +3,7 @@ import { useEffect } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
+import { recordingDraftStorage } from '../lib/recording-draft-storage';
 import { sessionStorage } from '../lib/session-storage';
 import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
 import { useMobileShellStore } from '../store/mobile-shell-store';
@@ -18,6 +19,9 @@ const queryClient = new QueryClient({
 function ShellBootstrap({ children }: PropsWithChildren) {
   const setHydrated = useMobileShellStore((state) => state.setHydrated);
   const setLastUploadId = useMobileShellStore((state) => state.setLastUploadId);
+  const setRecordingDraft = useMobileShellStore(
+    (state) => state.setRecordingDraft,
+  );
   const setSessionToken = useMobileShellStore((state) => state.setSessionToken);
   const setUploadRecovery = useMobileShellStore(
     (state) => state.setUploadRecovery,
@@ -27,8 +31,25 @@ function ShellBootstrap({ children }: PropsWithChildren) {
     let mounted = true;
 
     const hydrate = async () => {
-      const token = await sessionStorage.getToken();
-      const uploads = await uploadRecoveryStorage.getUploads(token);
+      let token: string | null = null;
+      let uploads: Awaited<ReturnType<typeof uploadRecoveryStorage.getUploads>> =
+        [];
+      let recordingDraft: ReturnType<
+        typeof useMobileShellStore.getState
+      >['recordingDraft'] = null;
+
+      try {
+        token = await sessionStorage.getToken();
+        uploads = await uploadRecoveryStorage.getUploads(token);
+        recordingDraft = await recordingDraftStorage.getDraft();
+      } catch (error) {
+        console.warn('[shell-bootstrap]', {
+          message:
+            error instanceof Error
+              ? error.message
+              : 'Failed to restore local mobile state.',
+        });
+      }
 
       if (!mounted) {
         return;
@@ -37,6 +58,7 @@ function ShellBootstrap({ children }: PropsWithChildren) {
       setSessionToken(token);
       setUploadRecovery(uploads);
       setLastUploadId(uploads[0]?.uploadId ?? null);
+      setRecordingDraft(recordingDraft);
       setHydrated(true);
     };
 
@@ -45,7 +67,13 @@ function ShellBootstrap({ children }: PropsWithChildren) {
     return () => {
       mounted = false;
     };
-  }, [setHydrated, setLastUploadId, setSessionToken, setUploadRecovery]);
+  }, [
+    setHydrated,
+    setLastUploadId,
+    setRecordingDraft,
+    setSessionToken,
+    setUploadRecovery,
+  ]);
 
   return children;
 }

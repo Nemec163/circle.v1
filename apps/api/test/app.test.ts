@@ -81,6 +81,47 @@ describe('circle api', () => {
     await app.close();
   });
 
+  it('adds CORS headers for configured web origins and answers preflight requests', async () => {
+    const app = await buildApp({
+      env: {
+        ...baseEnv,
+        CORS_ORIGINS: 'http://localhost:8081,http://localhost:3000',
+      },
+    });
+
+    const config = await app.inject({
+      method: 'GET',
+      url: '/v1/config',
+      headers: {
+        origin: 'http://localhost:8081',
+      },
+    });
+
+    expect(config.statusCode).toBe(200);
+    expect(config.headers['access-control-allow-origin']).toBe(
+      'http://localhost:8081',
+    );
+    expect(config.headers.vary).toBe('Origin');
+
+    const preflight = await app.inject({
+      method: 'OPTIONS',
+      url: '/v1/session/anonymous',
+      headers: {
+        origin: 'http://localhost:8081',
+      },
+    });
+
+    expect(preflight.statusCode).toBe(204);
+    expect(preflight.headers['access-control-allow-origin']).toBe(
+      'http://localhost:8081',
+    );
+    expect(preflight.headers['access-control-allow-methods']).toContain(
+      'OPTIONS',
+    );
+
+    await app.close();
+  });
+
   it('serves feed items without immediate repeats for a session', async () => {
     const app = await buildApp({ env: baseEnv });
     const sessionResponse = await app.inject({

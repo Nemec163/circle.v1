@@ -68,6 +68,29 @@ describe('upload routes', () => {
       status: 'waiting_for_upload',
     });
 
+    const stubUpload = await app.inject({
+      method: 'PUT',
+      url: `/v1/uploads/${createdPayload.uploadId}/stub-upload`,
+      payload: Buffer.from('video-bytes'),
+      headers: {
+        'content-type': 'video/quicktime',
+      },
+    });
+
+    expect(stubUpload.statusCode).toBe(200);
+
+    const afterStubUpload = await app.inject({
+      method: 'GET',
+      url: `/v1/uploads/${createdPayload.uploadId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(afterStubUpload.statusCode).toBe(200);
+    expect(afterStubUpload.json()).toMatchObject({
+      uploadId: createdPayload.uploadId,
+      status: 'processing',
+    });
+
     const clientComplete = await app.inject({
       method: 'POST',
       url: `/v1/uploads/${createdPayload.uploadId}/client-complete`,

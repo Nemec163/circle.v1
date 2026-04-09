@@ -94,6 +94,8 @@ export const uploadIntents = pgTable('upload_intent', {
   status: uploadIntentStatus('status').default('created').notNull(),
   expiresAt: timestamp('expires_at', { withTimezone: true }),
   clientCompletedAt: timestamp('client_completed_at', { withTimezone: true }),
+  failureCode: text('failure_code'),
+  failureMessage: text('failure_message'),
   ...timestamps,
 });
 

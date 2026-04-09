@@ -315,10 +315,10 @@ Goal: a user can record, upload, track status, and understand what happened.
 
 ### 2.1 Permissions And Recording
 
-- [ ] Build permission prompts and recovery path
-- [ ] Request camera/mic only on record intent
-- [ ] Record short vertical clip
-- [ ] Save local draft/temp file
+- [x] Build permission prompts and recovery path
+- [x] Request camera/mic only on record intent
+- [x] Record short vertical clip
+- [x] Save local draft/temp file
 
 Done when:
 
@@ -377,9 +377,9 @@ Done when:
 
 ### 2.6 Self-Visible Shadow
 
-- [ ] Ensure uploader can see own upload state immediately
-- [ ] Keep public feed visibility separate from uploader visibility
-- [ ] Ensure moderation status text is explicit
+- [x] Ensure uploader can see own upload state immediately
+- [x] Keep public feed visibility separate from uploader visibility
+- [x] Ensure moderation status text is explicit
 
 Done when:
 
@@ -396,8 +396,8 @@ Done when:
 
 ### 2.8 Phase 2 Verification
 
-- [!] Upload lifecycle tests
-- [!] Recovery tests
+- [x] Upload lifecycle tests
+- [x] Recovery tests
 - [x] Webhook verification tests
 - [ ] Mobile smoke:
   - record

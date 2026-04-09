@@ -10,7 +10,11 @@ import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
 import { mobileApiClient } from '../lib/circle-api-client';
 import { useMobileShellStore } from '../store/mobile-shell-store';
 
-const pollableStates = new Set(['waiting_for_upload', 'processing']);
+const pollableStates = new Set([
+  'waiting_for_upload',
+  'uploading',
+  'processing',
+]);
 
 export function useUploadStatus(uploadId: string | null | undefined) {
   const sessionToken = useMobileShellStore((state) => state.sessionToken);

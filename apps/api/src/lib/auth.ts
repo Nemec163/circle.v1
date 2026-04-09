@@ -15,7 +15,7 @@ export function getBearerToken(request: FastifyRequest): string | null {
   return authorization.slice(bearerPrefix.length).trim() || null;
 }
 
-export function requireSession(
+export async function requireSession(
   services: AppServices,
   request: FastifyRequest,
   reply: FastifyReply,
@@ -36,7 +36,7 @@ export function requireSession(
     return null;
   }
 
-  const session = services.sessions.findByToken(token);
+  const session = await services.sessions.findByToken(token);
 
   if (!session) {
     reply

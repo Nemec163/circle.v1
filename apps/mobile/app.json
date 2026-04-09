@@ -4,7 +4,19 @@
     "slug": "circle-mobile",
     "scheme": "circle",
     "orientation": "portrait",
-    "plugins": ["expo-router", "expo-secure-store"],
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow circle to access your camera when you choose to record.",
+          "microphonePermission": "Allow circle to access your microphone when you choose to record.",
+          "recordAudioAndroid": true,
+          "barcodeScannerEnabled": false
+        }
+      ]
+    ],
     "experiments": {
       "typedRoutes": true
     }

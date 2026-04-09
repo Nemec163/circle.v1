@@ -24,6 +24,7 @@ export interface BuildAppOptions {
 export async function buildApp(options: BuildAppOptions = {}) {
   const env = options.env ?? loadEnv();
   const services = options.services ?? createAppServices(env);
+  const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGINS);
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
@@ -33,6 +34,29 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.decorate('env', env);
   app.decorate('services', services);
+
+  app.addHook('onRequest', async (request, reply) => {
+    const origin = request.headers.origin;
+    const allowedOrigin =
+      origin && allowedOrigins.has(origin) ? origin : null;
+
+    if (allowedOrigin) {
+      reply.header('Access-Control-Allow-Origin', allowedOrigin);
+      reply.header('Vary', 'Origin');
+      reply.header(
+        'Access-Control-Allow-Headers',
+        'Authorization, Content-Type',
+      );
+      reply.header(
+        'Access-Control-Allow-Methods',
+        'GET, POST, DELETE, OPTIONS',
+      );
+    }
+
+    if (request.method === 'OPTIONS') {
+      return reply.status(204).send();
+    }
+  });
 
   app.setErrorHandler((error, request, reply) => {
     app.log.error(error);
@@ -54,9 +78,19 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.addHook('onClose', async () => {
     await services.feed.close();
+    await services.close();
   });
 
   await registerRoutes(app);
 
   return app;
+}
+
+function parseAllowedOrigins(value: string) {
+  return new Set(
+    value
+      .split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean),
+  );
 }

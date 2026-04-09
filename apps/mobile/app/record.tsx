@@ -1,3 +1,11 @@
+import { useEffect, useRef, useState } from 'react';
+
+import {
+  CameraView,
+  useCameraPermissions,
+  useMicrophonePermissions,
+  type CameraType,
+} from 'expo-camera';
 import { Link, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -5,56 +13,217 @@ import { colors, shape } from '@circle/design-tokens';
 
 import { ScreenShell } from '../src/components/screen-shell';
 import { useCreateUploadIntent } from '../src/hooks/use-create-upload-intent';
+import {
+  getPermissionRequirementCopy,
+  getRecordingPermissionState,
+  serializeRecoveryPermissionStatus,
+} from '../src/lib/recording-permissions';
+import { recordingDraftStorage } from '../src/lib/recording-draft-storage';
+import { linkRecordingDraftToUpload } from '../src/lib/recording-draft';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
 export default function RecordScreen() {
   const router = useRouter();
+  const cameraRef = useRef<CameraView | null>(null);
   const configQuery = useRuntimeConfig(true);
   const config = configQuery.data;
   const lastUploadId = useMobileShellStore((state) => state.lastUploadId);
+  const recordingDraft = useMobileShellStore((state) => state.recordingDraft);
+  const clearRecordingDraftState = useMobileShellStore(
+    (state) => state.clearRecordingDraft,
+  );
+  const setRecordingDraft = useMobileShellStore(
+    (state) => state.setRecordingDraft,
+  );
   const createUploadIntent = useCreateUploadIntent();
+  const [cameraPermission, requestCameraPermission] = useCameraPermissions();
+  const [microphonePermission, requestMicrophonePermission] =
+    useMicrophonePermissions();
+  const [facing, setFacing] = useState<CameraType>('front');
+  const [cameraReady, setCameraReady] = useState(false);
+  const [recordError, setRecordError] = useState<string | null>(null);
+  const [recordingState, setRecordingState] = useState<
+    'idle' | 'recording' | 'stopping'
+  >('idle');
+  const permissionState = getRecordingPermissionState(
+    cameraPermission,
+    microphonePermission,
+  );
+  const canShowCamera = permissionState === 'ready';
+
+  useEffect(() => {
+    return () => {
+      if (recordingState !== 'idle') {
+        cameraRef.current?.stopRecording();
+      }
+    };
+  }, [recordingState]);
 
   return (
     <ScreenShell
       eyebrow="Record"
       title="Camera preview"
-      description="Ask for camera and microphone only after record intent. This Phase 2 foundation prepares the upload grant and status recovery path before real capture lands."
+      description="Ask for camera and microphone only after record intent. Record a short vertical draft first, then prepare the upload status flow once the clip exists."
     >
       <View style={styles.preview}>
-        <View style={styles.innerCircle} />
+        {canShowCamera ? (
+          <CameraView
+            ref={cameraRef}
+            facing={facing}
+            mode="video"
+            mirror={facing === 'front'}
+            mute={false}
+            onCameraReady={() => setCameraReady(true)}
+            onMountError={(event) => {
+              setRecordError(event.message);
+              setCameraReady(false);
+            }}
+            style={styles.camera}
+            videoQuality="720p"
+          />
+        ) : (
+          <View style={styles.placeholderPreview}>
+            <View style={styles.innerCircle} />
+          </View>
+        )}
+        <View pointerEvents="none" style={styles.previewFrame} />
       </View>
       <View style={styles.controls}>
         <Text style={styles.controlLabel}>
           Max {config?.recording.maxDurationSeconds ?? 30}s • Countdown{' '}
           {config?.recording.countdownSeconds ?? 3}s
         </Text>
+        <Text style={styles.controlLabel}>
+          {getPermissionRequirementCopy(permissionState)}
+        </Text>
+        {!canShowCamera ? (
+          <Pressable
+            accessibilityHint="Requests camera and microphone permissions only when you intentionally start recording."
+            accessibilityLabel="Enable camera and microphone"
+            accessibilityRole="button"
+            onPress={() => void requestRecordPermissions()}
+            style={styles.primaryButton}
+          >
+            <Text style={styles.primaryButtonText}>Enable camera and mic</Text>
+          </Pressable>
+        ) : null}
+        {canShowCamera ? (
+          <View style={styles.inlineActions}>
+            <Pressable
+              accessibilityHint="Switches between the front and back cameras."
+              accessibilityLabel="Flip camera"
+              accessibilityRole="button"
+              onPress={() =>
+                setFacing((current) => (current === 'back' ? 'front' : 'back'))
+              }
+              style={styles.secondaryButton}
+            >
+              <Text style={styles.secondaryButtonText}>Flip camera</Text>
+            </Pressable>
+            <Pressable
+              accessibilityHint="Starts recording a short local draft."
+              accessibilityLabel={
+                recordingState === 'recording'
+                  ? 'Recording in progress'
+                  : cameraReady
+                    ? 'Start recording'
+                    : 'Preparing camera'
+              }
+              accessibilityRole="button"
+              disabled={!cameraReady || recordingState !== 'idle'}
+              onPress={() => void startRecording()}
+              style={[
+                styles.primaryButton,
+                (!cameraReady || recordingState !== 'idle') &&
+                  styles.primaryButtonDisabled,
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>
+                {recordingState === 'recording'
+                  ? 'Recording…'
+                  : cameraReady
+                    ? 'Start recording'
+                    : 'Preparing camera…'}
+              </Text>
+            </Pressable>
+          </View>
+        ) : null}
+        {recordingState !== 'idle' ? (
+          <Pressable
+            accessibilityHint="Stops the current recording and saves the local draft."
+            accessibilityLabel="Stop recording"
+            accessibilityRole="button"
+            onPress={stopRecording}
+            style={styles.recordingButton}
+          >
+            <Text style={styles.recordingButtonText}>
+              {recordingState === 'stopping' ? 'Stopping…' : 'Stop recording'}
+            </Text>
+          </Pressable>
+        ) : null}
       </View>
       <View style={styles.controls}>
         <Text style={styles.controlLabel}>
-          Direct uploads stay short-lived. Create an upload slot only when the
-          user is actually ready to record and send a clip.
+          Direct uploads stay short-lived. Prepare an upload slot only after a
+          local draft exists, so the user is not left with an expired grant.
         </Text>
-        <Pressable
-          disabled={createUploadIntent.isPending}
-          onPress={() =>
-            createUploadIntent.mutate(undefined, {
-              onSuccess: (uploadIntent) => {
-                router.push(`/upload/${uploadIntent.uploadId}`);
-              },
-            })
-          }
-          style={[
-            styles.primaryButton,
-            createUploadIntent.isPending && styles.primaryButtonDisabled,
-          ]}
-        >
-          <Text style={styles.primaryButtonText}>
-            {createUploadIntent.isPending
-              ? 'Preparing upload…'
-              : 'Prepare upload status'}
+        {recordingDraft ? (
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Local draft saved</Text>
+            <Text style={styles.controlLabel}>
+              The clip is stored in the app cache for now. The next step
+              prepares an upload status slot without pretending that transport
+              already finished.
+            </Text>
+            <Text style={styles.mono}>{recordingDraft.uri}</Text>
+            <View style={styles.inlineActions}>
+              <Pressable
+                accessibilityHint="Creates an upload slot for the saved draft, links the draft to it, and opens the upload status screen."
+                accessibilityLabel="Create upload slot"
+                accessibilityRole="button"
+                disabled={createUploadIntent.isPending}
+                onPress={() =>
+                  createUploadIntent.mutate(undefined, {
+                    onSuccess: async (uploadIntent) => {
+                      const linkedDraft = linkRecordingDraftToUpload(
+                        recordingDraft,
+                        uploadIntent.uploadId,
+                      );
+
+                      setRecordingDraft(linkedDraft);
+                      await recordingDraftStorage.setDraft(linkedDraft);
+                      router.push(`/upload/${uploadIntent.uploadId}`);
+                    },
+                  })
+                }
+                style={[
+                  styles.primaryButton,
+                  createUploadIntent.isPending && styles.primaryButtonDisabled,
+                ]}
+              >
+                <Text style={styles.primaryButtonText}>
+                  {createUploadIntent.isPending
+                    ? 'Creating upload slot…'
+                    : 'Create upload slot'}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityHint="Removes the saved local draft from recovery."
+                accessibilityLabel="Discard draft"
+                accessibilityRole="button"
+                onPress={discardRecordingDraft}
+                style={styles.secondaryButton}
+              >
+                <Text style={styles.secondaryButtonText}>Discard draft</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <Text style={styles.controlLabel}>
+            Finish a recording to save a local draft first.
           </Text>
-        </Pressable>
+        )}
         {createUploadIntent.isError ? (
           <Text style={styles.errorText}>
             {createUploadIntent.error instanceof Error
@@ -62,14 +231,103 @@ export default function RecordScreen() {
               : 'Could not prepare the upload.'}
           </Text>
         ) : null}
+        {recordError ? (
+          <Text style={styles.errorText}>{recordError}</Text>
+        ) : null}
         {lastUploadId ? (
-          <Link href={`/upload/${lastUploadId}`} style={styles.linkChip}>
+          <Link
+            accessibilityHint="Returns to the latest upload status screen."
+            accessibilityLabel="Reopen latest upload"
+            accessibilityRole="link"
+            href={`/upload/${lastUploadId}`}
+            style={styles.linkChip}
+          >
             Reopen latest upload
           </Link>
         ) : null}
       </View>
     </ScreenShell>
   );
+
+  async function requestRecordPermissions() {
+    setRecordError(null);
+
+    const nextCameraPermission = cameraPermission?.granted
+      ? cameraPermission
+      : await requestCameraPermission();
+    const nextMicrophonePermission = microphonePermission?.granted
+      ? microphonePermission
+      : await requestMicrophonePermission();
+
+    if (nextCameraPermission.granted && nextMicrophonePermission.granted) {
+      return;
+    }
+
+    router.push({
+      pathname: '/permissions',
+      params: {
+        camera: serializeRecoveryPermissionStatus(nextCameraPermission.granted),
+        microphone: serializeRecoveryPermissionStatus(
+          nextMicrophonePermission.granted,
+        ),
+      },
+    });
+  }
+
+  async function startRecording() {
+    if (permissionState !== 'ready') {
+      await requestRecordPermissions();
+      return;
+    }
+
+    if (!cameraRef.current || recordingState !== 'idle') {
+      return;
+    }
+
+    discardRecordingDraft();
+    setRecordError(null);
+    setRecordingState('recording');
+
+    try {
+      const clip = await cameraRef.current.recordAsync({
+        maxDuration: config?.recording.maxDurationSeconds ?? 30,
+      });
+
+      if (!clip?.uri) {
+        throw new Error('The recording finished without a saved draft file.');
+      }
+
+      const nextDraft = {
+        uri: clip.uri,
+        linkedUploadId: null,
+      };
+
+      setRecordingDraft(nextDraft);
+      await recordingDraftStorage.setDraft(nextDraft);
+    } catch (error) {
+      setRecordError(
+        error instanceof Error
+          ? error.message
+          : 'The recording could not be saved.',
+      );
+    } finally {
+      setRecordingState('idle');
+    }
+  }
+
+  function stopRecording() {
+    if (!cameraRef.current || recordingState !== 'recording') {
+      return;
+    }
+
+    setRecordingState('stopping');
+    cameraRef.current.stopRecording();
+  }
+
+  function discardRecordingDraft() {
+    clearRecordingDraftState();
+    void recordingDraftStorage.clearDraft();
+  }
 }
 
 const styles = StyleSheet.create({
@@ -77,10 +335,30 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     width: 320,
     height: 320,
-    borderRadius: 160,
     backgroundColor: colors.surface1,
+    borderRadius: 160,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  camera: {
+    width: '100%',
+    height: '100%',
+  },
+  placeholderPreview: {
+    width: '100%',
+    height: '100%',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewFrame: {
+    position: 'absolute',
+    width: 320,
+    height: 320,
+    borderRadius: 160,
+    borderWidth: 2,
+    borderColor: colors.textPrimary,
+    opacity: 0.7,
   },
   innerCircle: {
     width: 88,
@@ -94,10 +372,26 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 12,
   },
+  card: {
+    gap: 12,
+  },
+  cardTitle: {
+    color: colors.textPrimary,
+    fontSize: 18,
+    fontWeight: '600',
+  },
   controlLabel: {
     color: colors.textSecondary,
     fontSize: 15,
     lineHeight: 22,
+  },
+  mono: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    lineHeight: 20,
+  },
+  inlineActions: {
+    gap: 12,
   },
   primaryButton: {
     alignItems: 'center',
@@ -111,6 +405,30 @@ const styles = StyleSheet.create({
   },
   primaryButtonText: {
     color: colors.background,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    alignItems: 'center',
+    borderRadius: shape.buttonRadius,
+    backgroundColor: colors.surface2,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  secondaryButtonText: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  recordingButton: {
+    alignItems: 'center',
+    borderRadius: shape.buttonRadius,
+    backgroundColor: colors.recording,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  recordingButtonText: {
+    color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '600',
   },

@@ -4,7 +4,7 @@ import { requireSession } from '../lib/auth.js';
 
 export async function registerFeedRoutes(app: FastifyInstance) {
   app.get('/next', async (request, reply) => {
-    const session = requireSession(app.services, request, reply);
+    const session = await requireSession(app.services, request, reply);
 
     if (!session) {
       return reply;

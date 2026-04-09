@@ -1,10 +1,10 @@
-import * as SecureStore from 'expo-secure-store';
+import { asyncKeyValueStorage } from './async-key-value-storage';
 
 const SESSION_TOKEN_KEY = 'circle.session-token';
 
 export const sessionStorage = {
-  clearToken: async () => SecureStore.deleteItemAsync(SESSION_TOKEN_KEY),
-  getToken: async () => SecureStore.getItemAsync(SESSION_TOKEN_KEY),
+  clearToken: async () => asyncKeyValueStorage.deleteItem(SESSION_TOKEN_KEY),
+  getToken: async () => asyncKeyValueStorage.getItem(SESSION_TOKEN_KEY),
   setToken: async (token: string) =>
-    SecureStore.setItemAsync(SESSION_TOKEN_KEY, token),
+    asyncKeyValueStorage.setItem(SESSION_TOKEN_KEY, token),
 };

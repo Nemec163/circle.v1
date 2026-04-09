@@ -10,7 +10,7 @@ export function useBootstrapSession() {
   const setSessionToken = useMobileShellStore((state) => state.setSessionToken);
 
   return useQuery({
-    queryKey: ['bootstrap-session', hydrated, sessionToken],
+    queryKey: ['bootstrap-session', hydrated],
     enabled: hydrated && !sessionToken,
     retry: false,
     staleTime: Infinity,

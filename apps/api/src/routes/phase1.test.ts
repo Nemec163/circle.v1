@@ -4,6 +4,7 @@ import { buildApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
 
 const seededEnv = loadEnv({
+  NODE_ENV: 'test',
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
@@ -36,7 +37,9 @@ describe('phase 1 API routes', () => {
     const payload = response.json();
 
     expect(payload.token).toHaveLength(64);
-    const storedSession = app.services.sessions.findByToken(payload.token);
+    const storedSession = await app.services.sessions.findByToken(
+      payload.token,
+    );
     expect(storedSession).not.toBeNull();
     expect(storedSession?.tokenHash).not.toBe(payload.token);
   });
@@ -96,6 +99,7 @@ describe('phase 1 API routes', () => {
   it('returns an intentional empty state when no seed inventory exists', async () => {
     app = await buildApp({
       env: loadEnv({
+        NODE_ENV: 'test',
         API_BASE_URL: 'http://localhost:3001',
         DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
         REDIS_URL: 'redis://localhost:6379',

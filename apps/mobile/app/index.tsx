@@ -56,11 +56,15 @@ export default function HomeScreen() {
   const maintenanceMessage = configQuery.data?.copy.maintenanceMessage;
 
   const shellState = useMemo(() => {
-    if (!hydrated || bootstrapSession.isPending) {
+    if (!hydrated) {
       return 'booting';
     }
 
-    if (bootstrapSession.isError) {
+    if (!sessionToken && bootstrapSession.isPending) {
+      return 'booting';
+    }
+
+    if (!sessionToken && bootstrapSession.isError) {
       return 'session-error';
     }
 
