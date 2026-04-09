@@ -1,0 +1,7 @@
+AGENTS.md
+.omx
+**/.next
+apps/admin/next-env.d.ts
+docs/**
+IMPLEMENTATION_CHECKLIST.md
+pnpm-lock.yaml

@@ -76,6 +76,7 @@ Bottom tab bar must remain consistent across main screens:
 - left: home
 - center: record button, larger white circular action
 - right: profile
+- right tab lands on `Profile`; `Settings` is a drill-in surface from that profile screen, not a separate tab
 - active icon: white
 - inactive icon: gray
 
@@ -95,16 +96,16 @@ Avoid internal-system language or backend status codes in user-facing strings.
 
 These are the exported reference screens engineers should use during implementation.
 
-| Surface | Stitch screen | Local screenshot | Local HTML |
-| --- | --- | --- | --- |
-| Feed primary | `projects/17243725574182802067/screens/9f57226565d54853abef520d1cd1e4e4` | `docs/design/stitch/screens/feed-palette-a-monochrome.png` | `docs/design/stitch/html/feed-palette-a-monochrome.html` |
-| Feed empty state | `projects/17243725574182802067/screens/9f6e5b6f4fc04beeba8fea9b4a0e4b41` | `docs/design/stitch/screens/feed-empty-state.png` | `docs/design/stitch/html/feed-empty-state.html` |
-| Record preview | `projects/17243725574182802067/screens/85a04720b6154d33bbeff75227bafa0b` | `docs/design/stitch/screens/record-camera-preview-mono.png` | `docs/design/stitch/html/record-camera-preview-mono.html` |
-| Record active | `projects/17243725574182802067/screens/775e8615888d435db76b02e25a1ee01f` | `docs/design/stitch/screens/record-active-recording.png` | `docs/design/stitch/html/record-active-recording.html` |
-| Notifications | `projects/17243725574182802067/screens/1d28bb49530042f6b791a38a652e95f9` | `docs/design/stitch/screens/notifications-mono.png` | `docs/design/stitch/html/notifications-mono.html` |
-| Profile | `projects/17243725574182802067/screens/f6ec6b4af54f48838585fb14acb8f64d` | `docs/design/stitch/screens/profile-mono.png` | `docs/design/stitch/html/profile-mono.html` |
-| Settings | `projects/17243725574182802067/screens/466d5ad83f5d42a3bba0d590617528d1` | `docs/design/stitch/screens/settings-mono.png` | `docs/design/stitch/html/settings-mono.html` |
-| Upload status | `projects/17243725574182802067/screens/d067ccb347614f55b2b4268d9e4e9fa1` | `docs/design/stitch/screens/upload-processing-mono.png` | `docs/design/stitch/html/upload-processing-mono.html` |
+| Surface          | Stitch screen                                                            | Local screenshot                                            | Local HTML                                                |
+| ---------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------- |
+| Feed primary     | `projects/17243725574182802067/screens/9f57226565d54853abef520d1cd1e4e4` | `docs/design/stitch/screens/feed-palette-a-monochrome.png`  | `docs/design/stitch/html/feed-palette-a-monochrome.html`  |
+| Feed empty state | `projects/17243725574182802067/screens/9f6e5b6f4fc04beeba8fea9b4a0e4b41` | `docs/design/stitch/screens/feed-empty-state.png`           | `docs/design/stitch/html/feed-empty-state.html`           |
+| Record preview   | `projects/17243725574182802067/screens/85a04720b6154d33bbeff75227bafa0b` | `docs/design/stitch/screens/record-camera-preview-mono.png` | `docs/design/stitch/html/record-camera-preview-mono.html` |
+| Record active    | `projects/17243725574182802067/screens/775e8615888d435db76b02e25a1ee01f` | `docs/design/stitch/screens/record-active-recording.png`    | `docs/design/stitch/html/record-active-recording.html`    |
+| Notifications    | `projects/17243725574182802067/screens/1d28bb49530042f6b791a38a652e95f9` | `docs/design/stitch/screens/notifications-mono.png`         | `docs/design/stitch/html/notifications-mono.html`         |
+| Profile          | `projects/17243725574182802067/screens/f6ec6b4af54f48838585fb14acb8f64d` | `docs/design/stitch/screens/profile-mono.png`               | `docs/design/stitch/html/profile-mono.html`               |
+| Settings         | `projects/17243725574182802067/screens/466d5ad83f5d42a3bba0d590617528d1` | `docs/design/stitch/screens/settings-mono.png`              | `docs/design/stitch/html/settings-mono.html`              |
+| Upload status    | `projects/17243725574182802067/screens/d067ccb347614f55b2b4268d9e4e9fa1` | `docs/design/stitch/screens/upload-processing-mono.png`     | `docs/design/stitch/html/upload-processing-mono.html`     |
 
 ## Screen Inventory Policy
 
@@ -148,6 +149,7 @@ Treat the following as rejected drafts and do not implement against them:
 When implementing, prefer:
 
 - design tokens from `docs/design/stitch/system/circle-monochrome.tokens.json`
+- the generated code-facing mirror in `packages/design-tokens`
 - the canonical screen exports in `docs/design/stitch/`
 - architecture and UX constraints in `docs/mobile-mvp-architecture.md`
 

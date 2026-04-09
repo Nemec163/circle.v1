@@ -3,6 +3,7 @@
 This file is the execution backlog for the MVP.
 
 Use it together with:
+
 - [`AGENTS.md`](./AGENTS.md)
 - [`docs/mobile-mvp-architecture.md`](./docs/mobile-mvp-architecture.md)
 
@@ -13,6 +14,7 @@ It is the ordered build plan for getting from empty repo to private beta readine
 
 - Finish phases in order unless a task is explicitly marked as safe to parallelize.
 - Prefer thin vertical slices that produce a working user-visible result.
+- Keep one verification/integration lane free whenever work is parallelized; do not let implementation outrun lint/typecheck/test feedback.
 - When a task changes architecture or scope, update the architecture doc in the same change.
 - Do not start public-launch hardening while private-beta-critical flows are still missing.
 
@@ -26,6 +28,7 @@ It is the ordered build plan for getting from empty repo to private beta readine
 ## Global Definition Of Done
 
 A task is not done until:
+
 - code exists
 - the main happy path works
 - key failure/recovery state works
@@ -47,25 +50,29 @@ Goal: repo, tooling, shared contracts, deploy surfaces, and execution scaffoldin
 
 ### 0.1 Repo Scaffolding
 
-- [ ] Create workspace layout:
+- [x] Create workspace layout:
   - `apps/mobile`
   - `apps/api`
+  - `apps/worker`
   - `apps/admin`
   - `packages/contracts`
   - `packages/api-client`
   - `packages/config`
-- [ ] Add root `package.json`, `pnpm-workspace.yaml`, and base TypeScript config
-- [ ] Add lint/format/test scripts at root
-- [ ] Add `.env.example` with all known variables
+  - `packages/design-tokens`
+- [x] Add root `package.json`, `pnpm-workspace.yaml`, and base TypeScript config
+- [x] Add lint/format/test scripts at root
+- [x] Check in the active Stitch design exports and token manifest used to seed `packages/design-tokens`
+- [x] Add `.env.example` with all known variables
 
 Done when:
+
 - workspace installs cleanly
 - root scripts run without placeholder failures
 
 ### 0.2 Shared Contracts
 
-- [ ] Create initial `Zod` contracts package
-- [ ] Define first DTOs for:
+- [x] Create initial `Zod` contracts package
+- [x] Define first DTOs for:
   - session
   - config
   - feed item
@@ -73,19 +80,20 @@ Done when:
   - upload status
   - notification
   - error envelope
-- [ ] Create typed API client package consuming those schemas
+- [x] Create typed API client package consuming those schemas
 
 Done when:
+
 - mobile and API can import the same contract definitions
 - there is no duplicated DTO layer
 
 ### 0.3 API Skeleton
 
-- [ ] Create Fastify app
-- [ ] Add health endpoint
-- [ ] Add config loading and env validation
-- [ ] Add request logging and error shape
-- [ ] Add route modules scaffold:
+- [x] Create Fastify app
+- [x] Add health endpoint
+- [x] Add config loading and env validation
+- [x] Add request logging and error shape
+- [x] Add route modules scaffold:
   - session
   - config
   - feed
@@ -96,13 +104,14 @@ Done when:
   - analytics
 
 Done when:
+
 - API boots locally
 - `/health` responds
 
 ### 0.4 Database And Migrations
 
-- [ ] Set up Drizzle + migration runner
-- [ ] Add initial schema for:
+- [x] Set up Drizzle + migration runner
+- [x] Add initial schema for:
   - `device_session`
   - `user_profile`
   - `upload_intent`
@@ -113,92 +122,101 @@ Done when:
   - `report`
   - `runtime_config`
   - `moderation_audit_log`
-- [ ] Add migration script and advisory-lock support
-- [ ] Verify migration path against a fresh database
+- [x] Add migration script and advisory-lock support
+- [!] Verify migration path against a fresh database
 
 Done when:
+
 - migrations apply cleanly from zero
 - schema is reproducible without manual SQL steps
 
 ### 0.5 Redis / Queue Skeleton
 
-- [ ] Wire Redis/Valkey-compatible client
-- [ ] Add BullMQ worker skeleton
-- [ ] Add basic queue definitions:
+- [x] Wire Redis/Valkey-compatible client
+- [x] Add BullMQ worker skeleton
+- [x] Run the queue worker from `apps/worker` so it can deploy and scale independently from the API
+- [x] Add basic queue definitions:
   - feed refill
   - upload reconciliation
   - stale upload cleanup
   - moderation enrichment placeholder
 
 Done when:
+
 - worker boots
 - one test job can enqueue and process successfully
 
 ### 0.6 Mobile Shell
 
-- [ ] Create Expo app shell
-- [ ] Add Expo Router
-- [ ] Create routes:
+- [x] Create Expo app shell
+- [x] Add Expo Router
+- [x] Create routes:
   - `/`
   - `/record`
   - `/notifications`
+  - `/profile`
   - `/uploads`
   - `/upload/[id]`
   - `/settings`
   - `/permissions`
-- [ ] Wire shared API client
-- [ ] Add state foundations:
+- [x] Wire shared API client
+- [x] Add state foundations:
   - TanStack Query
   - Zustand
   - SecureStore
 
 Done when:
+
 - app boots on simulator/device
 - route shell navigation works
 
 ### 0.7 Admin Shell
 
-- [ ] Create Next.js admin shell
-- [ ] Add auth stub
-- [ ] Add placeholder pages:
+- [x] Create Next.js admin shell
+- [x] Add auth stub
+- [x] Add placeholder pages:
   - moderation queue
   - reports
   - upload/video detail
   - runtime config
-- [ ] Deployable service stub exists
+- [x] Deployable service stub exists
 
 Done when:
+
 - admin app boots
 - protected route scaffold exists
 
 ### 0.8 Seed Content Plan
 
-- [ ] Decide who owns seed-content creation
-- [ ] Decide how seed clips enter the system:
+- [x] Decide who owns seed-content creation
+- [x] Decide how seed clips enter the system:
   - same mobile flow
   - small admin-assisted import
-- [ ] Set target: at least `30-50` clips before first external tester
-- [ ] Write a short seed checklist:
+- [x] Set target: at least `30-50` clips before first external tester
+- [x] Write a short seed checklist:
   - count
   - status
   - owner
 
 Done when:
+
 - the plan is concrete enough that someone can execute it without more decisions
 
 ### 0.9 CI / Deploy Basics
 
-- [ ] Add GitHub Actions for:
+- [x] Add GitHub Actions for:
   - install
   - lint
   - typecheck
   - unit tests
   - migration validation
-- [ ] Configure API deploy target
-- [ ] Configure admin deploy target
-- [ ] Configure mobile build profiles
+- [x] Configure API deploy target
+- [x] Configure worker deploy target
+- [x] Configure admin deploy target
+- [x] Configure mobile build profiles
 
 Done when:
+
 - CI runs on PR
 - at least preview deploy paths are understood and scripted
 
@@ -210,76 +228,82 @@ Goal: a seeded user can open the app and watch videos smoothly.
 
 ### 1.1 Anonymous Session
 
-- [ ] Implement `POST /v1/session/anonymous`
-- [ ] Generate opaque high-entropy token
-- [ ] Store hashed token only
-- [ ] Persist token in SecureStore on mobile
+- [x] Implement `POST /v1/session/anonymous`
+- [x] Generate opaque high-entropy token
+- [x] Store hashed token only
+- [x] Persist token in SecureStore on mobile
 
 Done when:
+
 - fresh install can create and reuse a session
 
 ### 1.2 Runtime Config
 
-- [ ] Implement `GET /v1/config`
-- [ ] Add binary-default fallback config in mobile
-- [ ] Use config for:
+- [x] Implement `GET /v1/config`
+- [x] Add binary-default fallback config in mobile
+- [x] Use config for:
   - recording limits
   - feature flags
   - moderation text
   - maintenance text
 
 Done when:
+
 - app works online with server config
 - app can render safe shell offline with defaults
 
 ### 1.3 Feed Data Path
 
-- [ ] Implement `GET /v1/feed/next`
-- [ ] Start with one pool: `feed_pool:default`
-- [ ] Add per-session seen-set
-- [ ] Add bounded Postgres fallback if Redis is empty
-- [ ] Handle true empty inventory honestly
+- [x] Implement `GET /v1/feed/next`
+- [x] Start with one pool: `feed_pool:default`
+- [x] Add per-session seen-set
+- [x] Add bounded Postgres fallback if Redis is empty
+- [x] Handle true empty inventory honestly
 
 Done when:
+
 - seeded inventory can be served without immediate obvious repeats
 - empty state is intentional, not an error artifact
 
 ### 1.4 Feed UI
 
-- [ ] Build vertically paged feed UI
-- [ ] One active player only
-- [ ] One next-item preload only
-- [ ] Poster-first rendering
-- [ ] Empty state UX
-- [ ] Loading skeletons
-- [ ] Error recovery CTA
+- [x] Build vertically paged feed UI
+- [x] One active player only
+- [x] One next-item preload only
+- [x] Poster-first rendering
+- [x] Empty state UX
+- [x] Loading skeletons
+- [x] Error recovery CTA
 
 Done when:
+
 - user can open app and watch seeded content end-to-end
 
 ### 1.5 Feed Performance
 
-- [ ] Wire TTFF/rebuffer instrumentation
-- [ ] Validate one low-cost MP4 fallback in staging
-- [ ] Implement feature-flag gate for fallback
-- [ ] Confirm iOS/Android swipe targets are at least directionally achievable
+- [x] Wire TTFF/rebuffer instrumentation
+- [!] Validate one low-cost MP4 fallback in staging
+- [x] Implement feature-flag gate for fallback
+- [!] Confirm iOS/Android swipe targets are at least directionally achievable
 
 Done when:
+
 - performance path is measurable
 - fallback decision is real, not hypothetical
 
 ### 1.6 Phase 1 Verification
 
-- [ ] Session creation test
-- [ ] Feed contract test
-- [ ] Feed selection / seen-set test
-- [ ] Mobile happy-path smoke:
+- [x] Session creation test
+- [x] Feed contract test
+- [x] Feed selection / seen-set test
+- [!] Mobile happy-path smoke:
   - open app
   - get session
   - watch first clip
   - swipe next
 
 Phase 1 exit criteria:
+
 - app can reliably open to a non-empty seeded feed
 - first-user read path feels alive
 
@@ -297,43 +321,47 @@ Goal: a user can record, upload, track status, and understand what happened.
 - [ ] Save local draft/temp file
 
 Done when:
+
 - user can start and complete a recording without dead ends
 
 ### 2.2 Upload Intent + Direct Upload
 
-- [ ] Implement `POST /v1/uploads`
-- [ ] Issue short-lived upload grant
-- [ ] Enforce per-session upload quotas
-- [ ] Upload directly to Mux
+- [x] Implement `POST /v1/uploads`
+- [x] Issue short-lived upload grant
+- [x] Enforce per-session upload quotas
+- [!] Upload directly to Mux
 - [ ] Persist upload intent id and resumable info locally if supported
 
 Done when:
+
 - recording can become an active upload
 
 ### 2.3 Upload Status API
 
-- [ ] Implement `GET /v1/uploads/:id`
-- [ ] Implement `GET /v1/uploads`
-- [ ] Implement `POST /v1/uploads/:id/client-complete` as hint only
-- [ ] Keep Mux webhook as source of truth
+- [x] Implement `GET /v1/uploads/:id`
+- [x] Implement `GET /v1/uploads`
+- [x] Implement `POST /v1/uploads/:id/client-complete` as hint only
+- [!] Keep Mux webhook as source of truth
 
 Done when:
+
 - client can recover upload status after app restart
 - user can see all recent uploads for current session
 
 ### 2.4 Upload Status UI
 
-- [ ] Build `/upload/[id]` state machine:
+- [!] Build `/upload/[id]` state machine:
   - uploading
   - processing
   - under review
   - published
   - rejected
   - failed/retry
-- [ ] Build `/uploads` simple session upload list
-- [ ] Add entry point to reach uploads list again later
+- [x] Build `/uploads` simple session upload list
+- [x] Add entry point to reach uploads list again later
 
 Done when:
+
 - a user who uploads a clip is never left wondering what happened
 
 ### 2.5 Mux Webhook + Reconciliation
@@ -344,6 +372,7 @@ Done when:
 - [ ] Add stale upload cleanup job
 
 Done when:
+
 - upload lifecycle converges even after client crash or missed hint call
 
 ### 2.6 Self-Visible Shadow
@@ -353,6 +382,7 @@ Done when:
 - [ ] Ensure moderation status text is explicit
 
 Done when:
+
 - first upload does not feel like it disappeared
 
 ### 2.7 Retention Cleanup
@@ -361,12 +391,13 @@ Done when:
 - [ ] Do not overbuild hot/cold mechanics in code initially
 
 Done when:
+
 - low-value failed/unused uploads do not accumulate forever
 
 ### 2.8 Phase 2 Verification
 
-- [ ] Upload lifecycle tests
-- [ ] Recovery tests
+- [!] Upload lifecycle tests
+- [!] Recovery tests
 - [ ] Webhook verification tests
 - [ ] Mobile smoke:
   - record
@@ -376,6 +407,7 @@ Done when:
   - reopen app and recover status
 
 Phase 2 exit criteria:
+
 - first creator journey is understandable, recoverable, and not emotionally broken
 
 ---
@@ -395,6 +427,7 @@ Goal: moderation operations work, and users receive meaningful feedback.
 - [ ] Wire deep links
 
 Done when:
+
 - user can receive and open meaningful notifications
 
 ### 3.2 Moderation Queue
@@ -409,6 +442,7 @@ Done when:
 - [ ] Record audit log
 
 Done when:
+
 - a moderator can actually clear a queue without manual DB work
 
 ### 3.3 Runtime Config Controls
@@ -420,6 +454,7 @@ Done when:
   - fallback policy
 
 Done when:
+
 - operational levers exist without redeploying code
 
 ### 3.4 Moderation Policy And Ownership
@@ -432,6 +467,7 @@ Done when:
   - night/weekend plan
 
 Done when:
+
 - moderation is an owned operation, not an abstract feature
 
 ### 3.5 Phase 3 Verification
@@ -442,6 +478,7 @@ Done when:
 - [ ] Shadow -> published transition test
 
 Phase 3 exit criteria:
+
 - moderation and feedback loop are operationally real
 
 ---
@@ -474,6 +511,7 @@ Goal: safe, honest beta release for a limited external cohort.
 - [ ] Heavy analytics rollups
 
 Private beta release criteria:
+
 - a new user can watch seeded content
 - a new user can record and upload
 - that user can later find their upload again
@@ -495,6 +533,7 @@ Goal: harden what already works; do not invent new product scope here.
 - [ ] Final store assets and submission polish
 
 Public launch exit criteria:
+
 - launch operations are staffed
 - compliance surfaces are live
 - abuse protections are active
@@ -532,4 +571,3 @@ When choosing the next task, prefer this order:
 4. only then move to the next phase
 
 Never choose a “future scalability” task over a missing current user journey.
-

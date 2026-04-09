@@ -28,6 +28,7 @@ build/
 coverage/
 .next/
 out/
+*.tsbuildinfo
 
 # Expo / React Native
 .expo/

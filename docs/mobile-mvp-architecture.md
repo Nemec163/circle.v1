@@ -236,6 +236,9 @@ flowchart LR
   B --> E["Postgres (Neon)"]
   B --> F["Redis / Queue (BullMQ + Redis/Valkey)"]
   B --> G["Expo Push Service"]
+  I["Worker (BullMQ)"] --> F
+  I --> B
+  I --> G
   H["Admin / Moderation (Next.js)"] --> B
   H --> E
 ```
@@ -276,6 +279,7 @@ Start with a simple `pnpm` workspace monorepo. Do not add Nx or Turborepo until 
 apps/
   mobile/               Expo app
   api/                  Fastify API
+  worker/               BullMQ/background job runner
   admin/                Next.js moderation/support app
 
 packages/
@@ -286,6 +290,9 @@ packages/
 
 docs/
   mobile-mvp-architecture.md
+  design/
+    mobile-mvp-ui.md
+    stitch/
 ```
 
 Why not more structure on day 1:
@@ -299,6 +306,7 @@ Contract tooling strategy:
 
 - `packages/contracts` is the single source of truth for request/response schemas using hand-authored `Zod`
 - `packages/api-client` is a thin typed client over those shared contracts; do not maintain duplicate DTO definitions in mobile and API
+- `packages/design-tokens` mirrors the checked-in Stitch exports so mobile and admin do not fork the monochrome visual system in code
 - CI must fail if `apps/mobile` or `apps/api` drift away from the shared contracts package
 
 ## 9. Mobile App Architecture
@@ -310,16 +318,18 @@ Routes:
 - `/` feed
 - `/record` capture flow
 - `/notifications`
+- `/profile`
 - `/uploads` session-scoped upload list
-- `/settings`
+- `/settings` settings detail pushed from profile
 - `/permissions`
-- `/upload/:id` optional recovery / progress screen
+- `/upload/[id]` optional recovery / progress screen (`Expo Router` file route)
 
 Navigation:
 
 - `Expo Router`
 - single root stack
 - modal presentation for record and permission recovery flows
+- bottom tabs map to `/`, `/record`, and `/profile`; `Settings` stays a pushed detail route, not a fourth tab
 
 State model:
 
@@ -337,6 +347,7 @@ Repo-local implementation sources:
 - `docs/design/mobile-mvp-ui.md`
 - `docs/design/stitch/system/circle-monochrome.tokens.json`
 - `docs/design/stitch/manifest.json`
+- `packages/design-tokens` generated from those checked-in Stitch exports for app/admin consumption
 
 Binding design rules for MVP:
 
@@ -399,7 +410,7 @@ Anonymous session auth still needs production-grade token rules.
 
 - list recent uploads for the current session
 - show latest known state for each upload so the user can return hours later and still understand what happened
-- link back into the detailed `/upload/:id` status screen
+- link back into the detailed `/upload/[id]` status screen
 - this can stay intentionally simple for MVP; it is a recovery and reassurance surface, not a creator dashboard
 
 #### Permissions screen
@@ -416,8 +427,16 @@ Anonymous session auth still needs production-grade token rules.
 - deep links back into the relevant video or action
 - use lightweight skeleton states while loading
 
+#### Profile screen
+
+- acts as the right-tab landing surface for the MVP
+- shows lightweight session-owned stats/history only; do not turn this into a social graph surface in v1
+- links to uploads, notifications, and settings so the right-tab information architecture matches the Stitch MVP screens
+- keeps support/privacy/legal entry points one tap away through the settings drill-in
+
 #### Settings screen
 
+- entered from the profile screen, not from a separate bottom-tab destination
 - support contact
 - support channel must be concrete, default: monitored email address with documented response ownership
 - version/build info
@@ -952,20 +971,20 @@ Rules:
 
 Minimum backend entities:
 
-| Entity | Purpose |
-| --- | --- |
-| `device_session` | anonymous mobile identity tied to install/device |
-| `user_profile` | future-proof shell if auth is added later |
-| `upload_intent` | record of requested upload and its lifecycle |
-| `video_asset` | canonical playable media item |
-| `video_visibility` | feed eligibility, moderation, publish state |
-| `feed_impression` | feed exposure event |
-| `playback_event` | play/start/finish/skip milestones |
-| `notification` | inbox/push notifications |
-| `report` | user report / abuse signal |
-| `runtime_config` | server-driven config values |
-| `moderation_audit_log` | append-only admin action history |
-| `push_token` | notification delivery token bound to a session |
+| Entity                 | Purpose                                          |
+| ---------------------- | ------------------------------------------------ |
+| `device_session`       | anonymous mobile identity tied to install/device |
+| `user_profile`         | future-proof shell if auth is added later        |
+| `upload_intent`        | record of requested upload and its lifecycle     |
+| `video_asset`          | canonical playable media item                    |
+| `video_visibility`     | feed eligibility, moderation, publish state      |
+| `feed_impression`      | feed exposure event                              |
+| `playback_event`       | play/start/finish/skip milestones                |
+| `notification`         | inbox/push notifications                         |
+| `report`               | user report / abuse signal                       |
+| `runtime_config`       | server-driven config values                      |
+| `moderation_audit_log` | append-only admin action history                 |
+| `push_token`           | notification delivery token bound to a session   |
 
 ### 12.1 Anonymous-to-Authenticated Migration Path
 
@@ -1401,7 +1420,7 @@ CI/CD minimum bar:
 - run `lint`, `typecheck`, unit tests, and migration validation on every PR in `GitHub Actions`
 - run installs in CI with a frozen lockfile
 - run dependency audit gates for production dependencies at least on `high` / `critical` issues
-- auto-deploy admin/API only after CI passes
+- auto-deploy admin/API/worker only after CI passes
 - validate migrations against a real `Neon` branch in CI before production deploy
 - require a production-ready build or preview build to pass smoke checks before external beta distribution
 - configure deploy health checks on `/health` and a post-deploy smoke probe

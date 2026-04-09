@@ -1,0 +1,24 @@
+import { z } from 'zod';
+
+export const FeedItemSchema = z.object({
+  id: z.uuid(),
+  playbackId: z.string().min(1),
+  playbackUrl: z.url(),
+  fallbackPlaybackUrl: z.url().nullable().optional(),
+  posterUrl: z.url().nullable(),
+  caption: z.string().trim().min(1).nullable(),
+  durationSeconds: z.int().positive(),
+  creator: z.object({
+    id: z.uuid(),
+    displayName: z.string().trim().min(1).nullable(),
+  }),
+  publishedAt: z.iso.datetime(),
+});
+
+export const FeedResponseSchema = z.object({
+  item: FeedItemSchema.nullable(),
+  emptyReason: z.enum(['inventory_empty', 'session_exhausted']).nullable(),
+});
+
+export type FeedItem = z.infer<typeof FeedItemSchema>;
+export type FeedResponse = z.infer<typeof FeedResponseSchema>;
