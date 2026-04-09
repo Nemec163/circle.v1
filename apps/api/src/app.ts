@@ -37,8 +37,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.addHook('onRequest', async (request, reply) => {
     const origin = request.headers.origin;
-    const allowedOrigin =
-      origin && allowedOrigins.has(origin) ? origin : null;
+    const allowedOrigin = origin && allowedOrigins.has(origin) ? origin : null;
 
     if (allowedOrigin) {
       reply.header('Access-Control-Allow-Origin', allowedOrigin);

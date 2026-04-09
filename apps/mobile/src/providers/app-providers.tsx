@@ -32,8 +32,9 @@ function ShellBootstrap({ children }: PropsWithChildren) {
 
     const hydrate = async () => {
       let token: string | null = null;
-      let uploads: Awaited<ReturnType<typeof uploadRecoveryStorage.getUploads>> =
-        [];
+      let uploads: Awaited<
+        ReturnType<typeof uploadRecoveryStorage.getUploads>
+      > = [];
       let recordingDraft: ReturnType<
         typeof useMobileShellStore.getState
       >['recordingDraft'] = null;
