@@ -103,6 +103,14 @@ export default async function ModerationPage() {
           <div className="metric__value">{publishedCount}</div>
         </article>
         <article className="metric">
+          <div className="metric__label">Live published uploads</div>
+          <div className="metric__value">{feedHealth.liveInventoryCount}</div>
+        </article>
+        <article className="metric">
+          <div className="metric__label">Seed top-up count</div>
+          <div className="metric__value">{feedHealth.seedTopUpCount}</div>
+        </article>
+        <article className="metric">
           <div className="metric__label">Effective feed inventory</div>
           <div className="metric__value">
             {feedHealth.effectiveInventoryCount}
@@ -124,9 +132,8 @@ export default async function ModerationPage() {
       <article className="card">
         <strong>Feed health</strong>
         <p className="page__description">
-          API-side inventory is what the app can actually serve. Mux asset count
-          alone is not enough if uploads are still under review or never
-          received a public playback ID.
+          Effective inventory includes seed top-up. Live published uploads are
+          the real non-seed clips the API can serve without fallback.
         </p>
         <div className="moderationCard__details">
           <span>Queue items: {feedHealth.moderation.queueCount}</span>
@@ -139,14 +146,21 @@ export default async function ModerationPage() {
           </span>
         </div>
         <div className="moderationCard__details">
-          {feedHealth.effectiveInventory.length === 0 ? (
-            <span>No effective feed items right now.</span>
+          {feedHealth.liveInventory.length === 0 ? (
+            <span>No live published uploads right now.</span>
           ) : (
-            feedHealth.effectiveInventory.map((item) => (
+            feedHealth.liveInventory.map((item) => (
               <span key={item.id}>{item.playbackId}</span>
             ))
           )}
         </div>
+        {feedHealth.seedTopUp.length > 0 ? (
+          <div className="moderationCard__details">
+            {feedHealth.seedTopUp.map((item) => (
+              <span key={item.id}>{item.playbackId}</span>
+            ))}
+          </div>
+        ) : null}
       </article>
       <section className="table">
         {queue.items.length === 0 ? (

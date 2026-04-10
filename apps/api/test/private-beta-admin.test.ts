@@ -191,6 +191,10 @@ describe('private beta admin controls', () => {
   it('reports feed health separately from moderation queue state', async () => {
     let currentTime = Date.parse('2026-04-10T00:00:00.000Z');
     const services = createAppServices(env);
+    services.feed = createFeedService(env, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
+    });
     services.uploads = createUploadService(env, {
       notifications: services.notifications,
       now: () => new Date(currentTime),
@@ -225,6 +229,8 @@ describe('private beta admin controls', () => {
 
     expect(feedHealth.statusCode).toBe(200);
     expect(feedHealth.json()).toMatchObject({
+      liveInventoryCount: 0,
+      seedTopUpCount: 3,
       moderation: {
         queueCount: 1,
         readyPublishedCount: 0,

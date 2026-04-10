@@ -129,6 +129,23 @@ describe('createFeedService', () => {
 
     await service.close();
   });
+
+  it('uses seen and last-served state when returning the finite feed list', async () => {
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      loadDatabaseInventory: async () => [],
+    });
+    const sessionId = 'session-list';
+
+    const firstList = await service.getList(sessionId);
+    const secondList = await service.getList(sessionId);
+
+    expect(firstList.items[0]?.id).toBeTruthy();
+    expect(secondList.items[0]?.id).toBeTruthy();
+    expect(secondList.items[0]?.id).not.toBe(firstList.items[0]?.id);
+
+    await service.close();
+  });
 });
 
 function createFeedItem(id: string, playbackId: string) {

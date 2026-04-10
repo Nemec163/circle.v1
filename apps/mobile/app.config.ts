@@ -4,21 +4,29 @@ const baseConfig = require('./app.json');
 
 const disablePushNotifications =
   process.env.EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS === 'true';
+const notificationsPlugin = 'expo-notifications';
+const basePlugins = baseConfig.expo.plugins ?? [];
+
+const plugins = disablePushNotifications
+  ? basePlugins.filter((plugin) => {
+      if (typeof plugin === 'string') {
+        return plugin !== notificationsPlugin;
+      }
+
+      return !(Array.isArray(plugin) && plugin[0] === notificationsPlugin);
+    })
+  : basePlugins.some((plugin) =>
+        typeof plugin === 'string'
+          ? plugin === notificationsPlugin
+          : Array.isArray(plugin) && plugin[0] === notificationsPlugin,
+      )
+    ? basePlugins
+    : [...basePlugins, notificationsPlugin];
 
 export default {
   ...baseConfig,
   expo: {
     ...baseConfig.expo,
-    plugins: (baseConfig.expo.plugins ?? []).filter((plugin) => {
-      if (typeof plugin === 'string') {
-        return !(disablePushNotifications && plugin === 'expo-notifications');
-      }
-
-      return !(
-        disablePushNotifications &&
-        Array.isArray(plugin) &&
-        plugin[0] === 'expo-notifications'
-      );
-    }),
+    plugins,
   },
 };

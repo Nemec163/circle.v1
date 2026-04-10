@@ -94,7 +94,7 @@ function PlayableVideo({
 
   useEffect(() => {
     player.loop = true;
-    player.muted = true;
+    player.muted = false;
 
     if (shouldPlay) {
       player.play();

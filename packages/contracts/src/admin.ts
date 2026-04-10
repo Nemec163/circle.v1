@@ -50,6 +50,10 @@ export const FeedHealthItemSchema = z.object({
 export const FeedHealthSchema = z.object({
   effectiveInventoryCount: z.int().nonnegative(),
   effectiveInventory: z.array(FeedHealthItemSchema),
+  liveInventoryCount: z.int().nonnegative(),
+  liveInventory: z.array(FeedHealthItemSchema),
+  seedTopUpCount: z.int().nonnegative(),
+  seedTopUp: z.array(FeedHealthItemSchema),
   moderation: z.object({
     processingCount: z.int().nonnegative(),
     queueCount: z.int().nonnegative(),

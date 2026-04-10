@@ -35,6 +35,7 @@ type FeedServiceOptions = {
 
 export interface FeedService {
   getList(sessionId: string): Promise<FeedListResponse>;
+  getLiveInventory(): Promise<FeedItem[]>;
   getNext(sessionId: string): Promise<FeedResponse>;
   getInventory(): Promise<FeedItem[]>;
   invalidateInventory(): Promise<void>;
@@ -72,10 +73,24 @@ export function createFeedService(
         };
       }
 
+      const seen = await cache.getSeen(sessionId);
+      const lastServedId = await cache.getLastServedId(sessionId);
+      const ordered = orderInventoryForSession(sessionId, inventory, {
+        lastServedId,
+        seen,
+      });
+
+      if (ordered[0]) {
+        await cache.markServed(sessionId, ordered[0].id);
+      }
+
       return {
-        items: orderInventoryForSession(sessionId, inventory),
+        items: ordered,
         emptyReason: null,
       };
+    },
+    async getLiveInventory() {
+      return await loadDatabaseInventory();
     },
     async getInventory() {
       const cachedPool = await cache.getPool();
@@ -205,18 +220,47 @@ function mergeInventory(primary: FeedItem[], fallback: FeedItem[]) {
   return merged;
 }
 
-function orderInventoryForSession(sessionId: string, inventory: FeedItem[]) {
+function orderInventoryForSession(
+  sessionId: string,
+  inventory: FeedItem[],
+  options: {
+    lastServedId?: string | null;
+    seen?: Set<string>;
+  } = {},
+) {
   if (inventory.length < 2) {
     return inventory;
   }
 
   const offset = hashSessionId(sessionId) % inventory.length;
+  const rotated =
+    offset === 0
+      ? inventory
+      : [...inventory.slice(offset), ...inventory.slice(0, offset)];
+  const seen = options.seen ?? new Set<string>();
+  const unseen = rotated.filter((item) => !seen.has(item.id));
+  const ordered =
+    unseen.length > 0
+      ? [...unseen, ...rotated.filter((item) => seen.has(item.id))]
+      : [...rotated];
 
-  if (offset === 0) {
-    return inventory;
+  if (
+    !options.lastServedId ||
+    ordered.length < 2 ||
+    ordered[0]?.id !== options.lastServedId
+  ) {
+    return ordered;
   }
 
-  return [...inventory.slice(offset), ...inventory.slice(0, offset)];
+  const nextHeadIndex = ordered.findIndex(
+    (item) => item.id !== options.lastServedId,
+  );
+
+  if (nextHeadIndex <= 0) {
+    return ordered;
+  }
+
+  return [...ordered.slice(nextHeadIndex), ...ordered.slice(0, nextHeadIndex)];
 }
 
 function hashSessionId(sessionId: string) {
