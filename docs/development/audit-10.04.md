@@ -1,134 +1,127 @@
----
+# Circle v1 MVP — Архитектурный аудит (2026-04-10)
 
-# Circle v1 MVP — Architecture & Scalability Audit
+## Общая оценка
 
-**Date:** 2026-04-10 | **Scope:** Full monorepo (API, Worker, Mobile, Admin, Packages) | **Mode:** Read-only
+Для MVP это **сильная кодовая база**: monorepo с pnpm, end-to-end TypeScript, Zod-валидация на границах, factory DI, advisory-lock миграции, продуманная upload lifecycle с cleanup policies. Стек актуален на 2026 год (Fastify 5, Expo 55, React 19, Drizzle, BullMQ).
 
----
-
-## Executive Summary
-
-The codebase is a well-structured MVP with clean separation of concerns: Fastify API + BullMQ worker + Expo mobile + Next.js admin, tied together by shared Zod contracts and a typed API client. The upload lifecycle state machine is thoughtful, transactions are used correctly, and Mux delegation avoids building a custom video pipeline.
-
-However, **the system was built for a single-instance private beta** and has several issues that will compound quickly past a handful of concurrent users. The most urgent problems fall into three categories:
-
-1. **Security gaps** that are exploitable today (admin auth bypass, unauthenticated endpoint, no rate limiting)
-2. **Database performance** — almost zero indexes on hot query paths
-3. **Mobile memory safety** — unbounded video player instances will OOM on longer sessions
+Однако есть **3 критических** и **11 высоких** проблем, которые блокируют горизонтальное масштабирование и надёжность в production.
 
 ---
 
-## Findings by Severity
+## CRITICAL (блокеры для production)
 
-### CRITICAL (5 findings — fix before any external deployment)
+### 1. In-memory rate limiter — не работает при >1 реплике
+`app.ts:193-260` — `Map<string, RateLimitState>` в памяти процесса. С 2 репликами за балансером атакующий получает x2 лимит. Pruning O(n) на каждый запрос.
+**Fix:** Redis sliding window (`INCR`+`EXPIRE`), Redis уже в стеке.
 
-| # | Area | Issue | Location |
-|---|------|-------|----------|
-| C1 | **Security** | Admin stub auth sets cookie to raw user input; middleware only checks cookie *exists* — anyone can forge admin access | `admin/app/api/auth/stub/route.ts:14-28`, `admin/middleware.ts:20-23` |
-| C2 | **Security** | `PUT /:id/stub-upload` has zero authentication — any UUID guess advances upload state | `api/src/routes/uploads.ts:27-37` |
-| C3 | **Database** | Only 2 indexes in the entire schema (token_hash + notification dedupe). Every hot query path does sequential scans | `api/src/db/schema.ts` |
-| C4 | **Mobile** | FlatList renders unbounded video players, never releases off-screen. 50 feed items = 50 live decoders = OOM | `mobile/src/components/feed-card.tsx:93`, `mobile/src/hooks/use-feed-queue.ts:62-63` |
-| C5 | **Mobile** | Duplicate `useEffect` both call `player.play()` on mount — race condition causing frame drops | `mobile/src/components/feed-card.tsx:95-102` and `:130-138` |
+### 2. Video player memory leak на мобайле
+`feed-card.tsx:87-103` — `useVideoPlayer` создаёт native player, но на unmount нет `player.release()`. При скролле ленты AVPlayer/ExoPlayer копятся → OOM crash.
+**Fix:** `return () => { player.release?.(); }` в cleanup effect.
 
-### HIGH (8 findings)
-
-| # | Area | Issue | Location |
-|---|------|-------|----------|
-| H1 | **Security** | No rate limiting on any endpoint. Session creation is unbounded — DB exhaustion trivial | `api/src/app.ts` (zero mentions of rate-limit) |
-| H2 | **Security** | Admin secret compared with `!==` (timing-vulnerable). Default value is `'circle-admin-stub-secret'` | `api/src/lib/auth.ts:86`, `config/src/index.ts:51` |
-| H3 | **Security** | No security headers (CSP, HSTS, X-Frame-Options, X-Content-Type-Options) | `api/src/app.ts` |
-| H4 | **API** | Feed service creates a second unmanaged DB pool (20 connections total). Single query failure permanently disables DB inventory with no recovery | `api/src/services/feed-service.ts:189-237` |
-| H5 | **API** | Unbounded in-memory Maps (`seenBySession`, `lastServedBySession`) — memory leak when Redis is unavailable | `api/src/services/feed-service.ts:246-247` |
-| H6 | **API** | Webhook upload resolution uses non-deterministic OR query across 3 unindexed columns + `LIMIT 1` without `ORDER BY` | `api/src/services/upload-service.ts:1363-1365` |
-| H7 | **Mobile** | Feed loads items sequentially (N+1 pattern) — 3-9 round trips for initial load. No batch endpoint exists | `mobile/src/hooks/use-feed-queue.ts:97-112` |
-| H8 | **Mobile** | Global `retry: false` on React Query — single transient 503 kills the request permanently. No `onlineManager`/`focusManager` integration | `mobile/src/providers/app-providers.tsx:28-34` |
-
-### MEDIUM (10 findings)
-
-| # | Area | Issue |
-|---|------|-------|
-| M1 | **Security** | Sessions never expire — leaked token grants indefinite access |
-| M2 | **Security** | Error handler leaks internal error messages (DB errors, stack traces) to clients |
-| M3 | **Security** | Admin cookie always `secure: false`, open redirect via unvalidated `next` param |
-| M4 | **Security** | IDOR risk — `PUT /notifications/:id/read` doesn't verify notification ownership |
-| M5 | **API** | Connection pool `max: 10` hardcoded. 3 API replicas + 2 workers = 80 connections, exceeding typical PG `max_connections` |
-| M6 | **API** | No request body/params validation via Fastify schemas. Raw type assertions everywhere |
-| M7 | **API** | Unbounded queries: `listActiveSessionIds` (full table scan), `listForSession` notifications (no LIMIT) |
-| M8 | **API** | `withTransaction`, `selectUploadRow`, and lifecycle constants duplicated between API and Worker — divergence risk |
-| M9 | **Mobile** | Feed deduplication only checks last item, not full history. Small content pool = frequent duplicates |
-| M10 | **Mobile** | `keyExtractor` includes index (`${item.id}:${index}`) — defeats React reconciliation on re-order |
-
-### LOW (6 findings)
-
-| # | Area | Issue |
-|---|------|-------|
-| L1 | Worker has no graceful shutdown (SIGTERM/SIGINT) — in-flight jobs abandoned, DB connections leak |
-| L2 | Redis errors silently swallowed: `redis.on('error', () => undefined)` — zero observability |
-| L3 | Manual CORS implementation misses `Access-Control-Max-Age` — every cross-origin request triggers preflight |
-| L4 | No `updatedAt` trigger — relies on application always remembering to set it |
-| L5 | `console.info` used for video telemetry in production — no structured metrics pipeline |
-| L6 | Bundle identifier still `com.anonymous.circle-mobile` — blocks TestFlight/App Store |
+### 3. Нет React Error Boundary — белый экран при любом render exception
+Ноль `ErrorBoundary` во всём мобильном приложении. Malformed feed data → crash без recovery UI.
+**Fix:** `Sentry.ErrorBoundary` в `_layout.tsx`, fallback UI с retry.
 
 ---
 
-## OWASP Top 10 Scorecard
+## HIGH (нужно до private beta)
 
-| Category | Status | Key Gap |
-|----------|--------|---------|
-| A01 Broken Access Control | **FAIL** | Unauthenticated endpoint, admin bypass, IDOR |
-| A02 Cryptographic Failures | **WARN** | Timing-unsafe comparison, insecure cookie |
-| A03 Injection | **PASS** | All SQL parameterized via Drizzle |
-| A04 Insecure Design | **WARN** | Unbounded sessions, no expiry |
-| A05 Security Misconfiguration | **FAIL** | No rate limiting, no security headers, default secrets |
-| A06 Vulnerable Components | **WARN** | 1 high + 1 moderate dependency advisory |
-| A07 Auth Failures | **FAIL** | Stub auth bypass, timing leak, no session expiry |
-| A08 Integrity Failures | **PASS** | Mux webhooks verified with HMAC-SHA256 + timing-safe |
-| A09 Logging Failures | **WARN** | Error messages leaked, Redis errors swallowed |
-| A10 SSRF | **PASS** | No user-supplied URLs in server-side requests |
-
----
-
-## Architecture Strengths (what's done well)
-
-- **Contracts-first API design** — Zod schemas in `@circle/contracts` are the single source of truth for both client and server. This is the right pattern.
-- **Upload lifecycle state machine** — well-defined states with proper transaction boundaries and reconciliation. The recovery bootstrap (scan + re-enqueue every 5 min) is resilient.
-- **Mux delegation** — avoids building custom transcoding/CDN. Direct upload to Mux, webhook-driven state transitions.
-- **Monorepo with clean boundaries** — no circular dependencies, each package has a clear purpose, workspace references are explicit.
-- **Feature flags via runtime config** — toggles for uploads, feed, notifications, reporting. Good for gradual rollout.
-- **Testing** — 45 test files with meaningful coverage of the upload lifecycle, worker reconciliation, and state machine transitions.
+| # | Проблема | Файл | Fix effort |
+|---|----------|------|------------|
+| 4 | `removeOnFail: true` — failed jobs удаляются без следа, upload orphaning | `worker.ts:338`, `upload-jobs.ts:129` | Low |
+| 5 | Нет graceful shutdown на API (нет SIGTERM handler) | `server.ts` (25 строк, no signal) | Low |
+| 6 | Нет readiness probe (health check не проверяет DB/Redis) | `routes/index.ts:15-19` | Low |
+| 7 | Worker без concurrency/lockDuration/maxStalledCount | `worker.ts:106-157` | Low |
+| 8 | Upload service — 45KB монолит с дублированием логики in-memory vs Postgres | `upload-service.ts:133-900` | High |
+| 9 | Нет cleanup для device_session и notification таблиц — unbounded growth | `schema.ts:64-86, 194-225` | Medium |
+| 10 | Нет fetch timeout в API client — запрос может висеть вечно на мобайле | `api-client/src/index.ts:145` | Low |
+| 11 | Нет resumable upload — при обрыве весь файл заново | `direct-upload.ts:18-45` | High |
+| 12 | FeedCard не мемоизирован — re-render каскад при скролле | `feed-card.tsx:19` | Low |
+| 13 | Accessibility: 7 из 9 экранов без a11y аннотаций | feed, notifications, uploads, etc. | Medium |
+| 14 | Sentry `tracesSampleRate: 0` везде — нет performance мониторинга | `sentry.ts:16-17` (API + mobile) | Low |
 
 ---
 
-## Top 10 Prioritized Recommendations
+## MEDIUM (до public launch)
 
-| Priority | Item | Effort | Impact |
-|----------|------|--------|--------|
-| **1** | Fix admin auth: signed cookies, block stub mode in prod, startup guard | 1 day | Closes C1, C2, M3 |
-| **2** | Add database indexes on all FK and query columns | 2 hours | Closes C3 — single biggest perf win |
-| **3** | Add `@fastify/rate-limit` with per-route overrides | 2 hours | Closes H1 |
-| **4** | FlatList perf props + video player pool (max 3 concurrent) | 1-2 days | Closes C4, C5, M10 |
-| **5** | Timing-safe admin secret + reject default value in prod | 30 min | Closes H2 |
-| **6** | Add `@fastify/helmet` for security headers | 30 min | Closes H3 |
-| **7** | Inject shared DB pool into feed service, add time-based retry | 2 hours | Closes H4, H5 |
-| **8** | Add batch feed endpoint (`/v1/feed/next?count=N`) | Half day | Closes H7 |
-| **9** | React Query `onlineManager` + `focusManager` + `retry: 2` for GETs | 1 hour | Closes H8 |
-| **10** | Graceful shutdown handlers for worker + session expiry + pagination on unbounded queries | Half day | Closes L1, M1, M7 |
-
----
-
-## Horizontal Scaling Readiness
-
-| Component | Ready? | Bottleneck |
-|-----------|--------|------------|
-| API (Fastify) | Almost | Fix: pool sizing via env, eliminate duplicate pool, add indexes |
-| Worker (BullMQ) | Yes | BullMQ natively supports multiple worker instances. Fix: graceful shutdown |
-| PostgreSQL | No | Fix: add indexes, introduce PgBouncer at 3+ replicas, make pool size configurable |
-| Redis | Yes | Single-instance Redis sufficient for current queue volume |
-| Mobile | N/A | Client-side, not horizontally scaled |
-| Admin | Yes | Stateless Next.js, horizontally scalable behind load balancer |
+| # | Проблема | Контекст |
+|---|----------|----------|
+| 15 | Нет cursor-based pagination на feed/uploads/notifications | Всё capped или unbounded |
+| 16 | `useFeedQueue` обходит TanStack Query — нет cache/reconnect/devtools | `use-feed-queue.ts:1-147` |
+| 17 | Shared upload-persistence — не пакет, а relative import `../../../shared/` | `upload-service.ts:22` |
+| 18 | Multiple Redis connections без pooling стратегии | Feed + BullMQ + queue scheduling |
+| 19 | Нет Dead Letter Queue для failed jobs | `removeOnFail: true` |
+| 20 | Recovery scan без LIMIT — сканирует все uploads | `worker.ts:250-275` |
+| 21 | Zustand store без persist middleware — ручная гидрация хрупкая | `mobile-shell-store.ts`, `app-providers.tsx:53-114` |
+| 22 | Шрифт Inter объявлен в tokens но не загружен через expo-font | `design-tokens:25`, нигде нет `useFonts` |
+| 23 | Worker ошибки идут в console.error, не в Sentry | `worker.ts:71` |
+| 24 | Mux credentials default to "" без production guard | `config/src/index.ts:49-51` |
+| 25 | Push token не обновляется при ротации Expo token | `use-register-push-token.ts` |
+| 26 | `response.json()` crash на non-JSON ответах (502 HTML) | `api-client/src/index.ts:158` |
+| 27 | Нет Dockerfile — deployment не воспроизводим | Glob: zero results |
+| 28 | Нет метрик/трacing (OpenTelemetry, Prometheus) | Весь проект |
+| 29 | Нет body preloading для следующего видео в ленте | `prefetchDepth: 1` в config, но player не использует |
 
 ---
 
-## Bottom Line
+## LOW (tech debt, не блокирует)
 
-For a private beta, this is solid engineering with the right technology choices (Fastify, Drizzle, BullMQ, Expo, Mux). The core domain logic (upload lifecycle, moderation, feed) is well thought out. The gaps are in **non-functional hardening**: security headers, rate limiting, auth robustness, database indexing, and mobile memory management. Items 1-6 in the recommendations table should be addressed before any external-facing deployment; items 7-10 before scaling past ~100 concurrent users.
+- Нет `+not-found.tsx` для неизвестных deep links
+- `bottom-nav` использует Unicode glyphs вместо SVG icons
+- `useUploadsList` поллит каждые 2с даже когда всё в terminal state
+- Duplicate color aliases в design tokens
+- No CORS credentials header (укусит при admin cross-origin)
+- Сессии 30 дней без ротации
+
+---
+
+## Что сделано хорошо
+
+| Аспект | Детали |
+|--------|--------|
+| Type safety | End-to-end TypeScript + Zod на API boundaries + typed contracts |
+| DB schema | Proper FK constraints, cascades, composite indexes, UUID PKs |
+| Migration safety | `pg_advisory_lock`, CI validation |
+| Upload lifecycle | State machine with comprehensive cleanup policies and retention |
+| Auth | SHA-256 token hashing, timing-safe admin comparison, prod startup guard |
+| Error envelopes | Consistent shape with requestId tracing |
+| Worker shutdown | Graceful with signal handlers and connection drain |
+| Job dedup | Deterministic job IDs prevent duplicate recovery jobs |
+| Config | Zod-validated env with `booleanish`/`numberish` helpers |
+| Monorepo boundaries | Clean package separation (contracts, config, api-client, design-tokens) |
+
+---
+
+## Scalability Roadmap (рекомендуемый порядок)
+
+```
+Phase 1 — Before private beta (days)
+├── Redis rate limiter (CRITICAL)
+├── player.release() on unmount (CRITICAL)
+├── Error boundaries (CRITICAL)
+├── SIGTERM handler on API server (HIGH, 10 lines)
+├── Worker concurrency + lockDuration config (HIGH, 10 lines)
+├── removeOnFail: { count: 1000 } (HIGH, 1 line each)
+├── Readiness probe with DB/Redis check (HIGH)
+├── React.memo on FeedCard (HIGH, 1 line)
+├── AbortController timeout on fetch transport (HIGH)
+└── Sentry tracesSampleRate: 0.1 (HIGH, 1 line each)
+
+Phase 2 — Before public launch (weeks)
+├── Session + notification table cleanup jobs
+├── Cursor-based pagination on all list endpoints
+├── Migrate useFeedQueue to useInfiniteQuery
+├── Dead letter queue setup
+├── Dockerfile + container build
+├── OpenTelemetry + /metrics endpoint
+├── Separate Redis instances (queue vs cache)
+├── Zustand persist middleware
+└── Load Inter font via expo-font
+
+Phase 3 — Scale preparation (post-launch)
+├── Resumable uploads (tus protocol)
+├── Notification table partitioning
+├── Feed ranking/scoring with materialized sort key
+├── Read replica for feed queries
+└── Edge rate limiting (Cloudflare/AWS WAF)
+```
