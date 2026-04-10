@@ -130,6 +130,156 @@ describe('upload lifecycle workers', () => {
     );
   });
 
+  it('rounds fractional mux duration before storing a ready asset', async () => {
+    const db = createDbState({
+      mux_asset_id: null,
+      mux_playback_id: null,
+      upload_status: 'client_complete',
+    });
+    const pool = createPool(db.query);
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              asset_id: 'asset-1',
+              id: 'mux-upload-1',
+              status: 'asset_created',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              duration: 3.333333,
+              id: 'asset-1',
+              playback_ids: [{ id: 'playback-1', policy: 'public' }],
+              status: 'ready',
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+
+    const result = await reconcileUploadLifecycle(
+      env,
+      pool,
+      { uploadId: db.row.upload_id },
+      { fetchImpl },
+    );
+
+    expect(result).toEqual({
+      outcome: 'ready',
+      uploadId: db.row.upload_id,
+    });
+    const readyUpdateCall = db.query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('duration_seconds = coalesce($4, duration_seconds)'),
+    );
+    expect(readyUpdateCall?.[1]).toEqual(
+      expect.arrayContaining(['playback-1', 3]),
+    );
+  });
+
+  it('schedules a follow-up reconciliation when mux has not attached an asset id yet', async () => {
+    const db = createDbState({
+      mux_asset_id: null,
+      mux_playback_id: null,
+      upload_status: 'client_complete',
+    });
+    const pool = createPool(db.query);
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          data: {
+            id: 'mux-upload-1',
+            status: 'waiting',
+          },
+        }),
+        { status: 200 },
+      ),
+    );
+    const scheduleReconciliation = vi.fn();
+
+    const result = await reconcileUploadLifecycle(
+      env,
+      pool,
+      { uploadId: db.row.upload_id },
+      {
+        fetchImpl,
+        now: () => new Date('2026-04-10T01:08:30.000Z'),
+        scheduleReconciliation,
+      },
+    );
+
+    expect(result).toEqual({
+      outcome: 'processing',
+      uploadId: db.row.upload_id,
+    });
+    expect(scheduleReconciliation).toHaveBeenCalledWith(
+      { uploadId: db.row.upload_id },
+      30000,
+    );
+  });
+
+  it('locks only upload_intent and video_asset rows during reconciliation queries', async () => {
+    const db = createDbState({
+      mux_asset_id: null,
+      mux_playback_id: null,
+      upload_status: 'client_complete',
+    });
+    const pool = createPool(db.query);
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              asset_id: 'asset-1',
+              id: 'mux-upload-1',
+              status: 'asset_created',
+            },
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            data: {
+              duration: 12,
+              id: 'asset-1',
+              playback_ids: [{ id: 'playback-1', policy: 'public' }],
+              status: 'ready',
+            },
+          }),
+          { status: 200 },
+        ),
+      );
+
+    await reconcileUploadLifecycle(
+      env,
+      pool,
+      { uploadId: db.row.upload_id },
+      {
+        fetchImpl,
+      },
+    );
+
+    const selectCall = db.query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('from upload_intent ui'),
+    );
+
+    expect(selectCall?.[0]).toContain('for update of ui, va');
+  });
+
   it('deletes a stale processing upload when cleanup runs past the recovery window', async () => {
     const db = createDbState({
       client_completed_at: '2026-04-08T12:45:00.000Z',

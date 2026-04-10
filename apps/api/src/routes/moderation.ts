@@ -7,6 +7,49 @@ import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerModerationRoutes(app: FastifyInstance) {
+  app.get('/feed-health', async (request, reply) => {
+    const admin = requireAdmin(app.services, request, reply);
+
+    if (!admin) {
+      return reply;
+    }
+
+    const [inventory, queue] = await Promise.all([
+      app.services.feed.getInventory(),
+      app.services.uploads.listModerationQueue(),
+    ]);
+
+    return {
+      effectiveInventoryCount: inventory.length,
+      effectiveInventory: inventory.map((item) => ({
+        id: item.id,
+        playbackId: item.playbackId,
+        publishedAt: item.publishedAt,
+      })),
+      moderation: {
+        queueCount: queue.items.length,
+        processingCount: queue.items.filter(
+          (item) => item.status === 'processing',
+        ).length,
+        readyPublishedCount: queue.items.filter(
+          (item) =>
+            item.status === 'ready' && item.moderationStatus === 'published',
+        ).length,
+        readyUnderReviewCount: queue.items.filter(
+          (item) =>
+            item.status === 'ready' && item.moderationStatus === 'under_review',
+        ).length,
+        readyRejectedCount: queue.items.filter(
+          (item) =>
+            item.status === 'ready' && item.moderationStatus === 'rejected',
+        ).length,
+        readyWithoutPlaybackCount: queue.items.filter(
+          (item) => item.status === 'ready' && item.playbackUrl === null,
+        ).length,
+      },
+    };
+  });
+
   app.get('/queue', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
 
@@ -63,6 +106,8 @@ export async function registerModerationRoutes(app: FastifyInstance) {
         );
       }
 
+      await app.services.feed.invalidateInventory();
+
       return reply.status(200).send(item);
     } catch (error) {
       if (error instanceof UploadServiceError) {
@@ -111,6 +156,7 @@ export async function registerModerationRoutes(app: FastifyInstance) {
     }
 
     await app.services.uploads.banSession(admin.actorId, sessionId);
+    await app.services.feed.invalidateInventory();
 
     return reply.status(202).send({
       sessionId,

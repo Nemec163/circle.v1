@@ -6,8 +6,9 @@ import {
   useMicrophonePermissions,
   type CameraType,
 } from 'expo-camera';
+import * as Device from 'expo-device';
 import { Link, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, shape } from '@circle/design-tokens';
 
@@ -20,6 +21,10 @@ import {
 } from '../src/lib/recording-permissions';
 import { recordingDraftStorage } from '../src/lib/recording-draft-storage';
 import { linkRecordingDraftToUpload } from '../src/lib/recording-draft';
+import {
+  getCameraUnavailableMessage,
+  shouldProbeCameraAvailability,
+} from '../src/lib/recording-availability';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
@@ -41,6 +46,7 @@ export default function RecordScreen() {
   const [microphonePermission, requestMicrophonePermission] =
     useMicrophonePermissions();
   const [facing, setFacing] = useState<CameraType>('front');
+  const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordingState, setRecordingState] = useState<
@@ -50,7 +56,8 @@ export default function RecordScreen() {
     cameraPermission,
     microphonePermission,
   );
-  const canShowCamera = permissionState === 'ready';
+  const permissionsReady = permissionState === 'ready';
+  const canShowCamera = permissionsReady && cameraAvailable !== false;
 
   useEffect(() => {
     return () => {
@@ -59,6 +66,55 @@ export default function RecordScreen() {
       }
     };
   }, [recordingState]);
+
+  useEffect(() => {
+    if (!permissionsReady) {
+      setCameraAvailable(null);
+      setCameraReady(false);
+      return;
+    }
+
+    if (!shouldProbeCameraAvailability(Platform.OS, Device.isDevice)) {
+      setCameraAvailable(true);
+      setRecordError(null);
+      return;
+    }
+
+    let active = true;
+
+    void CameraView.isAvailableAsync()
+      .then((available) => {
+        if (!active) {
+          return;
+        }
+
+        setCameraAvailable(available);
+
+        if (!available) {
+          setRecordError(
+            getCameraUnavailableMessage(Platform.OS, Device.isDevice),
+          );
+          setCameraReady(false);
+          return;
+        }
+
+        setRecordError(null);
+      })
+      .catch(() => {
+        if (!active) {
+          return;
+        }
+
+        setCameraAvailable(false);
+        setRecordError(
+          getCameraUnavailableMessage(Platform.OS, Device.isDevice),
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [permissionsReady]);
 
   return (
     <ScreenShell
@@ -74,9 +130,11 @@ export default function RecordScreen() {
             mode="video"
             mirror={facing === 'front'}
             mute={false}
+            responsiveOrientationWhenOrientationLocked
             onCameraReady={() => setCameraReady(true)}
             onMountError={(event) => {
               setRecordError(event.message);
+              setCameraAvailable(false);
               setCameraReady(false);
             }}
             style={styles.camera}
@@ -97,7 +155,7 @@ export default function RecordScreen() {
         <Text style={styles.controlLabel}>
           {getPermissionRequirementCopy(permissionState)}
         </Text>
-        {!canShowCamera ? (
+        {!permissionsReady ? (
           <Pressable
             accessibilityHint="Requests camera and microphone permissions only when you intentionally start recording."
             accessibilityLabel="Enable camera and microphone"
@@ -148,6 +206,11 @@ export default function RecordScreen() {
               </Text>
             </Pressable>
           </View>
+        ) : null}
+        {permissionsReady && cameraAvailable === false ? (
+          <Text style={styles.errorText}>
+            {recordError ?? getCameraUnavailableMessage(Platform.OS)}
+          </Text>
         ) : null}
         {recordingState !== 'idle' ? (
           <Pressable

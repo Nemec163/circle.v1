@@ -1,10 +1,13 @@
 import { useEffect, useRef } from 'react';
 
+import Constants from 'expo-constants';
 import { ImageBackground, StyleSheet, Text, View } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { FeedItem } from '@circle/contracts';
 import { colors, shape } from '@circle/design-tokens';
+
+import { supportsNativeFeedPlayback } from '../lib/video-runtime';
 
 type FeedCardProps = {
   item: FeedItem;
@@ -20,51 +23,10 @@ export function FeedCard({
   const source = useFallbackPlayback
     ? (item.fallbackPlaybackUrl ?? item.playbackUrl)
     : item.playbackUrl;
-  const playStartRef = useRef<number | null>(null);
-  const hasRenderedFirstFrame = useRef(false);
-  const player = useVideoPlayer(source, (videoPlayer) => {
-    videoPlayer.loop = true;
-    videoPlayer.muted = false;
-    if (shouldPlay) {
-      videoPlayer.play();
-    }
+  const canUseNativePlayback = supportsNativeFeedPlayback({
+    appOwnership: Constants.appOwnership,
+    source,
   });
-
-  useEffect(() => {
-    const statusSubscription = player.addListener?.('statusChange', (event) => {
-      if (!hasRenderedFirstFrame.current) {
-        return;
-      }
-
-      if (event.status === 'loading') {
-        playStartRef.current = Date.now();
-        return;
-      }
-
-      if (event.status === 'readyToPlay' && playStartRef.current) {
-        console.info('[feed-performance]', {
-          metric: 'rebufferMs',
-          videoId: item.id,
-          value: Date.now() - playStartRef.current,
-        });
-        playStartRef.current = null;
-      }
-    });
-
-    return () => {
-      statusSubscription?.remove();
-    };
-  }, [item.id, player]);
-
-  useEffect(() => {
-    if (shouldPlay) {
-      playStartRef.current = Date.now();
-      player.play();
-      return;
-    }
-
-    player.pause();
-  }, [player, shouldPlay]);
 
   return (
     <View style={styles.card}>
@@ -76,46 +38,28 @@ export function FeedCard({
             style={styles.video}
             imageStyle={styles.videoMask}
           >
-            <VideoView
-              player={player}
-              style={styles.video}
-              nativeControls={false}
-              contentFit="cover"
-              onFirstFrameRender={() => {
-                if (!playStartRef.current) {
-                  return;
-                }
-
-                hasRenderedFirstFrame.current = true;
-                console.info('[feed-performance]', {
-                  metric: 'ttffMs',
-                  videoId: item.id,
-                  value: Date.now() - playStartRef.current,
-                  source,
-                });
-              }}
-            />
+            {canUseNativePlayback ? (
+              <PlayableVideo
+                itemId={item.id}
+                shouldPlay={shouldPlay}
+                source={source}
+              />
+            ) : (
+              <ExpoGoPlaybackNotice />
+            )}
           </ImageBackground>
         ) : (
-          <VideoView
-            player={player}
-            style={styles.video}
-            nativeControls={false}
-            contentFit="cover"
-            onFirstFrameRender={() => {
-              if (!playStartRef.current) {
-                return;
-              }
-
-              hasRenderedFirstFrame.current = true;
-              console.info('[feed-performance]', {
-                metric: 'ttffMs',
-                videoId: item.id,
-                value: Date.now() - playStartRef.current,
-                source,
-              });
-            }}
-          />
+          <>
+            {canUseNativePlayback ? (
+              <PlayableVideo
+                itemId={item.id}
+                shouldPlay={shouldPlay}
+                source={source}
+              />
+            ) : (
+              <ExpoGoPlaybackNotice />
+            )}
+          </>
         )}
       </View>
       <View style={styles.metaRow}>
@@ -131,6 +75,96 @@ export function FeedCard({
           </Text>
         </View>
       </View>
+    </View>
+  );
+}
+
+function PlayableVideo({
+  itemId,
+  shouldPlay,
+  source,
+}: {
+  itemId: string;
+  shouldPlay: boolean;
+  source: string | null;
+}) {
+  const playStartRef = useRef<number | null>(null);
+  const hasRenderedFirstFrame = useRef(false);
+  const player = useVideoPlayer(source);
+
+  useEffect(() => {
+    player.loop = true;
+    player.muted = true;
+
+    if (shouldPlay) {
+      player.play();
+    }
+  }, [player, shouldPlay]);
+
+  useEffect(() => {
+    const statusSubscription = player.addListener?.('statusChange', (event) => {
+      if (!hasRenderedFirstFrame.current) {
+        return;
+      }
+
+      if (event.status === 'loading') {
+        playStartRef.current = Date.now();
+        return;
+      }
+
+      if (event.status === 'readyToPlay' && playStartRef.current) {
+        console.info('[feed-performance]', {
+          metric: 'rebufferMs',
+          videoId: itemId,
+          value: Date.now() - playStartRef.current,
+        });
+        playStartRef.current = null;
+      }
+    });
+
+    return () => {
+      statusSubscription?.remove();
+    };
+  }, [itemId, player]);
+
+  useEffect(() => {
+    if (shouldPlay) {
+      playStartRef.current = Date.now();
+      player.play();
+      return;
+    }
+
+    player.pause();
+  }, [player, shouldPlay]);
+
+  return (
+    <VideoView
+      player={player}
+      style={styles.video}
+      nativeControls={false}
+      allowsVideoFrameAnalysis={false}
+      contentFit="cover"
+      onFirstFrameRender={() => {
+        if (!playStartRef.current) {
+          return;
+        }
+
+        hasRenderedFirstFrame.current = true;
+        console.info('[feed-performance]', {
+          metric: 'ttffMs',
+          videoId: itemId,
+          value: Date.now() - playStartRef.current,
+          source,
+        });
+      }}
+    />
+  );
+}
+
+function ExpoGoPlaybackNotice() {
+  return (
+    <View style={styles.posterFallback}>
+      <Text style={styles.posterFallbackText}>Preview only in Expo Go</Text>
     </View>
   );
 }
@@ -166,6 +200,20 @@ const styles = StyleSheet.create({
   },
   videoMask: {
     borderRadius: 160,
+  },
+  posterFallback: {
+    flex: 1,
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+    padding: 20,
+    backgroundColor: 'rgba(0, 0, 0, 0.18)',
+  },
+  posterFallbackText: {
+    color: colors.textPrimary,
+    fontSize: 12,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.8,
   },
   metaRow: {
     flexDirection: 'row',

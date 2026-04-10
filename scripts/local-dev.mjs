@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { access, copyFile, readFile } from 'node:fs/promises';
-import { createConnection } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -229,10 +229,49 @@ export function createServiceEnv(
   }
 
   if (service === 'admin') {
+    nextEnv.PORT = '3000';
     nextEnv.NEXT_PUBLIC_API_BASE_URL = `http://localhost:${apiPort}`;
   }
 
   return nextEnv;
+}
+
+async function isTcpPortAvailable(port, host = '127.0.0.1') {
+  return await new Promise((resolve, reject) => {
+    const server = createServer();
+
+    const finish = (result) => {
+      server.close(() => resolve(result));
+    };
+
+    server.once('error', (error) => {
+      if (error && typeof error === 'object' && 'code' in error) {
+        if (error.code === 'EADDRINUSE') {
+          resolve(false);
+          return;
+        }
+      }
+
+      reject(error);
+    });
+
+    server.once('listening', () => finish(true));
+    server.listen(port, host);
+  });
+}
+
+async function assertRequiredPortsAvailable(env) {
+  const ports = [...new Set([3000, resolveApiPort(env)])];
+
+  for (const port of ports) {
+    const available = await isTcpPortAvailable(port);
+
+    if (!available) {
+      throw new Error(
+        `Port ${String(port)} is already in use. Stop the existing service on that port before running the local stack.`,
+      );
+    }
+  }
 }
 
 async function ensureLocalEnvFile(rootDir = ROOT_DIR) {
@@ -513,6 +552,7 @@ async function runStack(target = 'web') {
   }
 
   const env = await loadLocalEnv();
+  await assertRequiredPortsAvailable(env);
   await bringInfraUp();
   await runCommand('pnpm', ['--filter', '@circle/api', 'migrate'], {
     env: createServiceEnv('api', target, env),

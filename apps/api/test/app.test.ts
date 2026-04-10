@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
+import { createAppServices } from '../src/services/app-services.js';
+import { createFeedService } from '../src/services/feed-service.js';
 
 const baseEnv = {
   NODE_ENV: 'test' as const,
@@ -149,6 +151,34 @@ describe('circle api', () => {
     await app.close();
   });
 
+  it('serves a finite feed list for a session', async () => {
+    const services = createAppServices(baseEnv);
+    services.feed = createFeedService(baseEnv, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
+    });
+    const app = await buildApp({ env: baseEnv, services });
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = sessionResponse.json();
+
+    const feed = await app.inject({
+      method: 'GET',
+      url: '/v1/feed',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+
+    expect(feed.statusCode).toBe(200);
+    expect(feed.json()).toMatchObject({
+      emptyReason: null,
+    });
+    expect(feed.json().items).toHaveLength(3);
+
+    await app.close();
+  });
+
   it('returns an intentional empty state when inventory is missing', async () => {
     const env = {
       ...baseEnv,
@@ -157,7 +187,12 @@ describe('circle api', () => {
       SEED_VIDEO_TWO_URL: undefined,
       SEED_VIDEO_THREE_URL: undefined,
     };
-    const app = await buildApp({ env });
+    const services = createAppServices(env);
+    services.feed = createFeedService(env, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
+    });
+    const app = await buildApp({ env, services });
     const sessionResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/anonymous',
@@ -179,3 +214,36 @@ describe('circle api', () => {
     await app.close();
   });
 });
+
+function createIsolatedFeedCache() {
+  const pool: Awaited<
+    ReturnType<ReturnType<typeof createFeedService>['getInventory']>
+  > = [];
+  const seen = new Map<string, Set<string>>();
+  const last = new Map<string, string>();
+
+  return {
+    async close() {},
+    async getLastServedId(sessionId: string) {
+      return last.get(sessionId) ?? null;
+    },
+    async getPool() {
+      return [...pool];
+    },
+    async getSeen(sessionId: string) {
+      return new Set(seen.get(sessionId) ?? []);
+    },
+    async invalidatePool() {
+      pool.splice(0, pool.length);
+    },
+    async markServed(sessionId: string, itemId: string) {
+      const nextSeen = new Set(seen.get(sessionId) ?? []);
+      nextSeen.add(itemId);
+      seen.set(sessionId, nextSeen);
+      last.set(sessionId, itemId);
+    },
+    async primePool(items: typeof pool) {
+      pool.splice(0, pool.length, ...items);
+    },
+  };
+}

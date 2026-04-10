@@ -257,7 +257,7 @@ Core flow:
 Operational hardening for this flow:
 
 - Postgres remains the source of truth for asset state and feed eligibility
-- Redis holds small hot feed pools so `/v1/feed/next` is not forced to re-score the full corpus on every swipe
+- Redis holds small hot feed pools so `/v1/feed` and `/v1/feed/next` are not forced to re-score the full corpus on every client request
 - upload state is recoverable from server truth if the app is killed mid-upload
 - analytics are ingested in batches, not one HTTP request per event
 
@@ -880,7 +880,9 @@ Rules:
 - implementation starts with one hot pool, target key: `feed_pool:default`
 - keep the key shape expandable to `feed_pool:{region}:{language}:{cohort}` only when product reality needs that complexity
 - keep a per-session seen-set in Redis, capped to recent history, target default: last `200` video ids
-- `GET /v1/feed/next` should read from Redis in the common path, not build the feed from scratch on every request
+- `GET /v1/feed` should return a finite session-scoped feed list for the current client render
+- `GET /v1/feed/next` may remain as a compatibility/incremental path, but mobile clients should not depend on it for correctness
+- feed reads should use Redis in the common path, not build the feed from scratch on every request
 - exclude recently seen items from normal selection where inventory allows
 - when pool depth drops below threshold, trigger async refill from Postgres-backed candidate queries
 - keep a small curated fallback pool so feed empties degrade gracefully instead of returning nothing
@@ -919,7 +921,7 @@ Rules:
 
 - public launch baseline includes an edge/WAF layer such as `Cloudflare` in front of Railway for DDoS protection, bot filtering, and coarse rate limiting before traffic reaches the app
 - use short-TTL caching of `/v1/config`, static policy pages, and anonymous fallback feed fragments at the edge
-- do not blindly edge-cache personalized or session-scoped `GET /v1/feed/next` responses
+- do not blindly edge-cache personalized or session-scoped `GET /v1/feed` or `GET /v1/feed/next` responses
 
 ### 11.4 Background Jobs
 
@@ -1034,6 +1036,7 @@ Core endpoints:
 - `POST /v1/session/anonymous`
 - `DELETE /v1/session`
 - `GET /v1/config`
+- `GET /v1/feed`
 - `GET /v1/feed/next`
 - `POST /v1/uploads`
 - `GET /v1/uploads`
@@ -1256,7 +1259,8 @@ Baseline rate-limit strategy:
 - key limits by a combination of IP prefix, device/session identifier, and idempotency key where relevant
 - do not depend on raw IP alone because mobile carrier NATs will create false positives
 - `POST /v1/session/anonymous`: strict burst limit
-- `GET /v1/feed/next`: session-based rate limit plus stale cached response fallback
+- `GET /v1/feed`: session-based rate limit plus stale cached response fallback
+- `GET /v1/feed/next`: compatibility-only session-based rate limit if kept enabled
 - `POST /v1/uploads`: stricter per-session and per-day caps than feed reads
 - `POST /v1/reports`: conservative abuse-prevention limits
 - webhook endpoints use signature verification plus dedupe, not generic public rate limiting alone

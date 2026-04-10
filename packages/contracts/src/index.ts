@@ -1,6 +1,8 @@
 export {
   BroadcastNotificationRequestSchema,
   BroadcastNotificationResponseSchema,
+  FeedHealthItemSchema,
+  FeedHealthSchema,
   ModerationActionRequestSchema,
   ModerationActionSchema,
   ModerationQueueItemSchema,
@@ -8,6 +10,8 @@ export {
   RuntimeConfigPatchSchema,
   type BroadcastNotificationRequest,
   type BroadcastNotificationResponse,
+  type FeedHealth,
+  type FeedHealthItem,
   type ModerationAction,
   type ModerationActionRequest,
   type ModerationQueue,
@@ -20,12 +24,15 @@ export { ErrorEnvelopeSchema, type ErrorEnvelope } from './error.js';
 export { ErrorEnvelopeSchema as errorEnvelopeSchema } from './error.js';
 export {
   FeedItemSchema,
+  FeedListResponseSchema,
   FeedResponseSchema,
   type FeedItem,
+  type FeedListResponse,
   type FeedResponse,
 } from './feed.js';
 export {
   FeedItemSchema as feedItemSchema,
+  FeedListResponseSchema as feedListResponseSchema,
   FeedResponseSchema as feedResponseSchema,
 } from './feed.js';
 export {

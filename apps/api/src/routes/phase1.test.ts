@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../app.js';
 import { loadEnv } from '../config/env.js';
+import { createAppServices } from '../services/app-services.js';
+import { createFeedService } from '../services/feed-service.js';
 
 const seededEnv = loadEnv({
   NODE_ENV: 'test',
@@ -96,16 +98,49 @@ describe('phase 1 API routes', () => {
     expect(first.json().item.id).not.toBe(second.json().item.id);
   });
 
-  it('returns an intentional empty state when no seed inventory exists', async () => {
-    app = await buildApp({
-      env: loadEnv({
-        NODE_ENV: 'test',
-        API_BASE_URL: 'http://localhost:3001',
-        DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
-        REDIS_URL: 'redis://localhost:6391',
-        ADMIN_SESSION_SECRET: 'change-me',
-      }),
+  it('serves the full seeded feed as a finite list', async () => {
+    const services = createAppServices(seededEnv);
+    services.feed = createFeedService(seededEnv, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
     });
+    app = await buildApp({ env: seededEnv, services });
+
+    const sessionResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = sessionResponse.json();
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/feed',
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      emptyReason: null,
+    });
+    expect(response.json().items).toHaveLength(3);
+  });
+
+  it('returns an intentional empty state when no seed inventory exists', async () => {
+    const env = loadEnv({
+      NODE_ENV: 'test',
+      API_BASE_URL: 'http://localhost:3001',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      REDIS_URL: 'redis://localhost:6391',
+      ADMIN_SESSION_SECRET: 'change-me',
+    });
+    const services = createAppServices(env);
+    services.feed = createFeedService(env, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
+    });
+    app = await buildApp({ env, services });
 
     const sessionResponse = await app.inject({
       method: 'POST',
@@ -128,3 +163,36 @@ describe('phase 1 API routes', () => {
     });
   });
 });
+
+function createIsolatedFeedCache() {
+  const pool: Awaited<
+    ReturnType<ReturnType<typeof createFeedService>['getInventory']>
+  > = [];
+  const seen = new Map<string, Set<string>>();
+  const last = new Map<string, string>();
+
+  return {
+    async close() {},
+    async getLastServedId(sessionId: string) {
+      return last.get(sessionId) ?? null;
+    },
+    async getPool() {
+      return [...pool];
+    },
+    async getSeen(sessionId: string) {
+      return new Set(seen.get(sessionId) ?? []);
+    },
+    async invalidatePool() {
+      pool.splice(0, pool.length);
+    },
+    async markServed(sessionId: string, itemId: string) {
+      const nextSeen = new Set(seen.get(sessionId) ?? []);
+      nextSeen.add(itemId);
+      seen.set(sessionId, nextSeen);
+      last.set(sessionId, itemId);
+    },
+    async primePool(items: typeof pool) {
+      pool.splice(0, pool.length, ...items);
+    },
+  };
+}

@@ -75,7 +75,7 @@ describe('worker recovery bootstrap', () => {
       { uploadId: 'upload-created' },
       expect.objectContaining({
         delay: 5000,
-        jobId: 'reconcile-upload:bootstrap:grant-expiry:upload-created',
+        jobId: 'reconcile-upload__bootstrap__grant-expiry__upload-created',
       }),
     );
     expect(reconciliationQueue.add).toHaveBeenNthCalledWith(
@@ -85,7 +85,7 @@ describe('worker recovery bootstrap', () => {
       expect.objectContaining({
         delay: uploadWorkerTestHelpers.IMMEDIATE_RECOVERY_DELAY_MS,
         jobId:
-          'reconcile-upload:bootstrap:processing-bootstrap:upload-processing',
+          'reconcile-upload__bootstrap__processing-bootstrap__upload-processing',
       }),
     );
     expect(cleanupQueue.add).toHaveBeenNthCalledWith(
@@ -94,7 +94,8 @@ describe('worker recovery bootstrap', () => {
       { uploadId: 'upload-created' },
       expect.objectContaining({
         delay: 86105000,
-        jobId: 'cleanup-stale-upload:bootstrap:recovery-window:upload-created',
+        jobId:
+          'cleanup-stale-upload__bootstrap__recovery-window__upload-created',
       }),
     );
     expect(cleanupQueue.add).toHaveBeenNthCalledWith(
@@ -104,7 +105,7 @@ describe('worker recovery bootstrap', () => {
       expect.objectContaining({
         delay: 86165000,
         jobId:
-          'cleanup-stale-upload:bootstrap:recovery-window:upload-processing',
+          'cleanup-stale-upload__bootstrap__recovery-window__upload-processing',
       }),
     );
     expect(cleanupQueue.add).toHaveBeenNthCalledWith(
@@ -117,7 +118,7 @@ describe('worker recovery bootstrap', () => {
           60 * 60 * 1_000 +
           5_000,
         jobId:
-          'cleanup-stale-upload:bootstrap:shadow-retention:upload-shadow-ready',
+          'cleanup-stale-upload__bootstrap__shadow-retention__upload-shadow-ready',
       }),
     );
     expect(cleanupQueue.add).toHaveBeenNthCalledWith(
@@ -129,7 +130,8 @@ describe('worker recovery bootstrap', () => {
           uploadWorkerTestHelpers.FAILED_UPLOAD_RETENTION_MS -
           60 * 60 * 1_000 +
           5_000,
-        jobId: 'cleanup-stale-upload:bootstrap:failed-retention:upload-failed',
+        jobId:
+          'cleanup-stale-upload__bootstrap__failed-retention__upload-failed',
       }),
     );
   });

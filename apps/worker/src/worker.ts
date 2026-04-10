@@ -253,7 +253,7 @@ function buildRecoveryJobOptions(
 }
 
 function buildBootstrapJobId(name: string, uploadId: string, lane: string) {
-  return `${name}:bootstrap:${lane}:${uploadId}`;
+  return [name, 'bootstrap', lane, uploadId].join('__');
 }
 
 function getRecoveryReconciliationDelayMs(

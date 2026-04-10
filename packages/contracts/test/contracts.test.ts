@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   AnonymousSessionResponseSchema,
   ConfigSchema,
+  FeedListResponseSchema,
   FeedResponseSchema,
   UploadListSchema,
 } from '../src/index.js';
@@ -28,6 +29,30 @@ describe('contracts', () => {
     });
 
     expect(feed.item).toBeNull();
+  });
+
+  it('parses finite feed list payloads', () => {
+    expect(
+      FeedListResponseSchema.parse({
+        items: [
+          {
+            id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+            playbackId: 'playback-1',
+            playbackUrl: 'https://example.com/video-1.m3u8',
+            fallbackPlaybackUrl: 'https://example.com/video-1.mp4',
+            posterUrl: 'https://example.com/poster-1.jpg',
+            caption: 'A circle clip',
+            durationSeconds: 15,
+            creator: {
+              id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+              displayName: 'circle',
+            },
+            publishedAt: new Date().toISOString(),
+          },
+        ],
+        emptyReason: null,
+      }),
+    ).toBeTruthy();
   });
 
   it('parses runtime config payloads', () => {

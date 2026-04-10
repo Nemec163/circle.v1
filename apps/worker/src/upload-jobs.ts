@@ -249,6 +249,9 @@ export async function reconcileUploadLifecycle(
 
       if (!resolvedMuxAssetId) {
         return {
+          followUpDelayMs: isInsideRecoveryWindow(row, now)
+            ? RECONCILIATION_RETRY_DELAY_MS
+            : undefined,
           outcome:
             row.upload_status === 'processing' ||
             row.upload_status === 'client_complete'
@@ -518,7 +521,7 @@ async function selectUploadRow(client: PoolClient, uploadId: string) {
       left join video_visibility vv on vv.video_asset_id = va.id
       where ui.id = $1
       limit 1
-      for update
+      for update of ui, va
     `,
     [uploadId],
   );
@@ -654,6 +657,7 @@ async function markUploadReady(
   const playbackId = asset.playback_ids?.find(
     (entry) => entry.policy === 'public' && entry.id,
   )?.id;
+  const durationSeconds = normalizeDurationSeconds(asset.duration);
 
   await client.query(
     `
@@ -679,13 +683,7 @@ async function markUploadReady(
         updated_at = $5::timestamptz
       where upload_intent_id = $1
     `,
-    [
-      uploadId,
-      muxAssetId,
-      playbackId ?? null,
-      asset.duration ?? null,
-      timestamp,
-    ],
+    [uploadId, muxAssetId, playbackId ?? null, durationSeconds, timestamp],
   );
 }
 
@@ -1094,6 +1092,14 @@ function parseTimestamp(value: string | null) {
 
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+function normalizeDurationSeconds(value: number | undefined) {
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+
+  return Math.max(0, Math.round(value!));
 }
 
 function stripFollowUpDelay(result: ReconciliationResult) {

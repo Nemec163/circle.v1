@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
 import { createAppServices } from '../src/services/app-services.js';
+import { createFeedService } from '../src/services/feed-service.js';
 import { createUploadService } from '../src/services/upload-service.js';
 
 const env = loadEnv({
@@ -28,6 +29,10 @@ describe('private beta admin controls', () => {
   it('promotes a ready shadow upload to published and emits a video_live notification', async () => {
     let currentTime = Date.parse('2026-04-10T00:00:00.000Z');
     const services = createAppServices(env);
+    services.feed = createFeedService(env, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => [],
+    });
     services.uploads = createUploadService(env, {
       notifications: services.notifications,
       now: () => new Date(currentTime),
@@ -183,6 +188,53 @@ describe('private beta admin controls', () => {
     }
   });
 
+  it('reports feed health separately from moderation queue state', async () => {
+    let currentTime = Date.parse('2026-04-10T00:00:00.000Z');
+    const services = createAppServices(env);
+    services.uploads = createUploadService(env, {
+      notifications: services.notifications,
+      now: () => new Date(currentTime),
+    });
+    app = await buildApp({ env, services });
+
+    const token = await createSessionToken(app);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const { uploadId } = created.json();
+
+    const stubUpload = await app.inject({
+      method: 'PUT',
+      url: `/v1/uploads/${uploadId}/stub-upload`,
+      payload: Buffer.from('video-bytes'),
+      headers: {
+        'content-type': 'video/quicktime',
+      },
+    });
+
+    expect(stubUpload.statusCode).toBe(200);
+    currentTime += 2_500;
+
+    const feedHealth = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/feed-health',
+      headers: adminHeaders(),
+    });
+
+    expect(feedHealth.statusCode).toBe(200);
+    expect(feedHealth.json()).toMatchObject({
+      moderation: {
+        queueCount: 1,
+        readyPublishedCount: 0,
+        readyUnderReviewCount: 1,
+        readyWithoutPlaybackCount: 0,
+      },
+    });
+    expect(feedHealth.json().effectiveInventoryCount).toBeGreaterThan(0);
+  });
+
   it('bans a session and blocks future authenticated requests', async () => {
     app = await buildApp({ env });
     const sessionResponse = await app.inject({
@@ -223,6 +275,39 @@ function adminHeaders() {
   return {
     'x-circle-admin-actor': 'moderator@circle.test',
     'x-circle-admin-secret': env.ADMIN_SESSION_SECRET,
+  };
+}
+
+function createIsolatedFeedCache() {
+  const pool: Awaited<
+    ReturnType<ReturnType<typeof createFeedService>['getInventory']>
+  > = [];
+  const seen = new Map<string, Set<string>>();
+  const last = new Map<string, string>();
+
+  return {
+    async close() {},
+    async getLastServedId(sessionId: string) {
+      return last.get(sessionId) ?? null;
+    },
+    async getPool() {
+      return [...pool];
+    },
+    async getSeen(sessionId: string) {
+      return new Set(seen.get(sessionId) ?? []);
+    },
+    async invalidatePool() {
+      pool.splice(0, pool.length);
+    },
+    async markServed(sessionId: string, itemId: string) {
+      const nextSeen = new Set(seen.get(sessionId) ?? []);
+      nextSeen.add(itemId);
+      seen.set(sessionId, nextSeen);
+      last.set(sessionId, itemId);
+    },
+    async primePool(items: typeof pool) {
+      pool.splice(0, pool.length, ...items);
+    },
   };
 }
 

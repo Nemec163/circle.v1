@@ -52,6 +52,14 @@ export async function registerWebhookRoutes(app: FastifyInstance) {
 
       if (
         accepted &&
+        (event.type === 'video.asset.ready' ||
+          event.type === 'video.asset.errored')
+      ) {
+        await app.services.feed.invalidateInventory();
+      }
+
+      if (
+        accepted &&
         event.data.passthrough &&
         event.type === 'video.asset.created'
       ) {

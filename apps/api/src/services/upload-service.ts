@@ -729,7 +729,7 @@ export function createPostgresUploadService(
             inner join video_asset va on va.upload_intent_id = ui.id
             left join video_visibility vv on vv.video_asset_id = va.id
             left join report_summary rs on rs.video_asset_id = va.id
-            where ui.status in ('processing', 'ready', 'failed')
+            where ui.status in ('client_complete', 'processing', 'ready', 'failed')
               or coalesce(rs.report_count, '0') <> '0'
             order by coalesce(rs.last_report_at, va.ready_at, ui.updated_at, ui.created_at) desc
             limit 100
@@ -821,8 +821,8 @@ export function createPostgresUploadService(
           `
             update video_visibility
             set
-              state = $2,
-              published_at = case when $2 = 'eligible' then coalesce(published_at, $3::timestamptz) else published_at end,
+              state = $2::video_visibility_state,
+              published_at = case when $2::video_visibility_state = 'eligible' then coalesce(published_at, $3::timestamptz) else published_at end,
               updated_at = $3::timestamptz
             where video_asset_id = $1
           `,
@@ -911,6 +911,7 @@ export function createPostgresUploadService(
           const playbackId = event.data.playback_ids?.find(
             (entry) => entry.policy === 'public' && entry.id,
           )?.id;
+          const durationSeconds = normalizeDurationSeconds(event.data.duration);
           await client.query(
             `
               update upload_intent
@@ -939,7 +940,7 @@ export function createPostgresUploadService(
               row.upload_id,
               event.data.id ?? null,
               playbackId ?? null,
-              event.data.duration ?? null,
+              durationSeconds,
               timestamp,
             ],
           );
@@ -1638,6 +1639,14 @@ function describeModerationNotification(
         dedupeKey: `moderation:${uploadId}:reject`,
       };
   }
+}
+
+function normalizeDurationSeconds(value: number | undefined) {
+  if (!Number.isFinite(value)) {
+    return null;
+  }
+
+  return Math.max(0, Math.round(value!));
 }
 
 async function maybeCreateReadyNotification(

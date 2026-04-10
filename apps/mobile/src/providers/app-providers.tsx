@@ -8,9 +8,14 @@ import {
 } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
+import { Platform } from 'react-native';
 
 import { mobileApiClient } from '../lib/circle-api-client';
 import { resolveNotificationHref } from '../lib/notification-deep-link';
+import {
+  supportsNotificationHandler,
+  supportsNotificationResponseBridge,
+} from '../lib/notification-runtime';
 import {
   extractNotificationDeepLink,
   extractNotificationId,
@@ -28,14 +33,16 @@ const queryClient = new QueryClient({
   },
 });
 
-Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldPlaySound: false,
-    shouldSetBadge: false,
-    shouldShowBanner: true,
-    shouldShowList: true,
-  }),
-});
+if (supportsNotificationHandler(Platform.OS, Notifications)) {
+  Notifications.setNotificationHandler({
+    handleNotification: async () => ({
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 function ShellBootstrap({ children }: PropsWithChildren) {
   const setHydrated = useMobileShellStore((state) => state.setHydrated);
@@ -105,6 +112,10 @@ function NotificationBridge() {
   const router = useRouter();
 
   useEffect(() => {
+    if (!supportsNotificationResponseBridge(Platform.OS, Notifications)) {
+      return;
+    }
+
     let mounted = true;
 
     const openFromNotificationData = async (

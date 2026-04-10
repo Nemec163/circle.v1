@@ -20,5 +20,11 @@ export const FeedResponseSchema = z.object({
   emptyReason: z.enum(['inventory_empty', 'session_exhausted']).nullable(),
 });
 
+export const FeedListResponseSchema = z.object({
+  items: z.array(FeedItemSchema),
+  emptyReason: z.enum(['inventory_empty']).nullable(),
+});
+
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 export type FeedResponse = z.infer<typeof FeedResponseSchema>;
+export type FeedListResponse = z.infer<typeof FeedListResponseSchema>;

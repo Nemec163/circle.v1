@@ -9,12 +9,17 @@ import { useNotificationsList } from '../src/hooks/use-notifications-list';
 import { useRegisterPushToken } from '../src/hooks/use-register-push-token';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { resolveNotificationHref } from '../src/lib/notification-deep-link';
+import {
+  arePushNotificationsDisabled,
+  getPushNotificationsDisabledMessage,
+} from '../src/lib/push-notifications-config';
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const configQuery = useRuntimeConfig(true);
   const notificationsEnabled =
     configQuery.data?.features.notificationsEnabled !== false;
+  const pushDisabled = arePushNotificationsDisabled();
   const notificationsQuery = useNotificationsList(notificationsEnabled);
   const markRead = useMarkNotificationRead();
   const registerPushToken = useRegisterPushToken();
@@ -121,15 +126,23 @@ export default function NotificationsScreen() {
             <Text style={styles.title}>
               {registerPushToken.data?.status === 'registered'
                 ? 'Push updates are on'
-                : 'Turn on device alerts'}
+                : pushDisabled
+                  ? 'Push updates are off'
+                  : 'Turn on device alerts'}
             </Text>
             <Text style={styles.body}>
               {registerPushToken.data?.message ??
-                'Ask only when there is value. This button registers the current device for upload updates after you choose to allow notifications.'}
+                (pushDisabled
+                  ? getPushNotificationsDisabledMessage()
+                  : 'Ask only when there is value. This button registers the current device for upload updates after you choose to allow notifications.')}
             </Text>
             {registerPushToken.data?.status === 'registered' ? (
               <Text style={styles.meta}>
                 Registered for this anonymous session.
+              </Text>
+            ) : pushDisabled ? (
+              <Text style={styles.meta}>
+                Re-enable push only after moving off a personal Apple team.
               </Text>
             ) : (
               <Pressable

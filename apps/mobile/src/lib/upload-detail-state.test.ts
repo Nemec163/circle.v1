@@ -7,6 +7,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: true,
+        hasUploadTarget: true,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -27,6 +28,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: false,
+        hasUploadTarget: false,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -46,6 +48,7 @@ describe('getUploadDetailState', () => {
       getUploadDetailState({
         failureMessage: 'The upload target rejected the draft (500).',
         hasLinkedDraft: false,
+        hasUploadTarget: false,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -65,6 +68,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: false,
+        hasUploadTarget: false,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -81,6 +85,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: false,
+        hasUploadTarget: false,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -98,6 +103,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: true,
+        hasUploadTarget: true,
         isErrorWithoutStatus: false,
         isLoadingWithoutStatus: false,
         isUploading: true,
@@ -118,6 +124,7 @@ describe('getUploadDetailState', () => {
     expect(
       getUploadDetailState({
         hasLinkedDraft: false,
+        hasUploadTarget: false,
         isErrorWithoutStatus: true,
         isLoadingWithoutStatus: false,
         isUploading: false,
@@ -128,6 +135,24 @@ describe('getUploadDetailState', () => {
       showLocalDraftCard: false,
       showUploadButton: false,
       title: 'Preparing your circle...',
+    });
+  });
+
+  it('does not expose send-now when the upload slot lost its direct target', () => {
+    expect(
+      getUploadDetailState({
+        hasLinkedDraft: true,
+        hasUploadTarget: false,
+        isErrorWithoutStatus: false,
+        isLoadingWithoutStatus: false,
+        isUploading: false,
+        progressPercent: 0,
+        status: 'waiting_for_upload',
+      }),
+    ).toMatchObject({
+      localDraftCopy:
+        'This saved draft is linked, but the current upload slot no longer has a direct upload target. Create a fresh upload slot before sending bytes.',
+      showUploadButton: false,
     });
   });
 });

@@ -111,5 +111,6 @@ describe('local dev helpers', () => {
     expect(
       createServiceEnv('admin', 'android', env).NEXT_PUBLIC_API_BASE_URL,
     ).toBe('http://localhost:3001');
+    expect(createServiceEnv('admin', 'android', env).PORT).toBe('3000');
   });
 });

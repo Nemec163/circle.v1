@@ -28,6 +28,7 @@ export default function UploadDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const queryClient = useQueryClient();
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const autoUploadStartedForIdRef = useRef<string | null>(null);
   const configQuery = useRuntimeConfig(true);
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
@@ -82,6 +83,7 @@ export default function UploadDetailScreen() {
   const detailState = getUploadDetailState({
     failureMessage: uploadStatus?.failureMessage,
     hasLinkedDraft,
+    hasUploadTarget: Boolean(persistedUpload?.uploadUrl),
     isErrorWithoutStatus: uploadQuery.isError && !uploadStatus,
     isLoadingWithoutStatus: uploadQuery.isLoading && !uploadStatus,
     isUploading,
@@ -89,6 +91,32 @@ export default function UploadDetailScreen() {
     progressPercent: uploadProgressPercent,
     status: uploadStatus?.status,
   });
+
+  useEffect(() => {
+    if (
+      !id ||
+      !detailState.showUploadButton ||
+      !persistedUpload?.uploadUrl ||
+      !linkedDraft ||
+      uploadDraft.isPending
+    ) {
+      return;
+    }
+
+    if (autoUploadStartedForIdRef.current === id) {
+      return;
+    }
+
+    autoUploadStartedForIdRef.current = id;
+    uploadDraft.mutate();
+  }, [
+    detailState.showUploadButton,
+    id,
+    linkedDraft,
+    persistedUpload?.uploadUrl,
+    uploadDraft,
+    uploadDraft.isPending,
+  ]);
 
   useEffect(() => {
     if (!uploadDraft.isError || !detailState.showUploadButton) {
@@ -203,7 +231,7 @@ export default function UploadDetailScreen() {
       {detailState.showUploadButton ? (
         <Pressable
           disabled={isUploading}
-          onPress={() => void uploadDraft.mutateAsync()}
+          onPress={() => uploadDraft.mutate()}
           style={[
             styles.primaryButton,
             isUploading && styles.primaryButtonDisabled,

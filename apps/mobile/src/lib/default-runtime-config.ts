@@ -9,7 +9,7 @@ export const defaultRuntimeConfig: Config = {
   feed: {
     batchSize: 3,
     prefetchDepth: 1,
-    playbackFallbackPolicy: 'mp4-first',
+    playbackFallbackPolicy: 'hls-only',
     instrumentation: {
       ttffMetricName: 'time_to_first_frame',
       rebufferMetricName: 'rebuffer_rate',
@@ -20,7 +20,7 @@ export const defaultRuntimeConfig: Config = {
     feedEnabled: true,
     notificationsEnabled: true,
     reportingEnabled: true,
-    mp4FallbackEnabled: true,
+    mp4FallbackEnabled: false,
   },
   moderation: {
     shadowPublishMode: 'manual',

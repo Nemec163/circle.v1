@@ -102,7 +102,30 @@ describe('createFeedService', () => {
     const response = await service.getNext('session-db');
 
     expect(response.item?.id).toBe('2fda8537-cbac-4a6f-a71d-6386534d5d11');
-    expect(await cache.getPool()).toHaveLength(1);
+    expect(await cache.getPool()).toHaveLength(4);
+
+    await service.close();
+  });
+
+  it('tops up a partial database inventory with seed clips', async () => {
+    const cache = createInMemoryCache([]);
+    const service = createFeedService(env, {
+      cache,
+      loadDatabaseInventory: async () => [
+        createFeedItem('2fda8537-cbac-4a6f-a71d-6386534d5d11', 'db-playback-1'),
+        createFeedItem('4b96cf3e-a127-4868-9af7-b2bf63a7435a', 'db-playback-2'),
+      ],
+    });
+    const sessionId = 'session-top-up';
+    const servedIds = new Set<string>();
+
+    for (let index = 0; index < 5; index += 1) {
+      const response = await service.getNext(sessionId);
+      expect(response.item?.id).toBeTruthy();
+      servedIds.add(response.item!.id);
+    }
+
+    expect(servedIds.size).toBe(5);
 
     await service.close();
   });

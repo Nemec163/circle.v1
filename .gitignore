@@ -35,6 +35,7 @@ out/
 .expo-shared/
 web-build/
 *.keystore
+apps/mobile/ios/
 
 # caches
 .turbo/

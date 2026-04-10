@@ -255,6 +255,7 @@ Done when:
 ### 1.3 Feed Data Path
 
 - [x] Implement `GET /v1/feed/next`
+- [x] Implement session-scoped `GET /v1/feed` finite inventory response
 - [x] Start with one pool: `feed_pool:default`
 - [x] Add per-session seen-set
 - [x] Add bounded Postgres fallback if Redis is empty

@@ -76,4 +76,34 @@ describe('createApiClient', () => {
       ],
     });
   });
+
+  it('validates finite feed list responses', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://circle.test',
+      transport: async (_request, schema) =>
+        schema.parse({
+          items: [
+            {
+              id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+              playbackId: 'playback-1',
+              playbackUrl: 'https://example.com/video-1.m3u8',
+              fallbackPlaybackUrl: 'https://example.com/video-1.mp4',
+              posterUrl: 'https://example.com/poster-1.jpg',
+              caption: 'Finite feed item',
+              durationSeconds: 15,
+              creator: {
+                id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+                displayName: 'circle',
+              },
+              publishedAt: '2026-04-09T00:00:00.000Z',
+            },
+          ],
+          emptyReason: null,
+        }),
+    });
+
+    await expect(client.getFeed()).resolves.toMatchObject({
+      items: [expect.objectContaining({ playbackId: 'playback-1' })],
+    });
+  });
 });

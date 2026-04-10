@@ -2,6 +2,8 @@ AGENTS.md
 .omx
 **/.next
 apps/admin/next-env.d.ts
+apps/mobile/expo-env.d.ts
+apps/mobile/ios/**
 docs/**
 IMPLEMENTATION_CHECKLIST.md
 pnpm-lock.yaml

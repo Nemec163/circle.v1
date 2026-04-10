@@ -5,6 +5,7 @@ import { redirect } from 'next/navigation';
 import { getAdminSession } from '../../../src/auth';
 import {
   banSession,
+  getFeedHealth,
   getModerationQueue,
   moderateUpload,
 } from '../../../src/api';
@@ -17,6 +18,7 @@ export default async function ModerationPage() {
   }
 
   const queue = await getModerationQueue(session.email);
+  const feedHealth = await getFeedHealth(session.email);
   const flaggedCount = queue.items.filter(
     (item) => item.reportCount > 0,
   ).length;
@@ -100,7 +102,52 @@ export default async function ModerationPage() {
           <div className="metric__label">Already published</div>
           <div className="metric__value">{publishedCount}</div>
         </article>
+        <article className="metric">
+          <div className="metric__label">Effective feed inventory</div>
+          <div className="metric__value">
+            {feedHealth.effectiveInventoryCount}
+          </div>
+        </article>
+        <article className="metric">
+          <div className="metric__label">Ready under review</div>
+          <div className="metric__value">
+            {feedHealth.moderation.readyUnderReviewCount}
+          </div>
+        </article>
+        <article className="metric">
+          <div className="metric__label">Ready missing playback</div>
+          <div className="metric__value">
+            {feedHealth.moderation.readyWithoutPlaybackCount}
+          </div>
+        </article>
       </div>
+      <article className="card">
+        <strong>Feed health</strong>
+        <p className="page__description">
+          API-side inventory is what the app can actually serve. Mux asset count
+          alone is not enough if uploads are still under review or never
+          received a public playback ID.
+        </p>
+        <div className="moderationCard__details">
+          <span>Queue items: {feedHealth.moderation.queueCount}</span>
+          <span>Processing: {feedHealth.moderation.processingCount}</span>
+          <span>
+            Ready + published: {feedHealth.moderation.readyPublishedCount}
+          </span>
+          <span>
+            Ready + rejected: {feedHealth.moderation.readyRejectedCount}
+          </span>
+        </div>
+        <div className="moderationCard__details">
+          {feedHealth.effectiveInventory.length === 0 ? (
+            <span>No effective feed items right now.</span>
+          ) : (
+            feedHealth.effectiveInventory.map((item) => (
+              <span key={item.id}>{item.playbackId}</span>
+            ))
+          )}
+        </div>
+      </article>
       <section className="table">
         {queue.items.length === 0 ? (
           <article className="card">
@@ -136,6 +183,12 @@ export default async function ModerationPage() {
                   <strong>{item.latestReportReason}</strong>
                 </p>
               ) : null}
+              {item.status !== 'ready' ? (
+                <p className="page__description">
+                  Publish stays locked until Mux finishes processing and the
+                  upload reaches the <strong>ready</strong> state.
+                </p>
+              ) : null}
               <div className="moderationCard__actions">
                 <Link
                   className="button button--ghost"
@@ -143,13 +196,27 @@ export default async function ModerationPage() {
                 >
                   Open detail
                 </Link>
-                <form action={moderateAction}>
-                  <input name="uploadId" type="hidden" value={item.uploadId} />
-                  <input name="action" type="hidden" value="approve" />
-                  <button className="button button--primary" type="submit">
-                    Publish
+                {item.status === 'ready' ? (
+                  <form action={moderateAction}>
+                    <input
+                      name="uploadId"
+                      type="hidden"
+                      value={item.uploadId}
+                    />
+                    <input name="action" type="hidden" value="approve" />
+                    <button className="button button--primary" type="submit">
+                      Publish
+                    </button>
+                  </form>
+                ) : (
+                  <button
+                    className="button button--ghost"
+                    disabled
+                    type="button"
+                  >
+                    Waiting for ready
                   </button>
-                </form>
+                )}
                 <form action={moderateAction}>
                   <input name="uploadId" type="hidden" value={item.uploadId} />
                   <input name="action" type="hidden" value="hide" />

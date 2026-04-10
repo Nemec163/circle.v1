@@ -63,7 +63,7 @@ export const apiEnvSchema = z.object({
   RUNTIME_REPORTING_ENABLED: booleanish(true),
   RUNTIME_FEED_ENABLED: booleanish(true),
   RUNTIME_SHADOW_PUBLISH_MODE: z.string().default('manual'),
-  RUNTIME_PLAYBACK_FALLBACK_POLICY: z.string().default('mp4-first'),
+  RUNTIME_PLAYBACK_FALLBACK_POLICY: z.string().default('hls-only'),
   RUNTIME_MODERATION_NOTICE: z
     .string()
     .default('Uploads may stay visible to you while under review.'),
@@ -98,6 +98,7 @@ export const adminEnvSchema = z.object({
 
 export const mobileEnvSchema = z.object({
   EXPO_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
+  EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: booleanish(false),
   EXPO_PUBLIC_SENTRY_DSN: z.string().optional().default(''),
 });
 

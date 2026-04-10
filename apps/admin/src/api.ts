@@ -4,6 +4,7 @@ import type {
   BroadcastNotificationRequest,
   BroadcastNotificationResponse,
   Config,
+  FeedHealth,
   ModerationAction,
   ModerationQueue,
   RuntimeConfigPatch,
@@ -17,6 +18,13 @@ export async function getModerationQueue(
   actorId: string,
 ): Promise<ModerationQueue> {
   return adminRequest('/v1/moderation/queue', {
+    actorId,
+    method: 'GET',
+  });
+}
+
+export async function getFeedHealth(actorId: string): Promise<FeedHealth> {
+  return adminRequest('/v1/moderation/feed-health', {
     actorId,
     method: 'GET',
   });

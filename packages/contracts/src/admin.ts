@@ -41,6 +41,25 @@ export const ModerationQueueSchema = z.object({
   items: z.array(ModerationQueueItemSchema),
 });
 
+export const FeedHealthItemSchema = z.object({
+  id: z.uuid(),
+  playbackId: z.string().min(1),
+  publishedAt: z.iso.datetime(),
+});
+
+export const FeedHealthSchema = z.object({
+  effectiveInventoryCount: z.int().nonnegative(),
+  effectiveInventory: z.array(FeedHealthItemSchema),
+  moderation: z.object({
+    processingCount: z.int().nonnegative(),
+    queueCount: z.int().nonnegative(),
+    readyPublishedCount: z.int().nonnegative(),
+    readyRejectedCount: z.int().nonnegative(),
+    readyUnderReviewCount: z.int().nonnegative(),
+    readyWithoutPlaybackCount: z.int().nonnegative(),
+  }),
+});
+
 export const ModerationActionRequestSchema = z.object({
   action: ModerationActionSchema,
 });
@@ -60,6 +79,8 @@ export type RuntimeConfigPatch = z.infer<typeof RuntimeConfigPatchSchema>;
 export type ModerationAction = z.infer<typeof ModerationActionSchema>;
 export type ModerationQueueItem = z.infer<typeof ModerationQueueItemSchema>;
 export type ModerationQueue = z.infer<typeof ModerationQueueSchema>;
+export type FeedHealthItem = z.infer<typeof FeedHealthItemSchema>;
+export type FeedHealth = z.infer<typeof FeedHealthSchema>;
 export type ModerationActionRequest = z.infer<
   typeof ModerationActionRequestSchema
 >;

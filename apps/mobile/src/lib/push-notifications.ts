@@ -6,6 +6,10 @@ import { Platform } from 'react-native';
 import type { PushPlatform } from '@circle/contracts';
 
 import { mobileApiClient } from './circle-api-client';
+import {
+  arePushNotificationsDisabled,
+  getPushNotificationsDisabledMessage,
+} from './push-notifications-config';
 
 const DEFAULT_ANDROID_CHANNEL_ID = 'circle-updates';
 
@@ -21,6 +25,13 @@ export type PushRegistrationResult =
     };
 
 export async function registerSessionPushToken(): Promise<PushRegistrationResult> {
+  if (arePushNotificationsDisabled()) {
+    return {
+      status: 'unsupported',
+      message: getPushNotificationsDisabledMessage(),
+    };
+  }
+
   if (Platform.OS === 'web') {
     return {
       status: 'unsupported',

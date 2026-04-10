@@ -91,6 +91,36 @@ describe('api client transport', () => {
     });
   });
 
+  it('requests the finite feed endpoint through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          items: [],
+          emptyReason: 'inventory_empty',
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await client.getFeed();
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/feed',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
+
   it('marks notifications as read through the typed client', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(

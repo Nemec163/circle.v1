@@ -2,7 +2,11 @@ import { createDatabasePool } from '../db/client.js';
 import { createRedisConnection } from '../queue/connection.js';
 
 import type { ApiEnv } from '@circle/config';
-import type { FeedItem, FeedResponse } from '@circle/contracts';
+import type {
+  FeedItem,
+  FeedListResponse,
+  FeedResponse,
+} from '@circle/contracts';
 import { feedItemSchema } from '@circle/contracts';
 
 const FEED_POOL_KEY = 'feed_pool:default';
@@ -11,6 +15,7 @@ const SEEN_PREFIX = 'session:seen:';
 const LAST_ITEM_PREFIX = 'session:last-item:';
 const SEEN_TTL_SECONDS = 24 * 60 * 60;
 const FEED_POOL_TTL_SECONDS = 60;
+const FEED_POOL_TTL_MS = FEED_POOL_TTL_SECONDS * 1_000;
 const DEFAULT_CREATOR = {
   id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
   displayName: 'circle seed',
@@ -29,13 +34,16 @@ type FeedServiceOptions = {
 };
 
 export interface FeedService {
+  getList(sessionId: string): Promise<FeedListResponse>;
   getNext(sessionId: string): Promise<FeedResponse>;
   getInventory(): Promise<FeedItem[]>;
+  invalidateInventory(): Promise<void>;
   close(): Promise<void>;
 }
 
 export interface FeedCacheAdapter {
   getPool(): Promise<FeedItem[]>;
+  invalidatePool(): Promise<void>;
   primePool(items: FeedItem[]): Promise<void>;
   getSeen(sessionId: string): Promise<Set<string>>;
   getLastServedId(sessionId: string): Promise<string | null>;
@@ -54,6 +62,21 @@ export function createFeedService(
     options.loadDatabaseInventory ?? createDatabaseInventoryLoader(env, now);
 
   return {
+    async getList(sessionId) {
+      const inventory = await this.getInventory();
+
+      if (inventory.length === 0) {
+        return {
+          items: [],
+          emptyReason: 'inventory_empty',
+        };
+      }
+
+      return {
+        items: orderInventoryForSession(sessionId, inventory),
+        emptyReason: null,
+      };
+    },
     async getInventory() {
       const cachedPool = await cache.getPool();
       if (cachedPool.length > 0) {
@@ -61,14 +84,16 @@ export function createFeedService(
       }
 
       const databaseInventory = await loadDatabaseInventory();
-      const inventory =
-        databaseInventory.length > 0 ? databaseInventory : seedInventory;
+      const inventory = mergeInventory(databaseInventory, seedInventory);
 
       if (inventory.length > 0) {
         await cache.primePool(inventory);
       }
 
       return inventory;
+    },
+    async invalidateInventory() {
+      await cache.invalidatePool();
     },
     async getNext(sessionId) {
       const inventory = await this.getInventory();
@@ -152,6 +177,58 @@ function createSeedInventory(env: ApiEnv, now: () => Date): FeedItem[] {
     }));
 }
 
+function mergeInventory(primary: FeedItem[], fallback: FeedItem[]) {
+  if (primary.length === 0) {
+    return fallback;
+  }
+
+  if (fallback.length === 0 || primary.length >= FEED_LOOKUP_LIMIT) {
+    return primary;
+  }
+
+  const merged = [...primary];
+  const seenIds = new Set(primary.map((item) => item.id));
+
+  for (const item of fallback) {
+    if (seenIds.has(item.id)) {
+      continue;
+    }
+
+    merged.push(item);
+    seenIds.add(item.id);
+
+    if (merged.length >= FEED_LOOKUP_LIMIT) {
+      break;
+    }
+  }
+
+  return merged;
+}
+
+function orderInventoryForSession(sessionId: string, inventory: FeedItem[]) {
+  if (inventory.length < 2) {
+    return inventory;
+  }
+
+  const offset = hashSessionId(sessionId) % inventory.length;
+
+  if (offset === 0) {
+    return inventory;
+  }
+
+  return [...inventory.slice(offset), ...inventory.slice(0, offset)];
+}
+
+function hashSessionId(sessionId: string) {
+  let hash = 0;
+
+  for (const character of sessionId) {
+    hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  }
+
+  return hash;
+}
+
 function createDatabaseInventoryLoader(env: ApiEnv, now: () => Date) {
   const pool = createDatabasePool(env.DATABASE_URL);
   let databaseAvailable = true;
@@ -212,7 +289,24 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
   const memoryPool: FeedItem[] = [];
   const seenBySession = new Map<string, Set<string>>();
   const lastServedBySession = new Map<string, string>();
+  let memoryPoolPrimedAt = 0;
   let redisState: 'unknown' | 'ready' | 'unavailable' = 'unknown';
+
+  const clearMemoryPool = () => {
+    memoryPool.splice(0, memoryPool.length);
+    memoryPoolPrimedAt = 0;
+  };
+
+  const getFreshMemoryPool = () => {
+    if (
+      memoryPoolPrimedAt > 0 &&
+      Date.now() - memoryPoolPrimedAt >= FEED_POOL_TTL_MS
+    ) {
+      clearMemoryPool();
+    }
+
+    return [...memoryPool];
+  };
 
   const getRedis = async () => {
     if (redisState === 'unavailable') {
@@ -255,10 +349,21 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
         }
       }
 
-      return [...memoryPool];
+      return getFreshMemoryPool();
+    },
+    async invalidatePool() {
+      clearMemoryPool();
+
+      const redisClient = await getRedis();
+      if (!redisClient) {
+        return;
+      }
+
+      await redisClient.del(FEED_POOL_KEY);
     },
     async primePool(items) {
       memoryPool.splice(0, memoryPool.length, ...items);
+      memoryPoolPrimedAt = Date.now();
 
       const redisClient = await getRedis();
       if (!redisClient) {

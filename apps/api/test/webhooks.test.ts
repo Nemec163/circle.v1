@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { loadEnv } from '../src/config/env.js';
 import { buildApp } from '../src/app.js';
@@ -30,6 +30,9 @@ describe('mux webhook routes', () => {
 
   it('verifies mux signatures and advances upload status from webhook truth', async () => {
     const services = createAppServices(env);
+    const invalidateInventory = vi
+      .spyOn(services.feed, 'invalidateInventory')
+      .mockResolvedValue(undefined);
     services.uploads = createUploadService(env, {
       notifications: services.notifications,
       provider: {
@@ -78,6 +81,7 @@ describe('mux webhook routes', () => {
       accepted: true,
       received: true,
     });
+    expect(invalidateInventory).toHaveBeenCalledTimes(1);
 
     const status = await app.inject({
       method: 'GET',

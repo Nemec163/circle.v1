@@ -2,6 +2,7 @@ import {
   AnonymousSessionResponseSchema,
   ConfigSchema,
   ErrorEnvelopeSchema,
+  FeedListResponseSchema,
   FeedResponseSchema,
   NotificationListSchema,
   NotificationSchema,
@@ -12,6 +13,7 @@ import {
   type AnonymousSessionResponse,
   type Config,
   type ErrorEnvelope,
+  type FeedListResponse,
   type FeedResponse,
   type Notification,
   type NotificationList,
@@ -74,6 +76,7 @@ export function createApiClient(options: CircleApiClientOptions) {
 
   const getFeedNext = () =>
     request(FeedResponseSchema, { path: '/v1/feed/next' });
+  const getFeed = () => request(FeedListResponseSchema, { path: '/v1/feed' });
 
   return {
     createAnonymousSession(): Promise<AnonymousSessionResponse> {
@@ -87,6 +90,9 @@ export function createApiClient(options: CircleApiClientOptions) {
     },
     getFeedNext(): Promise<FeedResponse> {
       return getFeedNext();
+    },
+    getFeed(): Promise<FeedListResponse> {
+      return getFeed();
     },
     getNextFeed(): Promise<FeedResponse> {
       return getFeedNext();
