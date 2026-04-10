@@ -8,7 +8,7 @@ const MIGRATION_LOCK_KEY = 620230409;
 
 export async function runMigrations() {
   const env = loadEnv();
-  const pool = createDatabasePool(env.DATABASE_URL);
+  const pool = createDatabasePool(env.DATABASE_URL, { max: 1 });
   const client = await pool.connect();
   const db = drizzle(client);
 

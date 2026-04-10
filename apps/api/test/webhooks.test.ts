@@ -13,7 +13,8 @@ const env = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   MUX_WEBHOOK_SECRET: 'mux-webhook-secret',
   SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
   SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
@@ -117,6 +118,28 @@ describe('mux webhook routes', () => {
     expect(response.json()).toMatchObject({
       error: {
         code: 'MUX_WEBHOOK_SIGNATURE_INVALID',
+      },
+    });
+  });
+
+  it('rejects malformed JSON after signature verification succeeds', async () => {
+    app = await buildApp({ env });
+    const payload = '{"type":"video.asset.ready"';
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/webhooks/mux',
+      headers: {
+        'content-type': 'application/json',
+        'mux-signature': signMuxPayload(payload, env.MUX_WEBHOOK_SECRET),
+      },
+      payload,
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'MUX_WEBHOOK_BODY_INVALID',
       },
     });
   });

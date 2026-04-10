@@ -45,9 +45,25 @@ export async function registerWebhookRoutes(app: FastifyInstance) {
           );
       }
 
-      const event = JSON.parse(rawBody) as Parameters<
-        typeof app.services.uploads.processMuxWebhook
-      >[0];
+      let event: Parameters<typeof app.services.uploads.processMuxWebhook>[0];
+
+      try {
+        event = JSON.parse(rawBody) as Parameters<
+          typeof app.services.uploads.processMuxWebhook
+        >[0];
+      } catch {
+        return reply
+          .status(400)
+          .send(
+            createErrorEnvelope(
+              'MUX_WEBHOOK_BODY_INVALID',
+              'Mux webhook payload must be valid JSON.',
+              undefined,
+              { requestId: getRequestId(request) },
+            ),
+          );
+      }
+
       const accepted = await app.services.uploads.processMuxWebhook(event);
 
       if (

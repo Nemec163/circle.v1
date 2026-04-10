@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
 
 import type { ApiEnv } from '@circle/config';
 import type {
@@ -13,6 +13,13 @@ import type {
   UploadModerationStatus,
   UploadStatus,
 } from '@circle/contracts';
+import {
+  type PgClient,
+  selectUploadLifecycleRow,
+  selectUploadLifecycleRowsBySession,
+  withTransaction,
+  type UploadLifecycleRow,
+} from '../../../shared/upload-persistence.js';
 import {
   insertNotificationRecord,
   type NotificationService,
@@ -46,45 +53,7 @@ type StoredUpload = {
 
 type StoredUploadStatus = UploadLifecycleStatus | 'client_complete';
 
-type PersistedUploadRow = {
-  upload_id: string;
-  device_session_id: string | null;
-  mux_upload_id: string | null;
-  local_object_key: string | null;
-  upload_status:
-    | 'created'
-    | 'uploading'
-    | 'client_complete'
-    | 'processing'
-    | 'ready'
-    | 'failed'
-    | 'expired';
-  expires_at: string | null;
-  upload_created_at: string;
-  upload_updated_at: string;
-  client_completed_at: string | null;
-  failure_code: string | null;
-  failure_message: string | null;
-  video_asset_id: string;
-  mux_asset_id: string | null;
-  mux_playback_id: string | null;
-  asset_status:
-    | 'created'
-    | 'uploading'
-    | 'processing'
-    | 'ready'
-    | 'failed'
-    | 'hidden'
-    | 'deleted';
-  ready_at: string | null;
-  visibility_state:
-    | 'shadow'
-    | 'eligible'
-    | 'hidden'
-    | 'banned'
-    | 'deleted'
-    | null;
-};
+type PersistedUploadRow = UploadLifecycleRow;
 
 export interface UploadService {
   acceptStubUpload(uploadId: string): Promise<boolean>;
@@ -1238,146 +1207,84 @@ function toPersistedModerationQueueItem(params: {
   };
 }
 
-async function withTransaction<T>(
-  pool: Pool,
-  callback: (client: PoolClient) => Promise<T>,
-) {
-  const client = await pool.connect();
-
-  try {
-    await client.query('begin');
-    const result = await callback(client);
-    await client.query('commit');
-    return result;
-  } catch (error) {
-    await client.query('rollback').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 async function selectUploadRow(
-  client: PoolClient,
+  client: PgClient,
   uploadId: string,
   sessionId?: string,
 ) {
-  const result = await client.query<PersistedUploadRow>(
-    `
-      select
-        ui.id as upload_id,
-        ui.device_session_id,
-        ui.mux_upload_id,
-        ui.local_object_key,
-        ui.status as upload_status,
-        ui.expires_at,
-        ui.created_at as upload_created_at,
-        ui.updated_at as upload_updated_at,
-        ui.client_completed_at,
-        ui.failure_code,
-        ui.failure_message,
-        va.id as video_asset_id,
-        va.mux_asset_id,
-        va.mux_playback_id,
-        va.status as asset_status,
-        va.ready_at,
-        vv.state as visibility_state
-      from upload_intent ui
-      inner join video_asset va on va.upload_intent_id = ui.id
-      left join video_visibility vv on vv.video_asset_id = va.id
-      where ui.id = $1
-        and ($2::uuid is null or ui.device_session_id = $2::uuid)
-      limit 1
-      for update of ui, va
-    `,
-    [uploadId, sessionId ?? null],
-  );
-
-  return result.rows[0] ?? null;
+  return await selectUploadLifecycleRow(client, uploadId, sessionId);
 }
 
-async function selectUploadRowsBySession(
-  client: PoolClient,
-  sessionId: string,
-) {
-  const result = await client.query<PersistedUploadRow>(
-    `
-      select
-        ui.id as upload_id,
-        ui.device_session_id,
-        ui.mux_upload_id,
-        ui.local_object_key,
-        ui.status as upload_status,
-        ui.expires_at,
-        ui.created_at as upload_created_at,
-        ui.updated_at as upload_updated_at,
-        ui.client_completed_at,
-        ui.failure_code,
-        ui.failure_message,
-        va.id as video_asset_id,
-        va.mux_asset_id,
-        va.mux_playback_id,
-        va.status as asset_status,
-        va.ready_at,
-        vv.state as visibility_state
-      from upload_intent ui
-      inner join video_asset va on va.upload_intent_id = ui.id
-      left join video_visibility vv on vv.video_asset_id = va.id
-      where ui.device_session_id = $1
-      order by ui.updated_at desc
-      for update of ui, va
-    `,
-    [sessionId],
-  );
-
-  return result.rows;
+async function selectUploadRowsBySession(client: PgClient, sessionId: string) {
+  return await selectUploadLifecycleRowsBySession(client, sessionId);
 }
 
 async function selectUploadRowForWebhook(
-  client: PoolClient,
+  client: PgClient,
   event: MuxWebhookEvent,
 ) {
-  const result = await client.query<PersistedUploadRow>(
-    `
-      select
-        ui.id as upload_id,
-        ui.device_session_id,
-        ui.mux_upload_id,
-        ui.local_object_key,
-        ui.status as upload_status,
-        ui.expires_at,
-        ui.created_at as upload_created_at,
-        ui.updated_at as upload_updated_at,
-        ui.client_completed_at,
-        ui.failure_code,
-        ui.failure_message,
-        va.id as video_asset_id,
-        va.mux_asset_id,
-        va.mux_playback_id,
-        va.status as asset_status,
-        va.ready_at,
-        vv.state as visibility_state
-      from upload_intent ui
-      inner join video_asset va on va.upload_intent_id = ui.id
-      left join video_visibility vv on vv.video_asset_id = va.id
-      where ($1::text is not null and ui.mux_upload_id = $1)
-         or ($2::uuid is not null and ui.id = $2::uuid)
-         or ($3::text is not null and va.mux_asset_id = $3)
-      limit 1
-      for update of ui, va
-    `,
-    [
-      event.data.upload_id ?? null,
-      event.data.passthrough ?? null,
-      event.data.id ?? null,
-    ],
-  );
+  const passthroughUploadId = event.data.passthrough ?? null;
+  const lookupSteps: Array<{ clause: string; value: string | null }> = [
+    {
+      clause: 'ui.id = $1::uuid',
+      value: isUuid(passthroughUploadId) ? passthroughUploadId : null,
+    },
+    {
+      clause: 'ui.mux_upload_id = $1::text',
+      value: event.data.upload_id ?? null,
+    },
+    {
+      clause: 'va.mux_asset_id = $1::text',
+      value: event.data.id ?? null,
+    },
+  ];
 
-  return result.rows[0] ?? null;
+  for (const step of lookupSteps) {
+    if (!step.value) {
+      continue;
+    }
+
+    const result = await client.query<PersistedUploadRow>(
+      `
+        select
+          ui.id as upload_id,
+          ui.device_session_id,
+          ui.mux_upload_id,
+          ui.local_object_key,
+          ui.status as upload_status,
+          ui.expires_at,
+          ui.created_at as upload_created_at,
+          ui.updated_at as upload_updated_at,
+          ui.client_completed_at,
+          ui.failure_code,
+          ui.failure_message,
+          va.id as video_asset_id,
+          va.mux_asset_id,
+          va.mux_playback_id,
+          va.status as asset_status,
+          va.ready_at,
+          vv.state as visibility_state
+        from upload_intent ui
+        inner join video_asset va on va.upload_intent_id = ui.id
+        left join video_visibility vv on vv.video_asset_id = va.id
+        where ${step.clause}
+        order by ui.updated_at desc
+        limit 1
+        for update of ui, va
+      `,
+      [step.value],
+    );
+
+    if (result.rows[0]) {
+      return result.rows[0];
+    }
+  }
+
+  return null;
 }
 
 async function expirePersistedWaitingUploads(
-  client: PoolClient,
+  client: PgClient,
   now: () => Date,
   sessionId?: string,
 ) {
@@ -1401,7 +1308,7 @@ async function expirePersistedWaitingUploads(
 }
 
 async function syncPersistedUploadState(
-  client: PoolClient,
+  client: PgClient,
   row: PersistedUploadRow,
   now: () => Date,
 ): Promise<StoredUpload> {
@@ -1647,6 +1554,15 @@ function normalizeDurationSeconds(value: number | undefined) {
   }
 
   return Math.max(0, Math.round(value!));
+}
+
+function isUuid(value: string | null | undefined) {
+  return (
+    typeof value === 'string' &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
+      value,
+    )
+  );
 }
 
 async function maybeCreateReadyNotification(

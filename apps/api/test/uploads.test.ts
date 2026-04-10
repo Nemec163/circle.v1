@@ -9,7 +9,8 @@ const env = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
   SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
   SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
@@ -73,6 +74,7 @@ describe('upload routes', () => {
       url: `/v1/uploads/${createdPayload.uploadId}/stub-upload`,
       payload: Buffer.from('video-bytes'),
       headers: {
+        authorization: `Bearer ${token}`,
         'content-type': 'video/quicktime',
       },
     });
@@ -104,6 +106,52 @@ describe('upload routes', () => {
     });
   });
 
+  it('requires session auth for stub uploads and rejects cross-session access', async () => {
+    app = await buildApp({ env });
+    const ownerToken = await createSessionToken(app);
+    const strangerToken = await createSessionToken(app);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    const { uploadId } = created.json();
+
+    const anonymousStubUpload = await app.inject({
+      method: 'PUT',
+      url: `/v1/uploads/${uploadId}/stub-upload`,
+      payload: Buffer.from('video-bytes'),
+      headers: {
+        'content-type': 'video/quicktime',
+      },
+    });
+
+    expect(anonymousStubUpload.statusCode).toBe(401);
+    expect(anonymousStubUpload.json()).toMatchObject({
+      error: {
+        code: 'SESSION_REQUIRED',
+      },
+    });
+
+    const crossSessionStubUpload = await app.inject({
+      method: 'PUT',
+      url: `/v1/uploads/${uploadId}/stub-upload`,
+      payload: Buffer.from('video-bytes'),
+      headers: {
+        authorization: `Bearer ${strangerToken}`,
+        'content-type': 'video/quicktime',
+      },
+    });
+
+    expect(crossSessionStubUpload.statusCode).toBe(404);
+    expect(crossSessionStubUpload.json()).toMatchObject({
+      error: {
+        code: 'UPLOAD_NOT_FOUND',
+      },
+    });
+  });
+
   it('enforces a simple per-session active-upload quota', async () => {
     app = await buildApp({ env });
     const token = await createSessionToken(app);
@@ -128,6 +176,24 @@ describe('upload routes', () => {
     expect(blocked.json()).toMatchObject({
       error: {
         code: 'UPLOAD_QUOTA_EXCEEDED',
+      },
+    });
+  });
+
+  it('rejects malformed upload ids before touching the service layer', async () => {
+    app = await buildApp({ env });
+    const token = await createSessionToken(app);
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: '/v1/uploads/not-a-uuid',
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(detail.statusCode).toBe(400);
+    expect(detail.json()).toMatchObject({
+      error: {
+        code: 'UPLOAD_ID_INVALID',
       },
     });
   });

@@ -12,7 +12,8 @@ const env = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
   SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
   SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
@@ -52,6 +53,7 @@ describe('private beta admin controls', () => {
       url: `/v1/uploads/${uploadId}/stub-upload`,
       payload: Buffer.from('video-bytes'),
       headers: {
+        authorization: `Bearer ${token}`,
         'content-type': 'video/quicktime',
       },
     });
@@ -188,6 +190,40 @@ describe('private beta admin controls', () => {
     }
   });
 
+  it('rejects admin route access when the configured secret is too weak', async () => {
+    const weakEnv = loadEnv({
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'silent',
+      API_BASE_URL: 'http://localhost:3001',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      REDIS_URL: 'redis://localhost:6379',
+      ADMIN_SESSION_SECRET: 'short-admin-secret',
+      SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
+      SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
+      SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
+    });
+    app = await buildApp({ env: weakEnv });
+
+    const patchConfig = await app.inject({
+      method: 'PATCH',
+      url: '/v1/config',
+      headers: {
+        'x-circle-admin-actor': 'moderator@circle.test',
+        'x-circle-admin-secret': 'short-admin-secret',
+      },
+      payload: {
+        uploadsEnabled: false,
+      },
+    });
+
+    expect(patchConfig.statusCode).toBe(401);
+    expect(patchConfig.json()).toMatchObject({
+      error: {
+        code: 'ADMIN_AUTH_REQUIRED',
+      },
+    });
+  });
+
   it('reports feed health separately from moderation queue state', async () => {
     let currentTime = Date.parse('2026-04-10T00:00:00.000Z');
     const services = createAppServices(env);
@@ -214,6 +250,7 @@ describe('private beta admin controls', () => {
       url: `/v1/uploads/${uploadId}/stub-upload`,
       payload: Buffer.from('video-bytes'),
       headers: {
+        authorization: `Bearer ${token}`,
         'content-type': 'video/quicktime',
       },
     });

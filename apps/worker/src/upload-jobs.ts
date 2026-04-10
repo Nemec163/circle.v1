@@ -3,7 +3,13 @@ import type {
   StaleUploadCleanupJobData,
   WorkerEnv,
 } from '@circle/config';
-import type { Pool, PoolClient } from 'pg';
+import type { Pool } from 'pg';
+import {
+  type PgClient,
+  selectUploadLifecycleRow,
+  withTransaction,
+  type UploadLifecycleRow,
+} from '../../shared/upload-persistence.js';
 
 const RECONCILIATION_RETRY_DELAY_MS = 30_000;
 const FAILED_UPLOAD_RETENTION_MS = 24 * 60 * 60 * 1_000;
@@ -16,44 +22,7 @@ const STUB_PLAYBACK_URL =
 const STUB_POSTER_URL =
   'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
 
-type PersistedUploadRow = {
-  upload_id: string;
-  mux_upload_id: string | null;
-  local_object_key: string | null;
-  upload_status:
-    | 'created'
-    | 'uploading'
-    | 'client_complete'
-    | 'processing'
-    | 'ready'
-    | 'failed'
-    | 'expired';
-  expires_at: string | null;
-  upload_updated_at: string;
-  client_completed_at: string | null;
-  failure_code: string | null;
-  failure_message: string | null;
-  video_asset_id: string;
-  mux_asset_id: string | null;
-  mux_playback_id: string | null;
-  ready_at: string | null;
-  asset_status:
-    | 'created'
-    | 'uploading'
-    | 'processing'
-    | 'ready'
-    | 'failed'
-    | 'hidden'
-    | 'deleted';
-  visibility_state:
-    | 'shadow'
-    | 'eligible'
-    | 'hidden'
-    | 'banned'
-    | 'deleted'
-    | null;
-  visibility_updated_at: string | null;
-};
+type PersistedUploadRow = UploadLifecycleRow;
 
 type MuxDirectUploadStatus =
   | 'waiting'
@@ -432,27 +401,8 @@ export async function cleanupStaleUploadLifecycle(
   });
 }
 
-async function withTransaction<T>(
-  pool: Pool,
-  callback: (client: PoolClient) => Promise<T>,
-) {
-  const client = await pool.connect();
-
-  try {
-    await client.query('begin');
-    const result = await callback(client);
-    await client.query('commit');
-    return result;
-  } catch (error) {
-    await client.query('rollback').catch(() => undefined);
-    throw error;
-  } finally {
-    client.release();
-  }
-}
-
 async function resolveImmediateUploadOutcome(
-  client: PoolClient,
+  client: PgClient,
   row: PersistedUploadRow,
   now: () => Date,
 ) {
@@ -496,41 +446,12 @@ async function resolveImmediateUploadOutcome(
   return null;
 }
 
-async function selectUploadRow(client: PoolClient, uploadId: string) {
-  const result = await client.query<PersistedUploadRow>(
-    `
-      select
-        ui.id as upload_id,
-        ui.mux_upload_id,
-        ui.local_object_key,
-        ui.status as upload_status,
-        ui.expires_at,
-        ui.updated_at as upload_updated_at,
-        ui.client_completed_at,
-        ui.failure_code,
-        ui.failure_message,
-        va.id as video_asset_id,
-        va.mux_asset_id,
-        va.mux_playback_id,
-        va.ready_at,
-        va.status as asset_status,
-        vv.state as visibility_state,
-        vv.updated_at as visibility_updated_at
-      from upload_intent ui
-      inner join video_asset va on va.upload_intent_id = ui.id
-      left join video_visibility vv on vv.video_asset_id = va.id
-      where ui.id = $1
-      limit 1
-      for update of ui, va
-    `,
-    [uploadId],
-  );
-
-  return result.rows[0] ?? null;
+async function selectUploadRow(client: PgClient, uploadId: string) {
+  return await selectUploadLifecycleRow(client, uploadId);
 }
 
 async function expireWaitingUploadIfNeeded(
-  client: PoolClient,
+  client: PgClient,
   row: PersistedUploadRow,
   now: () => Date,
 ) {
@@ -573,7 +494,7 @@ async function expireWaitingUploadIfNeeded(
 }
 
 async function promoteStubUploadIfReady(
-  client: PoolClient,
+  client: PgClient,
   row: PersistedUploadRow,
   now: () => Date,
 ) {
@@ -615,7 +536,7 @@ async function promoteStubUploadIfReady(
 }
 
 async function markUploadProcessing(
-  client: PoolClient,
+  client: PgClient,
   uploadId: string,
   muxAssetId: string,
   now: () => Date,
@@ -647,7 +568,7 @@ async function markUploadProcessing(
 }
 
 async function markUploadReady(
-  client: PoolClient,
+  client: PgClient,
   uploadId: string,
   muxAssetId: string,
   asset: MuxAsset,
@@ -688,7 +609,7 @@ async function markUploadReady(
 }
 
 async function markUploadFailed(
-  client: PoolClient,
+  client: PgClient,
   uploadId: string,
   failureCode: string,
   failureMessage: string,
@@ -724,7 +645,7 @@ async function markUploadFailed(
 }
 
 async function markUploadDeleted(
-  client: PoolClient,
+  client: PgClient,
   row: PersistedUploadRow,
   plan: Extract<RetentionCleanupPlan, { kind: 'delete' }>,
   now: () => Date,

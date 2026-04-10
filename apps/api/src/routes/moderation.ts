@@ -4,6 +4,7 @@ import { ModerationActionRequestSchema } from '@circle/contracts';
 
 import { requireAdmin } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
+import { readUuidParam } from '../lib/request-validation.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerModerationRoutes(app: FastifyInstance) {
@@ -79,8 +80,15 @@ export async function registerModerationRoutes(app: FastifyInstance) {
 
   app.post('/uploads/:id/action', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
 
-    if (!admin) {
+    if (!admin || !uploadId) {
       return reply;
     }
 
@@ -106,7 +114,7 @@ export async function registerModerationRoutes(app: FastifyInstance) {
     try {
       const item = await app.services.uploads.moderateUpload(
         admin.actorId,
-        (request.params as { id: string }).id,
+        uploadId,
         parsedBody.data.action,
       );
 
@@ -148,12 +156,18 @@ export async function registerModerationRoutes(app: FastifyInstance) {
 
   app.post('/sessions/:id/ban', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
+    const sessionId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'SESSION_ID_INVALID',
+      'Session id must be a valid UUID.',
+    );
 
-    if (!admin) {
+    if (!admin || !sessionId) {
       return reply;
     }
 
-    const sessionId = (request.params as { id: string }).id;
     const banned = await app.services.sessions.banSession(
       sessionId,
       'moderator_ban',

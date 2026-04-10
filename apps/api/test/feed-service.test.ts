@@ -1,5 +1,5 @@
 import { loadApiEnv } from '@circle/config';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   createFeedService,
@@ -11,10 +11,15 @@ describe('createFeedService', () => {
     API_BASE_URL: 'http://localhost:3001',
     DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
     REDIS_URL: 'redis://localhost:6379',
-    ADMIN_SESSION_SECRET: 'change-me',
+    ADMIN_SESSION_SECRET:
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
     SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
     SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('avoids obvious repeats until inventory is exhausted', async () => {
@@ -59,7 +64,8 @@ describe('createFeedService', () => {
       API_BASE_URL: 'http://localhost:3001',
       DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
       REDIS_URL: 'redis://localhost:6379',
-      ADMIN_SESSION_SECRET: 'change-me',
+      ADMIN_SESSION_SECRET:
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     });
     const service = createFeedService(emptyEnv, {
       cache: createInMemoryCache([]),
@@ -143,6 +149,42 @@ describe('createFeedService', () => {
     expect(firstList.items[0]?.id).toBeTruthy();
     expect(secondList.items[0]?.id).toBeTruthy();
     expect(secondList.items[0]?.id).not.toBe(firstList.items[0]?.id);
+
+    await service.close();
+  });
+
+  it('retries database inventory after a transient query failure', async () => {
+    vi.useFakeTimers();
+    const query = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('temporary database outage'))
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+            mux_playback_id: 'playback-99',
+            duration_seconds: 18,
+            published_at: '2026-04-09T00:00:00.000Z',
+          },
+        ],
+      });
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toEqual([]);
+    await expect(service.getLiveInventory()).resolves.toEqual([]);
+
+    vi.advanceTimersByTime(30_000);
+
+    await expect(service.getLiveInventory()).resolves.toMatchObject([
+      {
+        id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+        playbackId: 'playback-99',
+      },
+    ]);
+    expect(query).toHaveBeenCalledTimes(2);
 
     await service.close();
   });

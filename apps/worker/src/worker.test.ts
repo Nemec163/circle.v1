@@ -3,7 +3,9 @@ import type { Queue } from 'bullmq';
 import type { Pool, PoolClient } from 'pg';
 
 import {
+  closeQueueWorkers,
   enqueueOutstandingUploadRecovery,
+  registerWorkerShutdownHooks,
   uploadWorkerTestHelpers,
 } from './worker.js';
 
@@ -137,6 +139,73 @@ describe('worker recovery bootstrap', () => {
   });
 });
 
+describe('worker lifecycle', () => {
+  it('closes workers, queues, pool, and redis during graceful shutdown', async () => {
+    const managedWorkers = createManagedWorkers();
+
+    await closeQueueWorkers(managedWorkers);
+
+    expect(managedWorkers.feedRefill.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.moderationEnrichment.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.uploadReconciliation.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.staleUploadCleanup.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.reconciliationQueue.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.staleUploadCleanupQueue.close).toHaveBeenCalledTimes(
+      1,
+    );
+    expect(managedWorkers.pool.end).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.connection.quit).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.connection.disconnect).not.toHaveBeenCalled();
+  });
+
+  it('falls back to redis disconnect when quit fails during shutdown', async () => {
+    const managedWorkers = createManagedWorkers({
+      connection: {
+        quit: vi.fn().mockRejectedValue(new Error('quit failed')),
+      },
+    });
+
+    await closeQueueWorkers(managedWorkers);
+
+    expect(managedWorkers.connection.quit).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.connection.disconnect).toHaveBeenCalledTimes(1);
+  });
+
+  it('registers signal hooks and exits cleanly after shutdown', async () => {
+    const managedWorkers = createManagedWorkers();
+    const hooks = createHookRegistrar();
+    const exit = vi.fn();
+    const logInfo = vi.fn();
+    const logError = vi.fn();
+    const shutdown = registerWorkerShutdownHooks(managedWorkers, {
+      exit,
+      hooks,
+      logError,
+      logInfo,
+    });
+
+    expect(hooks.once).toHaveBeenCalledTimes(2);
+    expect(hooks.once).toHaveBeenNthCalledWith(
+      1,
+      'SIGINT',
+      expect.any(Function),
+    );
+    expect(hooks.once).toHaveBeenNthCalledWith(
+      2,
+      'SIGTERM',
+      expect.any(Function),
+    );
+
+    await shutdown('SIGTERM');
+
+    expect(logInfo).toHaveBeenCalledWith(
+      'Received SIGTERM, shutting down queue worker.',
+    );
+    expect(logError).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(0);
+  });
+});
+
 function createPool(query: unknown) {
   const client = {
     query: query as PoolClient['query'],
@@ -152,4 +221,44 @@ function createQueueMock() {
   return {
     add: vi.fn().mockResolvedValue(undefined),
   } as unknown as Queue;
+}
+
+function createManagedWorkers(
+  overrides: {
+    connection?: Partial<{
+      disconnect: ReturnType<typeof vi.fn>;
+      quit: ReturnType<typeof vi.fn>;
+    }>;
+  } = {},
+) {
+  const recoveryScanTimer = setInterval(() => undefined, 60_000);
+  recoveryScanTimer.unref?.();
+  const createClosable = () => ({
+    close: vi.fn().mockResolvedValue(undefined),
+  });
+  const connection = {
+    disconnect: vi.fn(),
+    quit: vi.fn().mockResolvedValue('OK'),
+    ...overrides.connection,
+  };
+
+  return {
+    connection,
+    feedRefill: createClosable(),
+    moderationEnrichment: createClosable(),
+    pool: {
+      end: vi.fn().mockResolvedValue(undefined),
+    },
+    reconciliationQueue: createClosable(),
+    recoveryScanTimer,
+    staleUploadCleanup: createClosable(),
+    staleUploadCleanupQueue: createClosable(),
+    uploadReconciliation: createClosable(),
+  } as unknown as Parameters<typeof closeQueueWorkers>[0];
+}
+
+function createHookRegistrar() {
+  return {
+    once: vi.fn(),
+  };
 }

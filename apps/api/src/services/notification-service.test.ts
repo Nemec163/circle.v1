@@ -65,6 +65,25 @@ describe('notification service', () => {
     });
   });
 
+  it('bounds notification queries to the requested page size', async () => {
+    const executor = {
+      query: vi.fn().mockResolvedValue({
+        rows: [],
+      }),
+    } as unknown as Pick<Pool, 'query'>;
+    const service = createPostgresNotificationService(executor);
+
+    await expect(service.listForSession('session-1', 25)).resolves.toEqual({
+      items: [],
+      unreadCount: 0,
+    });
+
+    expect(executor.query).toHaveBeenCalledWith(
+      expect.stringContaining('limit $2'),
+      ['session-1', 25],
+    );
+  });
+
   it('dispatches push notifications only for newly created inbox entries', async () => {
     const pushDispatcher = {
       sendNotification: vi.fn().mockResolvedValue(undefined),
@@ -112,6 +131,33 @@ describe('notification service', () => {
       ],
       title: 'Your circle is under review',
       type: 'upload_update',
+    });
+  });
+
+  it('limits in-memory notification lists to the newest page', async () => {
+    const service = createInMemoryNotificationService();
+
+    for (let index = 0; index < 60; index += 1) {
+      await service.createForSession({
+        sessionId: 'session-1',
+        type: 'product_broadcast',
+        title: `Broadcast ${index}`,
+        body: 'System update',
+        deepLink: 'circle://notifications',
+        dedupeKey: `broadcast-${index}`,
+      });
+    }
+
+    await expect(service.listForSession('session-1')).resolves.toMatchObject({
+      unreadCount: 50,
+    });
+    await expect(
+      service.listForSession('session-1', 10),
+    ).resolves.toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({ title: 'Broadcast 59' }),
+      ]),
+      unreadCount: 10,
     });
   });
 });

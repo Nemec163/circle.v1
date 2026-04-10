@@ -13,6 +13,11 @@ import type {
 const DEFAULT_API_BASE_URL = 'http://localhost:3001';
 const adminSecretHeader = 'x-circle-admin-secret';
 const adminActorHeader = 'x-circle-admin-actor';
+const unsafeAdminSecrets = new Set([
+  '',
+  'change-me',
+  'circle-admin-stub-secret',
+]);
 
 export async function getModerationQueue(
   actorId: string,
@@ -116,7 +121,15 @@ async function adminRequest<T>(
 }
 
 function getAdminSecret() {
-  return process.env.ADMIN_SESSION_SECRET ?? 'change-me';
+  const secret = process.env.ADMIN_SESSION_SECRET?.trim() ?? '';
+
+  if (unsafeAdminSecrets.has(secret) || secret.length < 32) {
+    throw new Error(
+      'ADMIN_SESSION_SECRET is not configured with a safe non-default value for admin API calls.',
+    );
+  }
+
+  return secret;
 }
 
 function getApiBaseUrl() {

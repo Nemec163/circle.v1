@@ -8,28 +8,46 @@ import {
 
 import { requireAdmin, requireSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
+import {
+  readPositiveIntegerQuery,
+  readUuidParam,
+} from '../lib/request-validation.js';
+
+const BROADCAST_SESSION_BATCH_SIZE = 500;
 
 export async function registerNotificationRoutes(app: FastifyInstance) {
   app.get('/', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
+    const limit = readPositiveIntegerQuery(request, reply, 'limit', {
+      errorCode: 'NOTIFICATION_LIMIT_INVALID',
+      max: 100,
+      message: 'Notification limit must be an integer between 1 and 100.',
+    });
 
-    if (!session) {
+    if (!session || limit === null) {
       return reply;
     }
 
-    return app.services.notifications.listForSession(session.id);
+    return app.services.notifications.listForSession(session.id, limit);
   });
 
   app.post('/:id/read', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
+    const notificationId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'NOTIFICATION_ID_INVALID',
+      'Notification id must be a valid UUID.',
+    );
 
-    if (!session) {
+    if (!session || !notificationId) {
       return reply;
     }
 
     const notification = await app.services.notifications.markRead(
       session.id,
-      (request.params as { id: string }).id,
+      notificationId,
     );
 
     if (!notification) {
@@ -65,19 +83,36 @@ export async function registerNotificationRoutes(app: FastifyInstance) {
       );
     }
 
-    const sessionIds = await app.services.sessions.listActiveSessionIds();
     let deliveredCount = 0;
+    let afterId: string | undefined;
 
-    for (const sessionId of sessionIds) {
-      await app.services.notifications.createForSession({
-        sessionId,
-        type: 'product_broadcast',
-        title: parsedBody.data.title,
-        body: parsedBody.data.body,
-        deepLink: parsedBody.data.deepLink ?? 'circle://notifications',
-        dedupeKey: null,
+    while (true) {
+      const sessionIds = await app.services.sessions.listActiveSessionIds({
+        afterId,
+        limit: BROADCAST_SESSION_BATCH_SIZE,
       });
-      deliveredCount += 1;
+
+      if (sessionIds.length === 0) {
+        break;
+      }
+
+      for (const sessionId of sessionIds) {
+        await app.services.notifications.createForSession({
+          sessionId,
+          type: 'product_broadcast',
+          title: parsedBody.data.title,
+          body: parsedBody.data.body,
+          deepLink: parsedBody.data.deepLink ?? 'circle://notifications',
+          dedupeKey: null,
+        });
+        deliveredCount += 1;
+      }
+
+      if (sessionIds.length < BROADCAST_SESSION_BATCH_SIZE) {
+        break;
+      }
+
+      afterId = sessionIds.at(-1);
     }
 
     return reply.status(202).send(

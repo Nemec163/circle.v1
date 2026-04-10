@@ -23,7 +23,7 @@
       "typedRoutes": true
     },
     "ios": {
-      "bundleIdentifier": "com.anonymous.circle-mobile"
+      "bundleIdentifier": "com.nmc.circle"
     }
   }
 }

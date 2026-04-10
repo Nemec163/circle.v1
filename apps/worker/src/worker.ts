@@ -53,22 +53,28 @@ type UploadRecoveryRow = {
 };
 
 type QueueWorkers = {
-  connection: unknown;
+  connection: ReturnType<typeof createRedisConnection>;
   pool: Pool;
   feedRefill: Worker;
   moderationEnrichment: Worker;
   reconciliationQueue: Queue;
+  recoveryScanTimer: NodeJS.Timeout;
   staleUploadCleanupQueue: Queue;
   uploadReconciliation: Worker;
   staleUploadCleanup: Worker;
 };
 
 export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
-  const connection = createRedisConnection(env.REDIS_URL);
+  const connection = createRedisConnection(env.REDIS_URL, {
+    label: 'worker',
+    onError: (error) => {
+      console.error('Queue worker Redis connection error.', error);
+    },
+  });
   const pool = new Pool({
     connectionString: env.DATABASE_URL,
-    idleTimeoutMillis: 30_000,
-    max: 10,
+    idleTimeoutMillis: env.DATABASE_POOL_IDLE_TIMEOUT_MS,
+    max: env.DATABASE_POOL_MAX,
   });
   const noOpProcessor = async (jobName: string, jobId: string | undefined) => ({
     jobId,
@@ -108,6 +114,7 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
       { connection },
     ),
     reconciliationQueue,
+    recoveryScanTimer,
     staleUploadCleanupQueue,
     uploadReconciliation: new Worker(
       queueNames.uploadReconciliation,
@@ -148,6 +155,87 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
       { connection },
     ),
   };
+}
+
+export async function closeQueueWorkers(workers: QueueWorkers) {
+  clearInterval(workers.recoveryScanTimer);
+
+  const closeResults = await Promise.allSettled([
+    workers.feedRefill.close(),
+    workers.moderationEnrichment.close(),
+    workers.uploadReconciliation.close(),
+    workers.staleUploadCleanup.close(),
+    workers.reconciliationQueue.close(),
+    workers.staleUploadCleanupQueue.close(),
+  ]);
+  const poolResult = await Promise.allSettled([workers.pool.end()]);
+  const redisResult = await Promise.allSettled([
+    closeRedisConnection(workers.connection),
+  ]);
+  const failures = [...closeResults, ...poolResult, ...redisResult].filter(
+    (result): result is PromiseRejectedResult => result.status === 'rejected',
+  );
+
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures.map((failure) => failure.reason),
+      'Queue worker shutdown failed.',
+    );
+  }
+}
+
+type WorkerSignal = 'SIGINT' | 'SIGTERM';
+
+type ShutdownHookRegistrar = {
+  once: (
+    event: WorkerSignal,
+    listener: () => void,
+  ) => ShutdownHookRegistrar | NodeJS.Process;
+};
+
+type ShutdownHookOptions = {
+  exit?: (code: number) => never | void;
+  hooks?: ShutdownHookRegistrar;
+  logError?: (message?: unknown, ...optionalParams: unknown[]) => void;
+  logInfo?: (message?: unknown, ...optionalParams: unknown[]) => void;
+};
+
+export function registerWorkerShutdownHooks(
+  workers: QueueWorkers,
+  options: ShutdownHookOptions = {},
+) {
+  const hooks = options.hooks ?? process;
+  const exit = options.exit ?? process.exit.bind(process);
+  const logError = options.logError ?? console.error;
+  const logInfo = options.logInfo ?? console.info;
+  let shuttingDown = false;
+
+  const shutdown = async (signal: WorkerSignal) => {
+    if (shuttingDown) {
+      return;
+    }
+
+    shuttingDown = true;
+    logInfo(`Received ${signal}, shutting down queue worker.`);
+
+    try {
+      await closeQueueWorkers(workers);
+      logInfo('Queue worker stopped.');
+      exit(0);
+    } catch (error) {
+      logError('Queue worker shutdown failed.', error);
+      exit(1);
+    }
+  };
+
+  hooks.once('SIGINT', () => {
+    void shutdown('SIGINT');
+  });
+  hooks.once('SIGTERM', () => {
+    void shutdown('SIGTERM');
+  });
+
+  return shutdown;
 }
 
 export async function enqueueOutstandingUploadRecovery(
@@ -393,6 +481,17 @@ const isEntrypoint = process.argv[1]?.endsWith('worker.ts');
 
 if (isEntrypoint) {
   const env = loadWorkerEnv();
-  createQueueWorkers(env);
+  const workers = createQueueWorkers(env);
+  registerWorkerShutdownHooks(workers);
   console.info('Queue worker started.');
+}
+
+async function closeRedisConnection(
+  connection: ReturnType<typeof createRedisConnection>,
+) {
+  try {
+    await connection.quit();
+  } catch {
+    connection.disconnect();
+  }
 }

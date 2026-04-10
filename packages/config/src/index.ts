@@ -43,12 +43,14 @@ export const apiEnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .default('postgresql://postgres:postgres@localhost:5432/circle'),
+  DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
+  DATABASE_POOL_MAX: numberish(4),
   REDIS_URL: z.string().default('redis://localhost:6379'),
   MUX_TOKEN_ID: z.string().optional().default(''),
   MUX_TOKEN_SECRET: z.string().optional().default(''),
   MUX_WEBHOOK_SECRET: z.string().optional().default(''),
   SENTRY_DSN: z.string().optional().default(''),
-  ADMIN_SESSION_SECRET: z.string().default('circle-admin-stub-secret'),
+  ADMIN_SESSION_SECRET: z.string().default(''),
   ADMIN_ALLOWED_GOOGLE_DOMAIN: z.string().optional().default(''),
   ADMIN_ALLOWED_EMAILS: z.string().optional().default(''),
   GOOGLE_CLIENT_ID: z.string().optional().default(''),
@@ -86,6 +88,8 @@ export const workerEnvSchema = z.object({
   DATABASE_URL: z
     .string()
     .default('postgresql://postgres:postgres@localhost:5432/circle'),
+  DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
+  DATABASE_POOL_MAX: numberish(4),
   MUX_TOKEN_ID: z.string().optional().default(''),
   MUX_TOKEN_SECRET: z.string().optional().default(''),
 });
@@ -189,14 +193,34 @@ export type StaleUploadCleanupJobData = {
   uploadId: string;
 };
 
-export function createRedisConnection(redisUrl: string) {
+type RedisConnectionOptions = {
+  label?: string;
+  onError?: (error: Error) => void;
+};
+
+export function createRedisConnection(
+  redisUrl: string,
+  options: RedisConnectionOptions = {},
+) {
   const redis = new Redis(redisUrl, {
     maxRetriesPerRequest: null,
     enableReadyCheck: true,
     lazyConnect: true,
   });
 
-  redis.on('error', () => undefined);
+  redis.on('error', (error) => {
+    if (options.onError) {
+      options.onError(error);
+      return;
+    }
+
+    if (options.label) {
+      console.error(`[redis:${options.label}] connection error`, error);
+      return;
+    }
+
+    console.error('Redis connection error', error);
+  });
 
   return redis;
 }

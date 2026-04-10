@@ -2,6 +2,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { requireSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
+import { readUuidParam } from '../lib/request-validation.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerUploadRoutes(app: FastifyInstance) {
@@ -25,7 +26,25 @@ export async function registerUploadRoutes(app: FastifyInstance) {
   );
 
   app.put('/:id/stub-upload', async (request, reply) => {
-    const uploadId = (request.params as { id: string }).id;
+    const session = await requireSession(app.services, request, reply);
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
+
+    if (!session || !uploadId) {
+      return reply;
+    }
+
+    const upload = await app.services.uploads.getUpload(session.id, uploadId);
+
+    if (!upload) {
+      return sendUploadNotFound(request, reply);
+    }
+
     const accepted = await app.services.uploads.acceptStubUpload(uploadId);
 
     if (!accepted) {
@@ -72,15 +91,19 @@ export async function registerUploadRoutes(app: FastifyInstance) {
 
   app.get('/:id', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
 
-    if (!session) {
+    if (!session || !uploadId) {
       return reply;
     }
 
-    const upload = await app.services.uploads.getUpload(
-      session.id,
-      (request.params as { id: string }).id,
-    );
+    const upload = await app.services.uploads.getUpload(session.id, uploadId);
 
     if (!upload) {
       return sendUploadNotFound(request, reply);
@@ -91,9 +114,15 @@ export async function registerUploadRoutes(app: FastifyInstance) {
 
   app.post('/:id/client-complete', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
-    const uploadId = (request.params as { id: string }).id;
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
 
-    if (!session) {
+    if (!session || !uploadId) {
       return reply;
     }
 

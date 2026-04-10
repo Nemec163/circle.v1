@@ -17,6 +17,7 @@ import { BottomNav } from '../src/components/bottom-nav';
 import { FeedCard } from '../src/components/feed-card';
 import { useBootstrapSession } from '../src/hooks/use-bootstrap-session';
 import { useFeedQueue } from '../src/hooks/use-feed-queue';
+import { shouldMountFeedPlayer } from '../src/lib/feed-queue';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
@@ -146,6 +147,15 @@ export default function HomeScreen() {
         ref={listRef}
         data={items}
         keyExtractor={(item) => item.id}
+        getItemLayout={(_, index) => ({
+          length: height,
+          offset: height * index,
+          index,
+        })}
+        initialNumToRender={2}
+        maxToRenderPerBatch={2}
+        windowSize={3}
+        removeClippedSubviews
         pagingEnabled
         showsVerticalScrollIndicator={false}
         onMomentumScrollEnd={(event) =>
@@ -156,6 +166,7 @@ export default function HomeScreen() {
             <FeedCard
               item={item}
               shouldPlay={index === activeIndex}
+              shouldMountPlayer={shouldMountFeedPlayer(index, activeIndex)}
               useFallbackPlayback={useFallbackPlayback}
             />
           </View>

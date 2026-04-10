@@ -76,7 +76,10 @@ export function createAppServices(env: ApiEnv): AppServices {
     };
   }
 
-  const database = createDatabase(env.DATABASE_URL);
+  const database = createDatabase(env.DATABASE_URL, {
+    idleTimeoutMillis: env.DATABASE_POOL_IDLE_TIMEOUT_MS,
+    max: env.DATABASE_POOL_MAX,
+  });
   const uploadJobs = createBullMqUploadLifecycleJobScheduler(env.REDIS_URL);
   const pushDispatcher = createExpoPushDispatcher();
   const pushTokens = createPostgresPushTokenService(database.pool);
@@ -85,11 +88,12 @@ export function createAppServices(env: ApiEnv): AppServices {
     pushTokens,
   });
   const runtimeConfig = createPostgresRuntimeConfigService(database.pool, env);
+  const feed = createFeedService(env, { database: database.pool });
 
   return {
     runtimeConfig,
     config: buildRuntimeConfig(env),
-    feed: createFeedService(env),
+    feed,
     notifications,
     pushDispatcher,
     pushTokens,
@@ -97,7 +101,11 @@ export function createAppServices(env: ApiEnv): AppServices {
     uploads: createPostgresUploadService(env, database.pool, { notifications }),
     uploadJobs,
     close: async () => {
-      await Promise.all([database.pool.end(), uploadJobs.close()]);
+      await Promise.all([
+        feed.close(),
+        database.pool.end(),
+        uploadJobs.close(),
+      ]);
     },
   };
 }

@@ -1,6 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
-
 import type {
   Notification,
   NotificationList,
@@ -18,6 +16,9 @@ type StoredNotification = Notification & {
   dedupeKey: string | null;
   sessionId: string;
 };
+
+const DEFAULT_NOTIFICATION_LIST_LIMIT = 50;
+const MAX_NOTIFICATION_LIST_LIMIT = 100;
 
 type NotificationRow = {
   id: string;
@@ -40,7 +41,7 @@ export type CreateNotificationInput = {
 
 export interface NotificationService {
   createForSession(input: CreateNotificationInput): Promise<void>;
-  listForSession(sessionId: string): Promise<NotificationList>;
+  listForSession(sessionId: string, limit?: number): Promise<NotificationList>;
   markRead(
     sessionId: string,
     notificationId: string,
@@ -53,7 +54,9 @@ type NotificationServiceOptions = {
   pushTokens?: Pick<PushTokenService, 'listForSession'>;
 };
 
-export type NotificationQueryExecutor = Pick<Pool, 'query'>;
+export type NotificationQueryExecutor = {
+  query<T>(queryText: string, values?: unknown[]): Promise<{ rows: T[] }>;
+};
 
 export function createNoopNotificationService(): NotificationService {
   return {
@@ -111,8 +114,11 @@ export function createInMemoryNotificationService(
         pushDispatcher,
       );
     },
-    async listForSession(sessionId) {
-      const items = notificationsBySession.get(sessionId) ?? [];
+    async listForSession(sessionId, limit) {
+      const items = (notificationsBySession.get(sessionId) ?? []).slice(
+        0,
+        normalizeNotificationListLimit(limit),
+      );
 
       return {
         items: items.map(stripStoredNotificationFields),
@@ -161,7 +167,8 @@ export function createPostgresNotificationService(
         pushDispatcher,
       );
     },
-    async listForSession(sessionId) {
+    async listForSession(sessionId, limit) {
+      const normalizedLimit = normalizeNotificationListLimit(limit);
       const result = await executor.query<NotificationRow>(
         `
           select
@@ -176,8 +183,9 @@ export function createPostgresNotificationService(
           where device_session_id = $1
             and channel = 'in_app'
           order by created_at desc
+          limit $2
         `,
-        [sessionId],
+        [sessionId, normalizedLimit],
       );
       const items = result.rows.flatMap((row) => {
         const notification = tryMapNotificationRow(row);
@@ -321,6 +329,14 @@ function createNoopPushTokenLookup(): Pick<PushTokenService, 'listForSession'> {
       return [];
     },
   };
+}
+
+function normalizeNotificationListLimit(limit?: number) {
+  if (typeof limit !== 'number' || !Number.isFinite(limit) || limit < 1) {
+    return DEFAULT_NOTIFICATION_LIST_LIMIT;
+  }
+
+  return Math.min(Math.trunc(limit), MAX_NOTIFICATION_LIST_LIMIT);
 }
 
 async function deliverPushNotification(

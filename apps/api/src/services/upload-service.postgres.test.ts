@@ -10,7 +10,8 @@ const env = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
 });
 
 describe('createPostgresUploadService', () => {
@@ -243,5 +244,53 @@ describe('createPostgresUploadService', () => {
       ]),
     );
     expect(query).toHaveBeenCalledWith('commit');
+  });
+
+  it('resolves webhook uploads deterministically from passthrough before fallback ids', async () => {
+    const row = {
+      upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      device_session_id: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      mux_upload_id: 'mux-upload-123',
+      local_object_key: null,
+      upload_status: 'processing',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      upload_created_at: '2026-04-09T00:00:00.000Z',
+      upload_updated_at: '2026-04-09T00:00:00.000Z',
+      client_completed_at: '2026-04-09T00:00:05.000Z',
+      failure_code: null,
+      failure_message: null,
+      video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+      mux_asset_id: null,
+      mux_playback_id: null,
+      asset_status: 'processing',
+      ready_at: null,
+      visibility_state: 'shadow',
+    };
+    const query = vi
+      .fn<PoolClient['query']>()
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [row] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const service = createPostgresUploadService(env, pool);
+
+    const accepted = await service.processMuxWebhook({
+      type: 'video.asset.created',
+      data: {
+        id: 'asset-1',
+        upload_id: 'mux-upload-123',
+        passthrough: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+    });
+
+    expect(accepted).toBe(true);
+    expect(query.mock.calls[1]?.[0]).toContain('where ui.id = $1::uuid');
   });
 });

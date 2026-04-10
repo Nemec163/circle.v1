@@ -2,13 +2,16 @@ import type { PropsWithChildren } from 'react';
 import { useEffect } from 'react';
 
 import {
+  focusManager,
+  onlineManager,
   QueryClient,
   QueryClientProvider,
   useQueryClient,
 } from '@tanstack/react-query';
+import * as Network from 'expo-network';
 import { useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { mobileApiClient } from '../lib/circle-api-client';
 import { resolveNotificationHref } from '../lib/notification-deep-link';
@@ -20,6 +23,7 @@ import {
   extractNotificationDeepLink,
   extractNotificationId,
 } from '../lib/push-notifications';
+import { shouldRetryRequest } from '../lib/request-retry';
 import { recordingDraftStorage } from '../lib/recording-draft-storage';
 import { sessionStorage } from '../lib/session-storage';
 import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
@@ -28,7 +32,9 @@ import { useMobileShellStore } from '../store/mobile-shell-store';
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      retry: false,
+      retry: (failureCount, error) => shouldRetryRequest(failureCount, error),
+      refetchOnReconnect: true,
+      refetchOnWindowFocus: true,
     },
   },
 });
@@ -107,6 +113,46 @@ function ShellBootstrap({ children }: PropsWithChildren) {
   return children;
 }
 
+function QueryRuntimeBridge() {
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+
+    focusManager.setFocused(AppState.currentState === 'active');
+
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      focusManager.setFocused(nextState === 'active');
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS === 'web') {
+      return;
+    }
+
+    return onlineManager.setEventListener((setOnline) => {
+      void Network.getNetworkStateAsync().then((networkState) => {
+        setOnline(Boolean(networkState.isConnected));
+      });
+
+      const subscription = Network.addNetworkStateListener((networkState) => {
+        setOnline(Boolean(networkState.isConnected));
+      });
+
+      return () => {
+        subscription.remove();
+      };
+    });
+  }, []);
+
+  return null;
+}
+
 function NotificationBridge() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -173,6 +219,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <ShellBootstrap>
+        <QueryRuntimeBridge />
         <NotificationBridge />
         {children}
       </ShellBootstrap>

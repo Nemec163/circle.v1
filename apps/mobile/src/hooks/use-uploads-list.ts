@@ -26,7 +26,6 @@ export function useUploadsList(enabled = true) {
       persistedUploads.length > 0
         ? { items: persistedUploads.map(persistedUploadToStatus) }
         : undefined,
-    retry: false,
     queryFn: () => mobileApiClient.listUploads(),
     refetchInterval: 2_000,
   });

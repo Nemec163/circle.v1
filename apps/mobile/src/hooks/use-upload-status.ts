@@ -33,7 +33,6 @@ export function useUploadStatus(uploadId: string | null | undefined) {
     initialData: persistedUpload
       ? persistedUploadToStatus(persistedUpload)
       : undefined,
-    retry: false,
     queryFn: () => mobileApiClient.getUploadStatus(uploadId!),
     refetchInterval: (query) => {
       const status = query.state.data?.status;

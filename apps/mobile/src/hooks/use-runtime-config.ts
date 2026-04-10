@@ -7,7 +7,6 @@ export function useRuntimeConfig(enabled: boolean) {
   return useQuery({
     queryKey: ['runtime-config'],
     enabled,
-    retry: false,
     staleTime: 60_000,
     placeholderData: defaultRuntimeConfig,
     queryFn: () => mobileApiClient.getConfig(),

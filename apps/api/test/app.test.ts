@@ -12,12 +12,15 @@ const baseEnv = {
   API_BASE_URL: 'http://localhost:3001',
   CORS_ORIGINS: 'http://localhost:3000',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+  DATABASE_POOL_IDLE_TIMEOUT_MS: 30_000,
+  DATABASE_POOL_MAX: 4,
   REDIS_URL: 'redis://localhost:6379',
   MUX_TOKEN_ID: '',
   MUX_TOKEN_SECRET: '',
   MUX_WEBHOOK_SECRET: '',
   SENTRY_DSN: '',
-  ADMIN_SESSION_SECRET: 'test-secret',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   ADMIN_ALLOWED_GOOGLE_DOMAIN: '',
   ADMIN_ALLOWED_EMAILS: '',
   GOOGLE_CLIENT_ID: '',
@@ -104,6 +107,11 @@ describe('circle api', () => {
       'http://localhost:8081',
     );
     expect(config.headers.vary).toBe('Origin');
+    expect(config.headers['content-security-policy']).toContain(
+      "default-src 'none'",
+    );
+    expect(config.headers['x-content-type-options']).toBe('nosniff');
+    expect(config.headers['x-frame-options']).toBe('DENY');
 
     const preflight = await app.inject({
       method: 'OPTIONS',
@@ -117,12 +125,121 @@ describe('circle api', () => {
     expect(preflight.headers['access-control-allow-origin']).toBe(
       'http://localhost:8081',
     );
+    expect(preflight.headers['access-control-max-age']).toBe('600');
     expect(preflight.headers['access-control-allow-methods']).toContain(
       'OPTIONS',
     );
     expect(preflight.headers['access-control-allow-methods']).toContain('PUT');
 
     await app.close();
+  });
+
+  it('limits anonymous session creation bursts per client ip', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/session/anonymous',
+      });
+
+      expect(response.statusCode).toBe(201);
+    }
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toMatchObject({
+      error: {
+        code: 'RATE_LIMITED',
+        retryable: true,
+      },
+    });
+    expect(blocked.headers['retry-after']).toBeDefined();
+
+    await app.close();
+  });
+
+  it('does not trust spoofed x-forwarded-for headers for rate limiting', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/session/anonymous',
+        headers: {
+          'x-forwarded-for': `203.0.113.${attempt + 1}`,
+        },
+      });
+
+      expect(response.statusCode).toBe(201);
+    }
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+      headers: {
+        'x-forwarded-for': '198.51.100.99',
+      },
+    });
+
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.json()).toMatchObject({
+      error: {
+        code: 'RATE_LIMITED',
+      },
+    });
+
+    await app.close();
+  });
+
+  it('does not leak internal error details to clients', async () => {
+    const app = await buildApp({ env: baseEnv });
+    app.get('/boom', async () => {
+      throw new Error('database exploded');
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/boom',
+    });
+
+    expect(response.statusCode).toBe(500);
+    expect(response.json()).toEqual({
+      error: {
+        code: 'INTERNAL_SERVER_ERROR',
+        message: 'Unexpected server error.',
+        requestId: expect.any(String),
+        retryable: false,
+      },
+    });
+
+    await app.close();
+  });
+
+  it('rejects production startup with an unsafe admin secret', async () => {
+    await expect(
+      buildApp({
+        env: {
+          ...baseEnv,
+          NODE_ENV: 'production',
+          ADMIN_SESSION_SECRET: '',
+        },
+      }),
+    ).rejects.toThrow(/ADMIN_SESSION_SECRET/);
+
+    await expect(
+      buildApp({
+        env: {
+          ...baseEnv,
+          NODE_ENV: 'production',
+          ADMIN_SESSION_SECRET: 'short-admin-secret',
+        },
+      }),
+    ).rejects.toThrow(/ADMIN_SESSION_SECRET/);
   });
 
   it('serves feed items without immediate repeats for a session', async () => {

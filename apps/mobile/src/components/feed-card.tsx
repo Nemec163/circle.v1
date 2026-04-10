@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 
 import Constants from 'expo-constants';
 import { ImageBackground, StyleSheet, Text, View } from 'react-native';
@@ -12,12 +12,14 @@ import { supportsNativeFeedPlayback } from '../lib/video-runtime';
 type FeedCardProps = {
   item: FeedItem;
   shouldPlay: boolean;
+  shouldMountPlayer: boolean;
   useFallbackPlayback: boolean;
 };
 
 export function FeedCard({
   item,
   shouldPlay,
+  shouldMountPlayer,
   useFallbackPlayback,
 }: FeedCardProps) {
   const source = useFallbackPlayback
@@ -38,26 +40,22 @@ export function FeedCard({
             style={styles.video}
             imageStyle={styles.videoMask}
           >
-            {canUseNativePlayback ? (
-              <PlayableVideo
-                itemId={item.id}
-                shouldPlay={shouldPlay}
-                source={source}
-              />
-            ) : (
+            {canUseNativePlayback && shouldMountPlayer ? (
+              <PlayableVideo shouldPlay={shouldPlay} source={source} />
+            ) : !canUseNativePlayback ? (
               <ExpoGoPlaybackNotice />
+            ) : (
+              <PlaybackPlaceholder />
             )}
           </ImageBackground>
         ) : (
           <>
-            {canUseNativePlayback ? (
-              <PlayableVideo
-                itemId={item.id}
-                shouldPlay={shouldPlay}
-                source={source}
-              />
-            ) : (
+            {canUseNativePlayback && shouldMountPlayer ? (
+              <PlayableVideo shouldPlay={shouldPlay} source={source} />
+            ) : !canUseNativePlayback ? (
               <ExpoGoPlaybackNotice />
+            ) : (
+              <PlaybackPlaceholder />
             )}
           </>
         )}
@@ -80,58 +78,25 @@ export function FeedCard({
 }
 
 function PlayableVideo({
-  itemId,
   shouldPlay,
   source,
 }: {
-  itemId: string;
   shouldPlay: boolean;
   source: string | null;
 }) {
-  const playStartRef = useRef<number | null>(null);
-  const hasRenderedFirstFrame = useRef(false);
   const player = useVideoPlayer(source);
 
   useEffect(() => {
     player.loop = true;
     player.muted = false;
-
-    if (shouldPlay) {
-      player.play();
-    }
-  }, [player, shouldPlay]);
-
-  useEffect(() => {
-    const statusSubscription = player.addListener?.('statusChange', (event) => {
-      if (!hasRenderedFirstFrame.current) {
-        return;
-      }
-
-      if (event.status === 'loading') {
-        playStartRef.current = Date.now();
-        return;
-      }
-
-      if (event.status === 'readyToPlay' && playStartRef.current) {
-        console.info('[feed-performance]', {
-          metric: 'rebufferMs',
-          videoId: itemId,
-          value: Date.now() - playStartRef.current,
-        });
-        playStartRef.current = null;
-      }
-    });
-
-    return () => {
-      statusSubscription?.remove();
-    };
-  }, [itemId, player]);
+  }, [player]);
 
   useEffect(() => {
     if (shouldPlay) {
-      playStartRef.current = Date.now();
       player.play();
-      return;
+      return () => {
+        player.pause();
+      };
     }
 
     player.pause();
@@ -144,20 +109,15 @@ function PlayableVideo({
       nativeControls={false}
       allowsVideoFrameAnalysis={false}
       contentFit="cover"
-      onFirstFrameRender={() => {
-        if (!playStartRef.current) {
-          return;
-        }
-
-        hasRenderedFirstFrame.current = true;
-        console.info('[feed-performance]', {
-          metric: 'ttffMs',
-          videoId: itemId,
-          value: Date.now() - playStartRef.current,
-          source,
-        });
-      }}
     />
+  );
+}
+
+function PlaybackPlaceholder() {
+  return (
+    <View style={styles.posterFallback}>
+      <Text style={styles.posterFallbackText}>Video ready</Text>
+    </View>
   );
 }
 

@@ -15,7 +15,8 @@ const env = loadApiEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   MUX_TOKEN_ID: 'mux-token-id',
   MUX_TOKEN_SECRET: 'mux-token-secret',
 });

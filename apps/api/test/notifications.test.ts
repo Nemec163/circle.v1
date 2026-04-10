@@ -14,7 +14,8 @@ const env = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   MUX_WEBHOOK_SECRET: 'mux-webhook-secret',
   SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
   SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
@@ -179,6 +180,7 @@ describe('notification routes', () => {
       url: `/v1/uploads/${uploadId}/stub-upload`,
       payload: Buffer.from('video-bytes'),
       headers: {
+        authorization: `Bearer ${token}`,
         'content-type': 'video/quicktime',
       },
     });
@@ -214,6 +216,80 @@ describe('notification routes', () => {
           deepLink: `circle://upload/${uploadId}`,
         },
       ],
+    });
+  });
+
+  it('does not let another session mark a notification as read', async () => {
+    const services = createAppServices(env);
+    const pushDispatcher = {
+      sendNotification: vi.fn().mockResolvedValue(undefined),
+    };
+    services.notifications = createInMemoryNotificationService({
+      pushDispatcher,
+      pushTokens: services.pushTokens,
+    });
+    services.uploads = createUploadService(env, {
+      notifications: services.notifications,
+      provider: {
+        async createUpload(uploadId) {
+          return {
+            provider: 'mux',
+            providerUploadId: `mux-upload-${uploadId}`,
+            uploadUrl: `https://storage.mux.test/${uploadId}`,
+            expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          };
+        },
+      },
+    });
+    app = await buildApp({ env, services });
+
+    const ownerToken = await createSessionToken(app);
+    const attackerToken = await createSessionToken(app);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    const { uploadId } = created.json();
+    const payload = JSON.stringify({
+      type: 'video.asset.ready',
+      data: {
+        id: 'asset-1',
+        upload_id: `mux-upload-${uploadId}`,
+        passthrough: uploadId,
+        playback_ids: [{ id: 'playback-1', policy: 'public' }],
+      },
+    });
+
+    const webhook = await app.inject({
+      method: 'POST',
+      url: '/v1/webhooks/mux',
+      headers: {
+        'content-type': 'application/json',
+        'mux-signature': signMuxPayload(payload, env.MUX_WEBHOOK_SECRET),
+      },
+      payload,
+    });
+
+    expect(webhook.statusCode).toBe(202);
+
+    const ownerNotifications = await app.inject({
+      method: 'GET',
+      url: '/v1/notifications',
+      headers: { authorization: `Bearer ${ownerToken}` },
+    });
+    const notificationId = ownerNotifications.json().items[0].id as string;
+    const attack = await app.inject({
+      method: 'POST',
+      url: `/v1/notifications/${notificationId}/read`,
+      headers: { authorization: `Bearer ${attackerToken}` },
+    });
+
+    expect(attack.statusCode).toBe(404);
+    expect(attack.json()).toMatchObject({
+      error: {
+        code: 'NOTIFICATION_NOT_FOUND',
+      },
     });
   });
 
@@ -283,6 +359,37 @@ describe('notification routes', () => {
           deepLink: `circle://upload/${uploadId}`,
         },
       ],
+    });
+  });
+
+  it('rejects malformed notification query params and ids', async () => {
+    app = await buildApp({ env });
+    const token = await createSessionToken(app);
+
+    const invalidList = await app.inject({
+      method: 'GET',
+      url: '/v1/notifications?limit=0',
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(invalidList.statusCode).toBe(400);
+    expect(invalidList.json()).toMatchObject({
+      error: {
+        code: 'NOTIFICATION_LIMIT_INVALID',
+      },
+    });
+
+    const invalidRead = await app.inject({
+      method: 'POST',
+      url: '/v1/notifications/not-a-uuid/read',
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(invalidRead.statusCode).toBe(400);
+    expect(invalidRead.json()).toMatchObject({
+      error: {
+        code: 'NOTIFICATION_ID_INVALID',
+      },
     });
   });
 });

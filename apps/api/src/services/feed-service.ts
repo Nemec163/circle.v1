@@ -1,5 +1,6 @@
 import { createDatabasePool } from '../db/client.js';
 import { createRedisConnection } from '../queue/connection.js';
+import type { Pool } from 'pg';
 
 import type { ApiEnv } from '@circle/config';
 import type {
@@ -16,6 +17,10 @@ const LAST_ITEM_PREFIX = 'session:last-item:';
 const SEEN_TTL_SECONDS = 24 * 60 * 60;
 const FEED_POOL_TTL_SECONDS = 60;
 const FEED_POOL_TTL_MS = FEED_POOL_TTL_SECONDS * 1_000;
+const FEED_DATABASE_RETRY_MS = 30_000;
+const MAX_FALLBACK_SEEN_ITEMS = FEED_LOOKUP_LIMIT * 4;
+const MAX_FALLBACK_SESSION_STATES = 1_024;
+const SESSION_STATE_TTL_MS = SEEN_TTL_SECONDS * 1_000;
 const DEFAULT_CREATOR = {
   id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
   displayName: 'circle seed',
@@ -28,9 +33,17 @@ const defaultSeedIds = [
 ] as const;
 
 type FeedServiceOptions = {
+  database?: Pick<Pool, 'query'>;
   now?: () => Date;
   cache?: FeedCacheAdapter;
   loadDatabaseInventory?: () => Promise<FeedItem[]>;
+};
+
+type FallbackSessionState = {
+  expiresAt: number;
+  lastServedId: string | null;
+  seen: Set<string>;
+  updatedAt: number;
 };
 
 export interface FeedService {
@@ -59,8 +72,13 @@ export function createFeedService(
   const now = options.now ?? (() => new Date());
   const seedInventory = createSeedInventory(env, now);
   const cache = options.cache ?? createDefaultFeedCache(env);
-  const loadDatabaseInventory =
-    options.loadDatabaseInventory ?? createDatabaseInventoryLoader(env, now);
+  const databaseInventoryLoader =
+    options.loadDatabaseInventory === undefined
+      ? createDatabaseInventoryLoader(env, now, options.database)
+      : {
+          close: async () => undefined,
+          load: options.loadDatabaseInventory,
+        };
 
   return {
     async getList(sessionId) {
@@ -90,7 +108,7 @@ export function createFeedService(
       };
     },
     async getLiveInventory() {
-      return await loadDatabaseInventory();
+      return await databaseInventoryLoader.load();
     },
     async getInventory() {
       const cachedPool = await cache.getPool();
@@ -98,7 +116,7 @@ export function createFeedService(
         return cachedPool;
       }
 
-      const databaseInventory = await loadDatabaseInventory();
+      const databaseInventory = await databaseInventoryLoader.load();
       const inventory = mergeInventory(databaseInventory, seedInventory);
 
       if (inventory.length > 0) {
@@ -143,8 +161,8 @@ export function createFeedService(
         emptyReason: null,
       };
     },
-    close() {
-      return cache.close();
+    async close() {
+      await Promise.all([cache.close(), databaseInventoryLoader.close()]);
     },
   };
 }
@@ -273,66 +291,79 @@ function hashSessionId(sessionId: string) {
   return hash;
 }
 
-function createDatabaseInventoryLoader(env: ApiEnv, now: () => Date) {
-  const pool = createDatabasePool(env.DATABASE_URL);
-  let databaseAvailable = true;
+function createDatabaseInventoryLoader(
+  env: ApiEnv,
+  now: () => Date,
+  database?: Pick<Pool, 'query'>,
+) {
+  const ownedPool = database ? null : createDatabasePool(env.DATABASE_URL);
+  const executor = database ?? ownedPool;
+  let nextRetryAt = 0;
 
-  return async () => {
-    if (!databaseAvailable) {
-      return [];
-    }
+  return {
+    async load() {
+      if (!executor) {
+        return [];
+      }
 
-    try {
-      const result = await pool.query<{
-        id: string;
-        mux_playback_id: string;
-        duration_seconds: number | null;
-        published_at: string | null;
-      }>(
-        `
-          select
-            va.id,
-            va.mux_playback_id,
-            va.duration_seconds,
-            vv.published_at
-          from video_asset va
-          inner join video_visibility vv on vv.video_asset_id = va.id
-          where va.status = 'ready'
-            and vv.state = 'eligible'
-            and va.mux_playback_id is not null
-          order by coalesce(vv.published_at, va.ready_at, va.created_at) desc
-          limit $1
-        `,
-        [FEED_LOOKUP_LIMIT],
-      );
+      if (nextRetryAt > Date.now()) {
+        return [];
+      }
 
-      return result.rows.map((row) => ({
-        id: row.id,
-        playbackId: row.mux_playback_id,
-        playbackUrl: `https://stream.mux.com/${row.mux_playback_id}.m3u8`,
-        fallbackPlaybackUrl: `https://stream.mux.com/${row.mux_playback_id}/high.mp4`,
-        posterUrl: `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`,
-        caption: 'Fresh from the circle.',
-        durationSeconds: row.duration_seconds ?? 15,
-        creator: {
-          id: 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6',
-          displayName: 'circle',
-        },
-        publishedAt: row.published_at ?? now().toISOString(),
-      }));
-    } catch {
-      databaseAvailable = false;
-      await pool.end().catch(() => undefined);
-      return [];
-    }
+      try {
+        const result = await executor.query<{
+          id: string;
+          mux_playback_id: string;
+          duration_seconds: number | null;
+          published_at: string | null;
+        }>(
+          `
+            select
+              va.id,
+              va.mux_playback_id,
+              va.duration_seconds,
+              vv.published_at
+            from video_asset va
+            inner join video_visibility vv on vv.video_asset_id = va.id
+            where va.status = 'ready'
+              and vv.state = 'eligible'
+              and va.mux_playback_id is not null
+            order by coalesce(vv.published_at, va.ready_at, va.created_at) desc
+            limit $1
+          `,
+          [FEED_LOOKUP_LIMIT],
+        );
+        nextRetryAt = 0;
+
+        return result.rows.map((row) => ({
+          id: row.id,
+          playbackId: row.mux_playback_id,
+          playbackUrl: `https://stream.mux.com/${row.mux_playback_id}.m3u8`,
+          fallbackPlaybackUrl: `https://stream.mux.com/${row.mux_playback_id}/high.mp4`,
+          posterUrl: `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`,
+          caption: 'Fresh from the circle.',
+          durationSeconds: row.duration_seconds ?? 15,
+          creator: {
+            id: 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6',
+            displayName: 'circle',
+          },
+          publishedAt: row.published_at ?? now().toISOString(),
+        }));
+      } catch {
+        nextRetryAt = Date.now() + FEED_DATABASE_RETRY_MS;
+        return [];
+      }
+    },
+    async close() {
+      await ownedPool?.end().catch(() => undefined);
+    },
   };
 }
 
 function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
   const redis = createRedisConnection(env.REDIS_URL);
   const memoryPool: FeedItem[] = [];
-  const seenBySession = new Map<string, Set<string>>();
-  const lastServedBySession = new Map<string, string>();
+  const sessionStateBySessionId = new Map<string, FallbackSessionState>();
   let memoryPoolPrimedAt = 0;
   let redisState: 'unknown' | 'ready' | 'unavailable' = 'unknown';
 
@@ -370,6 +401,52 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
     }
 
     return redis;
+  };
+
+  const pruneSessionState = (currentTime = Date.now()) => {
+    for (const [sessionId, state] of sessionStateBySessionId.entries()) {
+      if (state.expiresAt <= currentTime) {
+        sessionStateBySessionId.delete(sessionId);
+      }
+    }
+
+    while (sessionStateBySessionId.size > MAX_FALLBACK_SESSION_STATES) {
+      const oldestEntry = [...sessionStateBySessionId.entries()].reduce(
+        (oldest, entry) =>
+          oldest === null || entry[1].updatedAt < oldest[1].updatedAt
+            ? entry
+            : oldest,
+        null as [string, FallbackSessionState] | null,
+      );
+
+      if (!oldestEntry) {
+        break;
+      }
+
+      sessionStateBySessionId.delete(oldestEntry[0]);
+    }
+  };
+
+  const getSessionState = (sessionId: string) => {
+    const currentTime = Date.now();
+    pruneSessionState(currentTime);
+
+    const existingState = sessionStateBySessionId.get(sessionId);
+    if (existingState) {
+      existingState.updatedAt = currentTime;
+      existingState.expiresAt = currentTime + SESSION_STATE_TTL_MS;
+      return existingState;
+    }
+
+    const nextState = {
+      expiresAt: currentTime + SESSION_STATE_TTL_MS,
+      lastServedId: null,
+      seen: new Set<string>(),
+      updatedAt: currentTime,
+    };
+    sessionStateBySessionId.set(sessionId, nextState);
+    pruneSessionState(currentTime);
+    return nextState;
   };
 
   return {
@@ -429,7 +506,7 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
         );
       }
 
-      return new Set(seenBySession.get(sessionId) ?? []);
+      return new Set(getSessionState(sessionId).seen);
     },
     async getLastServedId(sessionId) {
       const redisClient = await getRedis();
@@ -437,7 +514,7 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
         return await redisClient.get(`${LAST_ITEM_PREFIX}${sessionId}`);
       }
 
-      return lastServedBySession.get(sessionId) ?? null;
+      return getSessionState(sessionId).lastServedId;
     },
     async markServed(sessionId, itemId) {
       const redisClient = await getRedis();
@@ -456,10 +533,20 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
         return;
       }
 
-      const currentSeen = new Set(seenBySession.get(sessionId) ?? []);
-      currentSeen.add(itemId);
-      seenBySession.set(sessionId, currentSeen);
-      lastServedBySession.set(sessionId, itemId);
+      const sessionState = getSessionState(sessionId);
+      sessionState.seen.delete(itemId);
+      sessionState.seen.add(itemId);
+      sessionState.lastServedId = itemId;
+
+      while (sessionState.seen.size > MAX_FALLBACK_SEEN_ITEMS) {
+        const oldestSeenItem = sessionState.seen.values().next().value;
+
+        if (!oldestSeenItem) {
+          break;
+        }
+
+        sessionState.seen.delete(oldestSeenItem);
+      }
     },
     async close() {
       if (redisState === 'ready') {

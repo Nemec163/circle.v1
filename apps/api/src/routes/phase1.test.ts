@@ -10,7 +10,8 @@ const seededEnv = loadEnv({
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
-  ADMIN_SESSION_SECRET: 'change-me',
+  ADMIN_SESSION_SECRET:
+    '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
   SEED_VIDEO_ONE_URL: 'https://example.com/one.m3u8',
   SEED_VIDEO_ONE_POSTER_URL: 'https://example.com/one.jpg',
   SEED_VIDEO_TWO_URL: 'https://example.com/two.m3u8',
@@ -133,7 +134,8 @@ describe('phase 1 API routes', () => {
       API_BASE_URL: 'http://localhost:3001',
       DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
       REDIS_URL: 'redis://localhost:6391',
-      ADMIN_SESSION_SECRET: 'change-me',
+      ADMIN_SESSION_SECRET:
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     });
     const services = createAppServices(env);
     services.feed = createFeedService(env, {

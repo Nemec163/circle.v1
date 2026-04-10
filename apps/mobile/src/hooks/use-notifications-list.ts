@@ -9,7 +9,6 @@ export function useNotificationsList(enabled = true) {
   return useQuery({
     queryKey: ['notifications', sessionToken],
     enabled: enabled && Boolean(sessionToken),
-    retry: false,
     staleTime: 15_000,
     queryFn: () => mobileApiClient.listNotifications(),
   });

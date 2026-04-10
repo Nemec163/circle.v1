@@ -1,6 +1,9 @@
 import { NextResponse } from 'next/server';
 
-import { ADMIN_SESSION_COOKIE } from '../../../../src/auth';
+import {
+  ADMIN_SESSION_COOKIE,
+  shouldUseSecureAdminCookie,
+} from '../../../../src/auth';
 
 export async function POST(request: Request) {
   const response = NextResponse.redirect(new URL('/sign-in', request.url));
@@ -10,7 +13,7 @@ export async function POST(request: Request) {
     value: '',
     httpOnly: true,
     sameSite: 'lax',
-    secure: false,
+    secure: shouldUseSecureAdminCookie(request),
     path: '/',
     maxAge: 0,
   });

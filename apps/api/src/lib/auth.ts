@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { createErrorEnvelope, getRequestId } from './error-envelope.js';
@@ -6,6 +7,11 @@ import type { AppServices } from '../services/app-services.js';
 const bearerPrefix = 'Bearer ';
 const adminSecretHeader = 'x-circle-admin-secret';
 const adminActorHeader = 'x-circle-admin-actor';
+const unsafeAdminSecrets = new Set([
+  '',
+  'change-me',
+  'circle-admin-stub-secret',
+]);
 
 export function getBearerToken(request: FastifyRequest): string | null {
   const authorization = request.headers.authorization;
@@ -77,11 +83,13 @@ export function requireAdmin(
   reply: FastifyReply,
 ) {
   const secret = request.headers[adminSecretHeader];
+  const configuredSecret = request.server.env.ADMIN_SESSION_SECRET;
 
   if (
     typeof secret !== 'string' ||
     secret.length === 0 ||
-    secret !== request.server.env.ADMIN_SESSION_SECRET
+    !isSafeAdminSessionSecret(configuredSecret) ||
+    !timingSafeSecretEqual(secret, configuredSecret)
   ) {
     reply
       .status(401)
@@ -105,4 +113,19 @@ export function requireAdmin(
   return {
     actorId,
   };
+}
+
+export function isSafeAdminSessionSecret(secret: string | null | undefined) {
+  const normalizedSecret = secret?.trim() ?? '';
+
+  return (
+    normalizedSecret.length >= 32 && !unsafeAdminSecrets.has(normalizedSecret)
+  );
+}
+
+function timingSafeSecretEqual(input: string, secret: string) {
+  const inputDigest = createHash('sha256').update(input).digest();
+  const secretDigest = createHash('sha256').update(secret).digest();
+
+  return timingSafeEqual(inputDigest, secretDigest);
 }
