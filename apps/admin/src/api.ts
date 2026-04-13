@@ -132,8 +132,16 @@ function getAdminSecret() {
   return secret;
 }
 
+export function getAdminApiBaseUrl() {
+  return (
+    process.env.ADMIN_API_BASE_URL ??
+    process.env.NEXT_PUBLIC_API_BASE_URL ??
+    DEFAULT_API_BASE_URL
+  );
+}
+
 function getApiBaseUrl() {
-  return process.env.NEXT_PUBLIC_API_BASE_URL ?? DEFAULT_API_BASE_URL;
+  return getAdminApiBaseUrl();
 }
 
 function parseErrorMessage(payload: unknown) {

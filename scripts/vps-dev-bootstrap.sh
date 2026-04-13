@@ -4,6 +4,7 @@ set -euo pipefail
 
 DEPLOY_USER="${DEPLOY_USER:-circle}"
 APP_ROOT="${APP_ROOT:-/opt/circle.v1}"
+SSH_PORT="${SSH_PORT:-22}"
 API_PORT="${API_PORT:-3001}"
 ADMIN_PORT="${ADMIN_PORT:-3000}"
 
@@ -49,7 +50,7 @@ install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_ROOT"
 install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_ROOT/releases"
 install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_ROOT/shared"
 
-ufw allow OpenSSH
+ufw allow "${SSH_PORT}/tcp"
 ufw allow "${API_PORT}/tcp"
 ufw allow "${ADMIN_PORT}/tcp"
 ufw --force enable
@@ -57,4 +58,5 @@ ufw --force enable
 echo "Bootstrap complete."
 echo "Deploy user: $DEPLOY_USER"
 echo "App root: $APP_ROOT"
+echo "SSH port: $SSH_PORT"
 echo "Exposed ports: $API_PORT (api), $ADMIN_PORT (admin)"

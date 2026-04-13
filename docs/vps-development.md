@@ -77,7 +77,6 @@ pnpm dev:vps:smoke
 Expected surfaces:
 
 - API health: `http://127.0.0.1:<VPS_API_PORT>/health`
-- API readiness: `http://127.0.0.1:<VPS_API_PORT>/ready`
 - Runtime config: `http://127.0.0.1:<VPS_API_PORT>/v1/config`
 - Admin sign-in: `http://127.0.0.1:<VPS_ADMIN_PORT>/sign-in`
 

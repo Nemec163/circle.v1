@@ -35,11 +35,6 @@ describe('vps dev helpers', () => {
         url: 'http://127.0.0.1:3301/health',
       },
       {
-        label: 'API readiness',
-        method: 'GET',
-        url: 'http://127.0.0.1:3301/ready',
-      },
-      {
         label: 'Runtime config',
         method: 'GET',
         url: 'http://127.0.0.1:3301/v1/config',

@@ -82,13 +82,46 @@ compose() {
     "$@"
 }
 
+wait_service_healthy() {
+  local service="$1"
+  local attempts="${2:-60}"
+  local delay_seconds="${3:-2}"
+  local attempt=1
+
+  while [ "$attempt" -le "$attempts" ]; do
+    local container_id=""
+    local status=""
+
+    container_id="$(compose ps -q "$service" | tr -d '\n')"
+
+    if [ -n "$container_id" ]; then
+      status="$(
+        docker inspect \
+          --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' \
+          "$container_id" 2>/dev/null || true
+      )"
+
+      if [ "$status" = "healthy" ]; then
+        return 0
+      fi
+    fi
+
+    sleep "$delay_seconds"
+    attempt=$((attempt + 1))
+  done
+
+  echo "Timed out waiting for $service to become healthy" >&2
+  exit 1
+}
+
 compose build api worker admin
 compose up -d postgres redis
+wait_service_healthy postgres
+wait_service_healthy redis
 compose run --rm --no-deps api pnpm --filter @circle/api migrate
 compose up -d api worker admin
 
 wait_http_ok "API health" "http://127.0.0.1:${API_PORT}/health"
-wait_http_ok "API readiness" "http://127.0.0.1:${API_PORT}/ready"
 wait_http_ok "Runtime config" "http://127.0.0.1:${API_PORT}/v1/config"
 wait_http_ok "Admin sign-in" "http://127.0.0.1:${ADMIN_PORT}/sign-in"
 

@@ -81,11 +81,6 @@ export function buildVpsSmokeTargets(env) {
       url: `http://127.0.0.1:${apiPort}/health`,
     },
     {
-      label: 'API readiness',
-      method: 'GET',
-      url: `http://127.0.0.1:${apiPort}/ready`,
-    },
-    {
       label: 'Runtime config',
       method: 'GET',
       url: `http://127.0.0.1:${apiPort}/v1/config`,
@@ -186,6 +181,37 @@ async function runCommand(command, args, options = {}) {
   }
 }
 
+async function runCommandCapture(command, args, options = {}) {
+  const child = spawn(command, args, {
+    cwd: ROOT_DIR,
+    env: options.env ?? process.env,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  let stdout = '';
+  let stderr = '';
+
+  child.stdout?.on('data', (chunk) => {
+    stdout += String(chunk);
+  });
+  child.stderr?.on('data', (chunk) => {
+    stderr += String(chunk);
+  });
+
+  const result = await waitForExit(child);
+
+  if (result.code !== 0) {
+    throw new Error(
+      stderr.trim() ||
+        `${command} ${args.join(' ')} exited with code ${String(result.code)}`,
+    );
+  }
+
+  return {
+    stderr,
+    stdout,
+  };
+}
+
 async function detectComposeCommand() {
   const candidates = [
     { command: 'docker', args: ['compose'] },
@@ -221,12 +247,48 @@ async function runComposeCommand(composeArgs, options = {}) {
   );
 }
 
+async function waitForServiceHealthy(service, timeoutMs = 60_000) {
+  const compose = await detectComposeCommand();
+  const baseArgs = ['-f', VPS_COMPOSE_FILE, '--env-file', VPS_ENV_FILE];
+  const deadline = Date.now() + timeoutMs;
+
+  while (Date.now() < deadline) {
+    const ps = await runCommandCapture(compose.command, [
+      ...compose.args,
+      ...baseArgs,
+      'ps',
+      '-q',
+      service,
+    ]);
+    const containerId = ps.stdout.trim();
+
+    if (containerId) {
+      const inspect = await runCommandCapture('docker', [
+        'inspect',
+        '--format',
+        '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}',
+        containerId,
+      ]);
+
+      if (inspect.stdout.trim() === 'healthy') {
+        return;
+      }
+    }
+
+    await delay(1_000);
+  }
+
+  throw new Error(`Timed out waiting for ${service} to become healthy`);
+}
+
 async function buildImages() {
   await runComposeCommand(['build', 'api', 'worker', 'admin']);
 }
 
 async function startStatefulServices() {
   await runComposeCommand(['up', '-d', 'postgres', 'redis']);
+  await waitForServiceHealthy('postgres');
+  await waitForServiceHealthy('redis');
 }
 
 async function runMigrations() {

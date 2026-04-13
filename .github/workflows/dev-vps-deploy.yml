@@ -57,6 +57,7 @@ jobs:
       - name: Prepare SSH assets
         env:
           DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
+          DEV_VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
           DEV_VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
           DEV_VPS_ENV_FILE: ${{ secrets.DEV_VPS_ENV_FILE }}
@@ -66,7 +67,12 @@ jobs:
           chmod 700 "$HOME/.ssh"
           printf '%s\n' "$DEV_VPS_SSH_KEY" > "$HOME/.ssh/dev_vps"
           chmod 600 "$HOME/.ssh/dev_vps"
-          ssh-keyscan -p "${DEV_VPS_PORT:-22}" -H "$DEV_VPS_HOST" >> "$HOME/.ssh/known_hosts"
+          if [ -z "$DEV_VPS_KNOWN_HOSTS" ]; then
+            echo "DEV_VPS_KNOWN_HOSTS is required." >&2
+            exit 1
+          fi
+          printf '%s\n' "$DEV_VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/known_hosts"
           printf '%s' "$DEV_VPS_ENV_FILE" > /tmp/circle-vps-dev.env
 
       - name: Pack release
@@ -97,6 +103,7 @@ jobs:
 
       - name: Deploy on VPS
         env:
+          DEV_VPS_APP_ROOT: ${{ secrets.DEV_VPS_APP_ROOT }}
           DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
           DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
           DEV_VPS_SSH_USER: ${{ secrets.DEV_VPS_SSH_USER }}
@@ -105,7 +112,7 @@ jobs:
           set -euo pipefail
           ssh -i "$HOME/.ssh/dev_vps" -p "${DEV_VPS_PORT:-22}" "$DEV_VPS_SSH_USER@$DEV_VPS_HOST" "
             set -euo pipefail
-            APP_ROOT=/opt/circle.v1
+            APP_ROOT=${DEV_VPS_APP_ROOT:-/opt/circle.v1}
             RELEASE_DIR=\$APP_ROOT/releases/$GITHUB_SHA
             rm -rf \"\$RELEASE_DIR\"
             mkdir -p \"\$RELEASE_DIR\" \"\$APP_ROOT/shared\"
