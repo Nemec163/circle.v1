@@ -305,7 +305,14 @@ async function runMigrations() {
 }
 
 async function startAppServices() {
-  await runComposeCommand(['up', '-d', 'api', 'worker', 'admin']);
+  await runComposeCommand([
+    'up',
+    '-d',
+    '--force-recreate',
+    'api',
+    'worker',
+    'admin',
+  ]);
 }
 
 async function runSmokeChecks() {
