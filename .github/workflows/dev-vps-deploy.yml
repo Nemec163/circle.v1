@@ -1,0 +1,121 @@
+name: dev-vps-deploy
+
+on:
+  push:
+    branches:
+      - dev
+  workflow_dispatch:
+
+concurrency:
+  group: dev-vps-deploy
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Validate workspace
+        run: pnpm validate
+
+      - name: Validate migrations
+        run: pnpm validate:migrations
+
+      - name: Build admin
+        run: pnpm --filter @circle/admin build
+
+  deploy:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare SSH assets
+        env:
+          DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
+          DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
+          DEV_VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
+          DEV_VPS_ENV_FILE: ${{ secrets.DEV_VPS_ENV_FILE }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.ssh"
+          chmod 700 "$HOME/.ssh"
+          printf '%s\n' "$DEV_VPS_SSH_KEY" > "$HOME/.ssh/dev_vps"
+          chmod 600 "$HOME/.ssh/dev_vps"
+          ssh-keyscan -p "${DEV_VPS_PORT:-22}" -H "$DEV_VPS_HOST" >> "$HOME/.ssh/known_hosts"
+          printf '%s' "$DEV_VPS_ENV_FILE" > /tmp/circle-vps-dev.env
+
+      - name: Pack release
+        run: |
+          set -euo pipefail
+          tar \
+            --exclude=.git \
+            --exclude=node_modules \
+            --exclude=.next \
+            --exclude=dist \
+            --exclude=coverage \
+            -czf /tmp/circle-vps-dev-release.tgz \
+            .
+
+      - name: Upload release bundle
+        env:
+          DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
+          DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
+          DEV_VPS_SSH_USER: ${{ secrets.DEV_VPS_SSH_USER }}
+        run: |
+          set -euo pipefail
+          scp -i "$HOME/.ssh/dev_vps" -P "${DEV_VPS_PORT:-22}" \
+            /tmp/circle-vps-dev-release.tgz \
+            "$DEV_VPS_SSH_USER@$DEV_VPS_HOST:/tmp/circle-vps-dev-release.tgz"
+          scp -i "$HOME/.ssh/dev_vps" -P "${DEV_VPS_PORT:-22}" \
+            /tmp/circle-vps-dev.env \
+            "$DEV_VPS_SSH_USER@$DEV_VPS_HOST:/tmp/circle-vps-dev.env"
+
+      - name: Deploy on VPS
+        env:
+          DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
+          DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
+          DEV_VPS_SSH_USER: ${{ secrets.DEV_VPS_SSH_USER }}
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          ssh -i "$HOME/.ssh/dev_vps" -p "${DEV_VPS_PORT:-22}" "$DEV_VPS_SSH_USER@$DEV_VPS_HOST" "
+            set -euo pipefail
+            APP_ROOT=/opt/circle.v1
+            RELEASE_DIR=\$APP_ROOT/releases/$GITHUB_SHA
+            rm -rf \"\$RELEASE_DIR\"
+            mkdir -p \"\$RELEASE_DIR\" \"\$APP_ROOT/shared\"
+            tar -xzf /tmp/circle-vps-dev-release.tgz -C \"\$RELEASE_DIR\"
+            mv /tmp/circle-vps-dev.env \"\$APP_ROOT/shared/.env.vps.dev\"
+            ln -sfn \"\$APP_ROOT/shared/.env.vps.dev\" \"\$RELEASE_DIR/.env.vps.dev\"
+            ln -sfn \"\$RELEASE_DIR\" \"\$APP_ROOT/current\"
+            chmod +x \"\$APP_ROOT/current/scripts/vps-dev-deploy.sh\"
+            cd \"\$APP_ROOT/current\"
+            ./scripts/vps-dev-deploy.sh
+            rm -f /tmp/circle-vps-dev-release.tgz
+            ls -1dt \"\$APP_ROOT\"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf --
+          "

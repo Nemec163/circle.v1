@@ -1,0 +1,10 @@
+.git
+.omx
+node_modules
+apps/*/node_modules
+packages/*/node_modules
+dist
+.next
+.expo
+coverage
+*.log

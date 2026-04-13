@@ -82,6 +82,9 @@ importers:
       drizzle-kit:
         specifier: ^0.31.4
         version: 0.31.10
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
 
   apps/mobile:
     dependencies:
@@ -150,6 +153,8 @@ importers:
         specifier: ^19.2.5
         version: 19.2.14
 
+  apps/shared: {}
+
   apps/worker:
     dependencies:
       '@circle/config':
@@ -165,6 +170,9 @@ importers:
       '@types/pg':
         specifier: ^8.15.5
         version: 8.20.0
+      tsx:
+        specifier: ^4.21.0
+        version: 4.21.0
 
   packages/api-client:
     dependencies:
