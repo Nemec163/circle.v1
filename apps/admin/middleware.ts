@@ -3,6 +3,7 @@ import type { NextRequest } from 'next/server';
 
 import {
   ADMIN_SESSION_COOKIE,
+  buildAdminRedirectUrl,
   readAdminSessionCookie,
   sanitizeAdminRedirectPath,
 } from './src/auth';
@@ -28,7 +29,7 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
-  const signInUrl = new URL('/sign-in', request.url);
+  const signInUrl = buildAdminRedirectUrl(request, '/sign-in');
   signInUrl.searchParams.set(
     'next',
     sanitizeAdminRedirectPath(`${pathname}${request.nextUrl.search}`),

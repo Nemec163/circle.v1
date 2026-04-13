@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 
 import {
   ADMIN_SESSION_COOKIE,
+  buildAdminRedirectUrl,
   createAdminSessionCookieValue,
   isStubAuthEnabled,
   normalizeAdminEmail,
@@ -36,7 +37,9 @@ export async function POST(request: Request) {
   const redirectTarget = sanitizeAdminRedirectPath(
     String(formData.get('next') ?? ''),
   );
-  const response = NextResponse.redirect(new URL(redirectTarget, request.url));
+  const response = NextResponse.redirect(
+    buildAdminRedirectUrl(request, redirectTarget),
+  );
 
   response.cookies.set({
     name: ADMIN_SESSION_COOKIE,

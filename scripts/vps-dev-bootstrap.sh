@@ -16,7 +16,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 
 apt-get update
-apt-get install -y ca-certificates curl git gnupg tar ufw
+apt-get install -y ca-certificates caddy curl git gnupg tar ufw
 
 install -m 0755 -d /etc/apt/keyrings
 if [ ! -f /etc/apt/keyrings/docker.asc ]; then
@@ -51,12 +51,13 @@ install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_ROOT/releases"
 install -d -m 0755 -o "$DEPLOY_USER" -g "$DEPLOY_USER" "$APP_ROOT/shared"
 
 ufw allow "${SSH_PORT}/tcp"
-ufw allow "${API_PORT}/tcp"
-ufw allow "${ADMIN_PORT}/tcp"
+ufw allow 80/tcp
+ufw allow 443/tcp
 ufw --force enable
 
 echo "Bootstrap complete."
 echo "Deploy user: $DEPLOY_USER"
 echo "App root: $APP_ROOT"
 echo "SSH port: $SSH_PORT"
-echo "Exposed ports: $API_PORT (api), $ADMIN_PORT (admin)"
+echo "Loopback-only ports: $API_PORT (api), $ADMIN_PORT (admin)"
+echo "Public ingress: 80/443 via reverse proxy"

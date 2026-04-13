@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server';
 
 import {
   ADMIN_SESSION_COOKIE,
+  buildAdminRedirectUrl,
   shouldUseSecureAdminCookie,
 } from '../../../../src/auth';
 
 export async function POST(request: Request) {
-  const response = NextResponse.redirect(new URL('/sign-in', request.url));
+  const response = NextResponse.redirect(
+    buildAdminRedirectUrl(request, '/sign-in'),
+  );
 
   response.cookies.set({
     name: ADMIN_SESSION_COOKIE,

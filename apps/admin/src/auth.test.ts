@@ -1,7 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  buildAdminRedirectUrl,
   createAdminSessionCookieValue,
+  getAdminPublicBaseUrl,
   hasSafeAdminSessionSecret,
   normalizeAdminEmail,
   readAdminSessionCookie,
@@ -79,5 +81,42 @@ describe('admin auth helpers', () => {
         url: 'http://localhost:3000/sign-in',
       }),
     ).toBe(false);
+  });
+
+  it('prefers the configured public admin origin for redirects', () => {
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'https://circle.nemec.app');
+
+    expect(
+      getAdminPublicBaseUrl({
+        headers: new Headers({
+          'x-forwarded-host': '0.0.0.0:3000',
+          'x-forwarded-proto': 'http',
+        }),
+        url: 'http://0.0.0.0:3000/sign-in',
+      }),
+    ).toBe('https://circle.nemec.app');
+    expect(
+      buildAdminRedirectUrl(
+        {
+          headers: new Headers(),
+          url: 'http://0.0.0.0:3000/sign-in',
+        },
+        '/sign-in',
+      ).toString(),
+    ).toBe('https://circle.nemec.app/sign-in');
+
+    vi.unstubAllEnvs();
+  });
+
+  it('falls back to forwarded proxy headers when no public base url is configured', () => {
+    expect(
+      getAdminPublicBaseUrl({
+        headers: new Headers({
+          'x-forwarded-host': 'circle.nemec.app',
+          'x-forwarded-proto': 'https',
+        }),
+        url: 'http://0.0.0.0:3000/sign-in',
+      }),
+    ).toBe('https://circle.nemec.app');
   });
 });

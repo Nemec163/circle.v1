@@ -11,12 +11,14 @@ It complements [docs/vps-development.md](./vps-development.md):
 
 - Docker Engine
 - Docker Compose plugin
+- Caddy reverse proxy for `80/443`
 - a dedicated deploy user (`circle` by default)
 - `/opt/circle.v1` with `releases/`, `shared/`, and `current` layout
-- UFW rules for `22`, `3000`, and `3001`
+- UFW rules for `22`, `80`, and `443`
 - GitHub Actions driven release uploads over SSH
 
 The recurring deploy path does not require Node.js or pnpm on the VPS.
+The app containers should stay loopback-only and sit behind the reverse proxy.
 
 ## Required GitHub Secrets
 
@@ -72,6 +74,13 @@ Without a domain or reverse proxy, the default dev URLs are:
 
 - `http://<host>:3001` for the API
 - `http://<host>:3000` for the admin
+
+Best-practice dev ingress is:
+
+- `https://<admin-host>` for admin
+- `https://<api-host>` for API
+- no public exposure of raw `3000/3001`
+- admin protected by reverse-proxy auth plus the app's own admin session gate
 
 ## HTTPS And Real Mux Webhooks
 

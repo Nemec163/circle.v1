@@ -96,8 +96,18 @@ export const workerEnvSchema = z.object({
 
 export const adminEnvSchema = z.object({
   NEXT_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
+  ADMIN_API_BASE_URL: z
+    .string()
+    .url()
+    .optional()
+    .default('http://localhost:3001'),
   ADMIN_AUTH_MODE: z.enum(['stub', 'oauth']).default('stub'),
   ADMIN_AUTH_PASSWORD: z.string().default('change-me'),
+  ADMIN_PUBLIC_BASE_URL: z
+    .string()
+    .url()
+    .optional()
+    .default('http://localhost:3000'),
 });
 
 export const mobileEnvSchema = z.object({

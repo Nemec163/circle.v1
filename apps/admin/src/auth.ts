@@ -2,6 +2,7 @@ import { cookies } from 'next/headers';
 
 export const ADMIN_SESSION_COOKIE = 'circle_admin_session';
 export const DEFAULT_ADMIN_REDIRECT_PATH = '/moderation';
+const DEFAULT_ADMIN_PUBLIC_BASE_URL = 'http://localhost:3000';
 
 const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 8;
 const unsafeAdminSecrets = new Set([
@@ -78,6 +79,51 @@ export function shouldUseSecureAdminCookie(request: {
   } catch {
     return false;
   }
+}
+
+export function getAdminPublicBaseUrl(request: {
+  headers: { get(name: string): string | null };
+  url: string;
+}) {
+  const configuredBaseUrl = process.env.ADMIN_PUBLIC_BASE_URL?.trim();
+
+  if (configuredBaseUrl) {
+    try {
+      return new URL(configuredBaseUrl).origin;
+    } catch {
+      // Fall through to proxy-derived detection.
+    }
+  }
+
+  const forwardedHost = request.headers
+    .get('x-forwarded-host')
+    ?.split(',')[0]
+    ?.trim();
+  const forwardedProto = request.headers
+    .get('x-forwarded-proto')
+    ?.split(',')[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (forwardedHost) {
+    return `${forwardedProto === 'https' ? 'https' : 'http'}://${forwardedHost}`;
+  }
+
+  try {
+    return new URL(request.url).origin;
+  } catch {
+    return DEFAULT_ADMIN_PUBLIC_BASE_URL;
+  }
+}
+
+export function buildAdminRedirectUrl(
+  request: {
+    headers: { get(name: string): string | null };
+    url: string;
+  },
+  path: string,
+) {
+  return new URL(path, getAdminPublicBaseUrl(request));
 }
 
 export async function createAdminSessionCookieValue(email: string) {
