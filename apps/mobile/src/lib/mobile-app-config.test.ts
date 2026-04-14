@@ -6,13 +6,13 @@ import {
 } from './mobile-app-config';
 
 describe('mobile app config helpers', () => {
-  it('prefers expo config api base url over env', () => {
+  it('prefers runtime env api base url over embedded expo config', () => {
     expect(
       resolveMobileApiBaseUrl({
         expoConfigApiBaseUrl: 'https://api.circle.qa/',
         envApiBaseUrl: 'https://env.example',
       }),
-    ).toBe('https://api.circle.qa');
+    ).toBe('https://env.example');
   });
 
   it('falls back to env api base url when expo config is unavailable', () => {

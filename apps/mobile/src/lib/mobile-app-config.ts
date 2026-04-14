@@ -2,13 +2,19 @@ export function resolveMobileApiBaseUrl(options: {
   expoConfigApiBaseUrl?: unknown;
   envApiBaseUrl?: string | null | undefined;
 }) {
+  const envBaseUrl = normalizeBaseUrl(options.envApiBaseUrl);
+
+  if (envBaseUrl) {
+    return envBaseUrl;
+  }
+
   const configBaseUrl = normalizeBaseUrl(options.expoConfigApiBaseUrl);
 
   if (configBaseUrl) {
     return configBaseUrl;
   }
 
-  return normalizeBaseUrl(options.envApiBaseUrl) ?? 'http://localhost:3001';
+  return 'http://localhost:3001';
 }
 
 export function resolveMobileSentryEnvironment(appVariant: unknown) {
