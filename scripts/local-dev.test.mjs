@@ -5,6 +5,8 @@ import {
   createServiceEnv,
   parseEnvFile,
   pickLanIpv4Address,
+  resolveDeviceLanHost,
+  resolveServiceCommand,
   resolvePublicApiBaseUrl,
 } from './local-dev.mjs';
 
@@ -56,6 +58,26 @@ describe('local dev helpers', () => {
     ).toBe('http://10.1.2.3:3001');
   });
 
+  it('lets mobile use a remote API without changing the Metro device host override', () => {
+    expect(
+      resolvePublicApiBaseUrl('device', {
+        API_PORT: '3001',
+        DEV_PUBLIC_API_BASE_URL: 'http://192.168.1.20:3001',
+        DEV_MOBILE_API_BASE_URL: 'https://dev.circle.example/',
+      }),
+    ).toBe('https://dev.circle.example');
+
+    expect(
+      resolveDeviceLanHost(
+        {
+          DEV_PUBLIC_API_BASE_URL: 'http://192.168.1.20:3001',
+          DEV_MOBILE_API_BASE_URL: 'https://dev.circle.example/',
+        },
+        {},
+      ),
+    ).toBe('192.168.1.20');
+  });
+
   it('chooses a private LAN IPv4 address when multiple interfaces exist', () => {
     expect(
       pickLanIpv4Address({
@@ -80,6 +102,38 @@ describe('local dev helpers', () => {
         ],
       }),
     ).toBe('192.168.1.12');
+  });
+
+  it('derives the device Metro host from an explicit public API override', () => {
+    expect(
+      resolveDeviceLanHost({
+        DEV_PUBLIC_API_BASE_URL: 'http://192.168.1.20:3001',
+      }),
+    ).toBe('192.168.1.20');
+  });
+
+  it('falls back to private LAN IPv4 autodetection for device Metro host', () => {
+    expect(
+      resolveDeviceLanHost(
+        {},
+        {
+          bridge0: [
+            {
+              address: '100.64.0.3',
+              family: 'IPv4',
+              internal: false,
+            },
+          ],
+          en0: [
+            {
+              address: '192.168.1.15',
+              family: 'IPv4',
+              internal: false,
+            },
+          ],
+        },
+      ),
+    ).toBe('192.168.1.15');
   });
 
   it('augments API CORS origins with local web defaults', () => {
@@ -112,5 +166,20 @@ describe('local dev helpers', () => {
       createServiceEnv('admin', 'android', env).NEXT_PUBLIC_API_BASE_URL,
     ).toBe('http://localhost:3001');
     expect(createServiceEnv('admin', 'android', env).PORT).toBe('3000');
+  });
+
+  it('starts physical-device Expo sessions in dev-client LAN mode', () => {
+    expect(resolveServiceCommand('mobile', 'device')).toEqual({
+      command: 'pnpm',
+      args: [
+        '--filter',
+        '@circle/mobile',
+        'start',
+        '--',
+        '--dev-client',
+        '--host',
+        'lan',
+      ],
+    });
   });
 });

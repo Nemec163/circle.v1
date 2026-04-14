@@ -27,72 +27,123 @@ const numberish = (fallback: number) =>
       return Number.isFinite(parsed) ? parsed : fallback;
     });
 
-export const apiEnvSchema = z.object({
-  NODE_ENV: z
-    .enum(['development', 'test', 'production'])
-    .default('development'),
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
-  API_HOST: z.string().default('0.0.0.0'),
-  API_PORT: numberish(3001),
-  API_BASE_URL: z.string().url().default('http://localhost:3001'),
-  CORS_ORIGINS: z
-    .string()
-    .default('http://localhost:3000,http://localhost:8081'),
-  DATABASE_URL: z
-    .string()
-    .default('postgresql://postgres:postgres@localhost:5432/circle'),
-  DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
-  DATABASE_POOL_MAX: numberish(4),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
-  MUX_TOKEN_ID: z.string().optional().default(''),
-  MUX_TOKEN_SECRET: z.string().optional().default(''),
-  MUX_WEBHOOK_SECRET: z.string().optional().default(''),
-  SENTRY_DSN: z.string().optional().default(''),
-  ADMIN_SESSION_SECRET: z.string().default(''),
-  ADMIN_ALLOWED_GOOGLE_DOMAIN: z.string().optional().default(''),
-  ADMIN_ALLOWED_EMAILS: z.string().optional().default(''),
-  GOOGLE_CLIENT_ID: z.string().optional().default(''),
-  GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
-  RUNTIME_MAX_RECORDING_DURATION_SECONDS: numberish(30),
-  RUNTIME_COUNTDOWN_SECONDS: numberish(3),
-  RUNTIME_MAX_UPLOAD_SIZE_MB: numberish(200),
-  RUNTIME_FEED_BATCH_SIZE: numberish(3),
-  RUNTIME_PREFETCH_DEPTH: numberish(1),
-  RUNTIME_UPLOADS_ENABLED: booleanish(true),
-  RUNTIME_NOTIFICATIONS_ENABLED: booleanish(true),
-  RUNTIME_REPORTING_ENABLED: booleanish(true),
-  RUNTIME_FEED_ENABLED: booleanish(true),
-  RUNTIME_SHADOW_PUBLISH_MODE: z.string().default('manual'),
-  RUNTIME_PLAYBACK_FALLBACK_POLICY: z.string().default('hls-only'),
-  RUNTIME_MODERATION_NOTICE: z
-    .string()
-    .default('Uploads may stay visible to you while under review.'),
-  RUNTIME_MAINTENANCE_BANNER_TEXT: z.string().optional().default(''),
-  RUNTIME_MINIMUM_APP_VERSION: z.string().default('1.0.0'),
-  RUNTIME_FEATURE_FLAGS: z.string().default('videoFallback,shadowUploads'),
-  SEED_VIDEO_ONE_URL: z.string().url().optional(),
-  SEED_VIDEO_ONE_POSTER_URL: z.string().url().optional(),
-  SEED_VIDEO_TWO_URL: z.string().url().optional(),
-  SEED_VIDEO_TWO_POSTER_URL: z.string().url().optional(),
-  SEED_VIDEO_THREE_URL: z.string().url().optional(),
-  SEED_VIDEO_THREE_POSTER_URL: z.string().url().optional(),
-});
+const nodeEnvSchema = z
+  .enum(['development', 'test', 'production'])
+  .default('development');
 
-export const workerEnvSchema = z.object({
-  LOG_LEVEL: z
-    .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
-    .default('info'),
-  REDIS_URL: z.string().default('redis://localhost:6379'),
-  DATABASE_URL: z
-    .string()
-    .default('postgresql://postgres:postgres@localhost:5432/circle'),
-  DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
-  DATABASE_POOL_MAX: numberish(4),
-  MUX_TOKEN_ID: z.string().optional().default(''),
-  MUX_TOKEN_SECRET: z.string().optional().default(''),
-});
+function validateMuxCredentials(
+  env: {
+    MUX_TOKEN_ID: string;
+    MUX_TOKEN_SECRET: string;
+    NODE_ENV: 'development' | 'test' | 'production';
+  },
+  ctx: z.RefinementCtx,
+) {
+  const hasTokenId = env.MUX_TOKEN_ID.trim().length > 0;
+  const hasTokenSecret = env.MUX_TOKEN_SECRET.trim().length > 0;
+
+  if (hasTokenId !== hasTokenSecret) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'MUX_TOKEN_ID and MUX_TOKEN_SECRET must be configured together.',
+      path: hasTokenId ? ['MUX_TOKEN_SECRET'] : ['MUX_TOKEN_ID'],
+    });
+  }
+
+  if (env.NODE_ENV === 'production' && (!hasTokenId || !hasTokenSecret)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      message: 'Mux credentials are required in production.',
+      path: ['MUX_TOKEN_ID'],
+    });
+  }
+}
+
+export const apiEnvSchema = z
+  .object({
+    NODE_ENV: nodeEnvSchema,
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    API_HOST: z.string().default('0.0.0.0'),
+    API_PORT: numberish(3001),
+    API_BASE_URL: z.string().url().default('http://localhost:3001'),
+    CORS_ORIGINS: z
+      .string()
+      .default('http://localhost:3000,http://localhost:8081'),
+    DATABASE_URL: z
+      .string()
+      .default('postgresql://postgres:postgres@localhost:5432/circle'),
+    DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
+    DATABASE_POOL_MAX: numberish(4),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+    REDIS_CACHE_URL: z.string().optional().default(''),
+    REDIS_QUEUE_URL: z.string().optional().default(''),
+    REDIS_RATE_LIMIT_URL: z.string().optional().default(''),
+    REDIS_READINESS_URL: z.string().optional().default(''),
+    MUX_TOKEN_ID: z.string().optional().default(''),
+    MUX_TOKEN_SECRET: z.string().optional().default(''),
+    MUX_WEBHOOK_SECRET: z.string().optional().default(''),
+    SENTRY_DSN: z.string().optional().default(''),
+    ADMIN_SESSION_SECRET: z.string().default(''),
+    ADMIN_ALLOWED_GOOGLE_DOMAIN: z.string().optional().default(''),
+    ADMIN_ALLOWED_EMAILS: z.string().optional().default(''),
+    GOOGLE_CLIENT_ID: z.string().optional().default(''),
+    GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
+    RUNTIME_MAX_RECORDING_DURATION_SECONDS: numberish(30),
+    RUNTIME_COUNTDOWN_SECONDS: numberish(3),
+    RUNTIME_MAX_UPLOAD_SIZE_MB: numberish(200),
+    RUNTIME_FEED_BATCH_SIZE: numberish(3),
+    RUNTIME_PREFETCH_DEPTH: numberish(1),
+    RUNTIME_UPLOADS_ENABLED: booleanish(true),
+    RUNTIME_NOTIFICATIONS_ENABLED: booleanish(true),
+    RUNTIME_REPORTING_ENABLED: booleanish(true),
+    RUNTIME_FEED_ENABLED: booleanish(true),
+    RUNTIME_SHADOW_PUBLISH_MODE: z.string().default('manual'),
+    RUNTIME_PLAYBACK_FALLBACK_POLICY: z.string().default('hls-only'),
+    RUNTIME_MODERATION_NOTICE: z
+      .string()
+      .default('Uploads may stay visible to you while under review.'),
+    RUNTIME_MAINTENANCE_BANNER_TEXT: z.string().optional().default(''),
+    RUNTIME_MINIMUM_APP_VERSION: z.string().default('1.0.0'),
+    RUNTIME_FEATURE_FLAGS: z.string().default('videoFallback,shadowUploads'),
+    SEED_VIDEO_ONE_URL: z.string().url().optional(),
+    SEED_VIDEO_ONE_POSTER_URL: z.string().url().optional(),
+    SEED_VIDEO_TWO_URL: z.string().url().optional(),
+    SEED_VIDEO_TWO_POSTER_URL: z.string().url().optional(),
+    SEED_VIDEO_THREE_URL: z.string().url().optional(),
+    SEED_VIDEO_THREE_POSTER_URL: z.string().url().optional(),
+  })
+  .superRefine((env, ctx) => {
+    validateMuxCredentials(env, ctx);
+  });
+
+export const workerEnvSchema = z
+  .object({
+    NODE_ENV: nodeEnvSchema,
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+    REDIS_URL: z.string().default('redis://localhost:6379'),
+    REDIS_QUEUE_URL: z.string().optional().default(''),
+    DATABASE_URL: z
+      .string()
+      .default('postgresql://postgres:postgres@localhost:5432/circle'),
+    DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
+    DATABASE_POOL_MAX: numberish(4),
+    MUX_TOKEN_ID: z.string().optional().default(''),
+    MUX_TOKEN_SECRET: z.string().optional().default(''),
+    SENTRY_DSN: z.string().optional().default(''),
+    WORKER_CONCURRENCY: numberish(4),
+    WORKER_LOCK_DURATION_MS: numberish(120_000),
+    WORKER_MAX_STALLED_COUNT: numberish(1),
+    WORKER_RETENTION_CLEANUP_INTERVAL_MS: numberish(6 * 60 * 60 * 1_000),
+    WORKER_RETENTION_CLEANUP_LIMIT: numberish(500),
+    WORKER_RECOVERY_SCAN_LIMIT: numberish(250),
+  })
+  .superRefine((env, ctx) => {
+    validateMuxCredentials(env, ctx);
+  });
 
 export const adminEnvSchema = z.object({
   NEXT_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
@@ -111,7 +162,11 @@ export const adminEnvSchema = z.object({
 });
 
 export const mobileEnvSchema = z.object({
+  APP_VARIANT: z
+    .enum(['development', 'qa', 'production'])
+    .default('development'),
   EXPO_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
+  EXPO_PUBLIC_EAS_PROJECT_ID: z.string().optional().default(''),
   EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: booleanish(false),
   EXPO_PUBLIC_SENTRY_DSN: z.string().optional().default(''),
 });
@@ -182,6 +237,7 @@ export function buildRuntimeConfig(env: ApiEnv): Config {
 }
 
 export const queueNames = {
+  deadLetter: 'dead-letter',
   feedRefill: 'feed-refill',
   uploadReconciliation: 'upload-reconciliation',
   staleUploadCleanup: 'stale-upload-cleanup',

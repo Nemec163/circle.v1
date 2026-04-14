@@ -2,6 +2,7 @@
   "expo": {
     "name": "circle",
     "slug": "circle-mobile",
+    "version": "1.0.0",
     "scheme": "circle",
     "orientation": "portrait",
     "plugins": [
@@ -23,7 +24,8 @@
       "typedRoutes": true
     },
     "ios": {
-      "bundleIdentifier": "com.nmc.circle"
+      "bundleIdentifier": "com.nmc.circle",
+      "buildNumber": "1"
     }
   }
 }

@@ -1,4 +1,7 @@
+import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
+
+import { resolveMobileSentryEnvironment } from './mobile-app-config';
 
 let initialized = false;
 
@@ -11,12 +14,19 @@ export function initializeMobileSentry() {
 
   Sentry.init({
     dsn,
+    environment: resolveSentryEnvironment(),
     enableNative: true,
     debug: false,
-    tracesSampleRate: 0,
+    tracesSampleRate: 0.1,
   });
 
   initialized = true;
 }
 
 export const withMobileSentry = Sentry.wrap;
+
+function resolveSentryEnvironment() {
+  return resolveMobileSentryEnvironment(
+    Constants.expoConfig?.extra?.appVariant,
+  );
+}

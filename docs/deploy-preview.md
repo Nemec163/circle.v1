@@ -1,6 +1,10 @@
-# Preview Deploy Baseline
+# Deploy Baselines
 
 Date: 2026-04-09
+
+## Managed Preview
+
+Managed preview and production-leaning deploys still default to the Railway/Neon shape described below.
 
 ## API
 - Target: Railway service for `apps/api`.
@@ -19,4 +23,16 @@ Date: 2026-04-09
 
 ## Mobile
 - Build path: EAS profiles in `apps/mobile/eas.json`.
-- Preview distribution: internal build via the `preview` profile.
+- Internal iPhone QA path: TestFlight build via the `qa` profile.
+- JS-safe mobile commits publish OTA updates to channel `qa` after the dev VPS deploy succeeds.
+- Operational details live in [docs/mobile-dev-cicd.md](./mobile-dev-cicd.md).
+
+## Single-VPS Dev
+
+For a scripted single-box dev environment on a VPS, use [`docs/vps-development.md`](./vps-development.md) plus:
+
+- `pnpm dev:vps:setup`
+- `pnpm dev:vps:up`
+- `pnpm dev:vps:smoke`
+
+That VPS surface is for internal development/debugging. It is not the primary managed deploy path for preview or production.

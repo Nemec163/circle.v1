@@ -11,14 +11,12 @@ It complements [docs/vps-development.md](./vps-development.md):
 
 - Docker Engine
 - Docker Compose plugin
-- Caddy reverse proxy for `80/443`
 - a dedicated deploy user (`circle` by default)
 - `/opt/circle.v1` with `releases/`, `shared/`, and `current` layout
-- UFW rules for `22`, `80`, and `443`
+- UFW rules for `22`, `3000`, and `3001`
 - GitHub Actions driven release uploads over SSH
 
 The recurring deploy path does not require Node.js or pnpm on the VPS.
-The app containers should stay loopback-only and sit behind the reverse proxy.
 
 ## Required GitHub Secrets
 
@@ -66,7 +64,10 @@ The repository workflow at `.github/workflows/dev-vps-deploy.yml` will then:
 2. upload a release tarball and env file to the VPS
 3. switch `/opt/circle.v1/current` to the new release
 4. run `scripts/vps-dev-deploy.sh`
-5. keep only the newest three releases
+5. fan out into the mobile QA lane:
+   - JS-safe mobile commits publish an OTA update to channel `qa`
+   - native-affecting mobile commits trigger a fresh iOS `qa` TestFlight build
+6. keep only the newest three releases
 
 ## Runtime URLs
 
@@ -75,12 +76,7 @@ Without a domain or reverse proxy, the default dev URLs are:
 - `http://<host>:3001` for the API
 - `http://<host>:3000` for the admin
 
-Best-practice dev ingress is:
-
-- `https://<admin-host>` for admin
-- `https://<api-host>` for API
-- no public exposure of raw `3000/3001`
-- admin protected by reverse-proxy auth plus the app's own admin session gate
+For the iPhone QA lane that consumes this API, see [docs/mobile-dev-cicd.md](./mobile-dev-cicd.md).
 
 ## HTTPS And Real Mux Webhooks
 

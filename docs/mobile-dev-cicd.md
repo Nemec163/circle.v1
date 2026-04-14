@@ -1,0 +1,193 @@
+# Mobile Dev Build CI/CD
+
+This document defines the recommended iPhone manual-QA lane for Circle while the backend dev contour runs on the single VPS environment.
+
+The goal is simple:
+
+- push a commit
+- let the backend deploy to the dev VPS
+- open the iPhone app and manually verify the change
+
+## Hard Prerequisite
+
+The `qa` lane requires a paid Apple Developer Program membership.
+
+Without it:
+
+- you can still test directly on your own iPhone from Xcode
+- you cannot use TestFlight as the commit-driven QA lane
+- you should treat the Xcode-installed app as the only active iPhone lane for now
+
+## Recommended Lanes
+
+- `development`
+  - purpose: local engineering and Metro-based debugging
+  - build type: Expo development client
+  - EAS environment: `development`
+  - app variant: `development`
+  - iOS bundle id: `com.nmc.circle.dev`
+  - URL scheme: `circle-dev://`
+- `qa`
+  - purpose: the stable iPhone manual-QA lane
+  - build type: store/TestFlight build
+  - EAS environment: `preview`
+  - update channel: `qa`
+  - app variant: `qa`
+  - iOS bundle id: `com.nmc.circle.qa`
+  - URL scheme: `circle://`
+- `production`
+  - purpose: public release
+  - build type: store/App Store build
+  - EAS environment: `production`
+  - update channel: `production`
+  - app variant: `production`
+  - iOS bundle id: `com.nmc.circle`
+  - URL scheme: `circle://`
+
+`qa` is the lane you keep installed on the iPhone for commit-driven manual testing.
+
+## If You Currently Install From Xcode
+
+That build is still valid. It becomes the `development` lane, not the `qa` lane.
+
+Practical meaning:
+
+- the Xcode-installed app is for local debugging, Metro, breakpoints, and native iteration
+- the TestFlight-installed `qa` app is for "push commit -> wait for CI/CD -> open app on iPhone -> test against the VPS dev server"
+
+After this setup, the intended end state on one iPhone is two Circle apps:
+
+- `circle Dev`
+  - installed from Xcode or local development tooling
+  - uses `circle-dev://`
+  - for local engineering work
+- `circle QA`
+  - installed from TestFlight
+  - uses `circle://`
+  - for remote VPS-backed post-commit QA
+
+The point is not to replace the Xcode build. The point is to stop using the Xcode build as the primary commit-driven QA surface.
+
+If you do not yet have the paid Apple account, stop at this stage:
+
+1. keep using the Xcode-installed `circle Dev` app
+2. point that app at the VPS dev API when you want remote-backend testing
+3. leave the `qa` TestFlight lane disabled until the Apple account exists
+
+## Delivery Rules
+
+Every push to `dev` follows this order:
+
+1. run workspace validation
+2. deploy the backend to the dev VPS
+3. classify the mobile change set
+4. if the change is JS-safe, publish an OTA update to channel `qa`
+5. if the change is native-affecting, trigger a fresh iOS `qa` build and auto-submit it to TestFlight
+
+Backend-only commits do not need mobile delivery. The already-installed `qa` app points to the VPS dev API and can test the new backend immediately after deploy.
+
+## JS-Safe Vs Native-Affecting
+
+JS-safe changes:
+
+- `apps/mobile/app/**`
+- `apps/mobile/src/**`
+- `apps/mobile/assets/**`
+- `packages/api-client/**`
+- `packages/contracts/**`
+- `packages/design-tokens/**`
+
+Native-affecting changes:
+
+- `apps/mobile/app.config.ts`
+- `apps/mobile/app.json`
+- `apps/mobile/eas.json`
+- `apps/mobile/package.json`
+- `apps/mobile/ios/**`
+- `apps/mobile/android/**`
+
+Rules:
+
+- OTA is allowed only for JS-safe changes.
+- If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
+- OTA publication happens only after the VPS deploy succeeds.
+
+## Required EAS Environment Variables
+
+Set these in Expo/EAS, not in GitHub Actions:
+
+### `development` environment
+
+- `APP_VARIANT=development`
+- `EXPO_PUBLIC_EAS_PROJECT_ID=<expo-project-id>`
+- `EXPO_PUBLIC_SENTRY_DSN=<optional mobile sentry dsn>`
+- `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=false`
+
+`EXPO_PUBLIC_API_BASE_URL` is usually local/LAN-only for development and can stay outside this pipeline.
+
+### `preview` environment
+
+- `APP_VARIANT=qa`
+- `EXPO_PUBLIC_API_BASE_URL=https://<your-dev-api-host>`
+- `EXPO_PUBLIC_EAS_PROJECT_ID=<expo-project-id>`
+- `EXPO_PUBLIC_SENTRY_DSN=<optional mobile sentry dsn>`
+- `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=false`
+
+This is the environment used by the `qa` build and OTA jobs.
+If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is missing, CI should fail rather than shipping a dev-shaped QA build.
+
+### `production` environment
+
+- `APP_VARIANT=production`
+- `EXPO_PUBLIC_API_BASE_URL=https://<your-production-api-host>`
+- `EXPO_PUBLIC_EAS_PROJECT_ID=<expo-project-id>`
+- `EXPO_PUBLIC_SENTRY_DSN=<optional mobile sentry dsn>`
+- `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=false`
+
+## Required GitHub Secrets
+
+- `EXPO_TOKEN`
+- `EXPO_ASC_APP_ID`
+- `EXPO_ASC_KEY_ID`
+- `EXPO_ASC_ISSUER_ID`
+- `EXPO_ASC_API_KEY_P8`
+- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated
+- `EXPO_APPLE_TEAM_ID` optional
+- `EXPO_APPLE_TEAM_TYPE` optional
+
+The existing VPS deploy secrets remain required for the backend half of the pipeline.
+
+## One-Time Setup
+
+1. Link the mobile app to the correct Expo project.
+2. Create the `qa` App Store Connect app for bundle id `com.nmc.circle.qa`.
+3. Add yourself to Internal Testing in TestFlight.
+4. Turn on automatic distribution for the internal QA group if you want new builds to appear automatically.
+5. Configure the `preview` EAS environment with the dev VPS API URL.
+6. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
+
+## Daily Workflow
+
+1. Commit and push to `dev`.
+2. Wait for `.github/workflows/dev-vps-deploy.yml` to finish.
+3. If the commit was JS-safe:
+   - relaunch the installed `qa` app
+   - accept/download the update if prompted
+   - test against the fresh VPS deploy
+4. If the commit was native-affecting:
+   - wait for TestFlight processing
+   - install/update the new `qa` build
+   - test against the same VPS deploy
+
+## Rollback
+
+- Backend rollback: redeploy the last known-good VPS release.
+- OTA rollback: republish the last known-good `qa` update instead of improvising a hotfix.
+- Native rollback: reinstall the previous good TestFlight build or rebuild from the last good commit.
+
+## Why This Shape
+
+- The `qa` build stays stable on the phone and always targets the remote dev API.
+- JS-only commits propagate quickly through EAS Update.
+- Native-affecting commits force a new binary, which avoids OTA/native mismatch mistakes.
+- Separate bundle ids let `development`, `qa`, and `production` builds coexist on the same iPhone.

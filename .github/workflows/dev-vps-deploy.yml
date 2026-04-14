@@ -20,18 +20,18 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v6
-        with:
-          node-version: 22.22.2
+        uses: actions/checkout@v4
 
       - name: Setup pnpm
-        run: |
-          corepack enable
-          corepack prepare pnpm@10.32.0 --activate
-          pnpm --version
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -52,7 +52,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v4
 
       - name: Prepare SSH assets
         env:
@@ -126,3 +126,197 @@ jobs:
             rm -f /tmp/circle-vps-dev-release.tgz
             ls -1dt \"\$APP_ROOT\"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf --
           "
+
+  mobile-delivery-plan:
+    needs: deploy
+    runs-on: ubuntu-latest
+    outputs:
+      mobile_changed: ${{ steps.classify.outputs.mobile_changed }}
+      native_changed: ${{ steps.classify.outputs.native_changed }}
+      ota_changed: ${{ steps.classify.outputs.ota_changed }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Classify mobile delivery changes
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          zero_sha="0000000000000000000000000000000000000000"
+          if [ -z "${BASE_SHA:-}" ] || [ "$BASE_SHA" = "$zero_sha" ]; then
+            CHANGED_FILES="$(git diff-tree --no-commit-id --name-only -r "$HEAD_SHA")"
+          else
+            CHANGED_FILES="$(git diff --name-only "$BASE_SHA" "$HEAD_SHA")"
+          fi
+
+          printf 'Changed files for mobile delivery classification:\n%s\n' "$CHANGED_FILES"
+
+          mobile_changed=false
+          native_changed=false
+
+          while IFS= read -r file; do
+            [ -z "$file" ] && continue
+
+            case "$file" in
+              apps/mobile/*|packages/api-client/*|packages/contracts/*|packages/design-tokens/*)
+                mobile_changed=true
+                ;;
+            esac
+
+            case "$file" in
+              apps/mobile/app.config.ts|apps/mobile/app.json|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*)
+                native_changed=true
+                ;;
+            esac
+          done <<EOF
+          $CHANGED_FILES
+          EOF
+
+          ota_changed=false
+          if [ "$mobile_changed" = true ] && [ "$native_changed" = false ]; then
+            ota_changed=true
+          fi
+
+          echo "mobile_changed=$mobile_changed" >> "$GITHUB_OUTPUT"
+          echo "native_changed=$native_changed" >> "$GITHUB_OUTPUT"
+          echo "ota_changed=$ota_changed" >> "$GITHUB_OUTPUT"
+
+  mobile-ota-update:
+    needs: mobile-delivery-plan
+    if: needs.mobile-delivery-plan.outputs.ota_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+
+      - name: Setup Expo and EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Publish QA update
+        working-directory: apps/mobile
+        run: |
+          set -euo pipefail
+          eas update \
+            --channel qa \
+            --environment preview \
+            --message "dev ${GITHUB_SHA}" \
+            --non-interactive
+
+  mobile-ios-qa-build:
+    needs: mobile-delivery-plan
+    if: needs.mobile-delivery-plan.outputs.native_changed == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.32.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+          cache: pnpm
+
+      - name: Setup Expo and EAS
+        uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Prepare App Store Connect credentials
+        env:
+          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+        run: |
+          set -euo pipefail
+          if [ -z "${EXPO_ASC_API_KEY_P8:-}" ]; then
+            echo "EXPO_ASC_API_KEY_P8 is required for auto-submit." >&2
+            exit 1
+          fi
+
+          key_path="$RUNNER_TEMP/AuthKey.p8"
+          printf '%s' "$EXPO_ASC_API_KEY_P8" > "$key_path"
+          chmod 600 "$key_path"
+          echo "EXPO_ASC_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
+
+      - name: Inject QA submit profile
+        env:
+          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_TESTFLIGHT_GROUPS: ${{ secrets.EXPO_TESTFLIGHT_GROUPS }}
+        run: |
+          set -euo pipefail
+
+          if [ -z "${EXPO_ASC_APP_ID:-}" ]; then
+            echo "EXPO_ASC_APP_ID is required for TestFlight auto-submit." >&2
+            exit 1
+          fi
+
+          temp_file="$(mktemp)"
+          jq \
+            --arg ascAppId "$EXPO_ASC_APP_ID" \
+            --arg groups "$EXPO_TESTFLIGHT_GROUPS" \
+            '
+              .submit.qa.ios.ascAppId = $ascAppId
+              | if ($groups | length) > 0 then
+                  .submit.qa.ios.groups = (
+                    $groups
+                    | split(",")
+                    | map(gsub("^\\s+|\\s+$"; ""))
+                    | map(select(length > 0))
+                  )
+                else
+                  .
+                end
+            ' \
+            apps/mobile/eas.json > "$temp_file"
+
+          mv "$temp_file" apps/mobile/eas.json
+
+      - name: Trigger iOS QA build and submit
+        working-directory: apps/mobile
+        env:
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_APPLE_TEAM_ID: ${{ secrets.EXPO_APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_TYPE: ${{ secrets.EXPO_APPLE_TEAM_TYPE }}
+        run: |
+          set -euo pipefail
+          eas build \
+            --platform ios \
+            --profile qa \
+            --auto-submit \
+            --non-interactive

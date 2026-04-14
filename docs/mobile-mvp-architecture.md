@@ -129,6 +129,7 @@ Conclusion:
 - `GitHub Actions`
 - `Railway` for API and worker deployment
 - `Railway` for admin deployment as a separate service by default
+- `Single-VPS Docker Compose` as a dev-only remote surface for internal debugging and demos
 - `Neon` for Postgres
 - `Sentry` for crash/error tracking
 - `Cloudflare` or equivalent edge/WAF layer for public launch
@@ -1385,13 +1386,13 @@ Public launch matrix:
 
 Use:
 
-- `EAS Build` for internal preview builds
+- `EAS Build` for internal QA and release builds
 - `EAS Submit` for TestFlight / Play internal testing / production delivery
 - `EAS Update` only for JS-safe fixes after QA
 
 Release lanes:
 
-- `preview`
+- `qa`
 - `beta`
 - `production`
 
@@ -1413,6 +1414,7 @@ Submission asset planning:
 Environment strategy:
 
 - `local`: fast iteration with local env vars and disposable data
+- `single-vps-dev`: internal remote stack on one VPS for branch demos, smoke work, or shared debugging; keep it on the same `api` / `worker` / `admin` service split and do not treat it as the production architecture
 - `staging`: production-like integrations with separate credentials and safe data
 - `production`: isolated secrets, storage, and monitoring
 - use `Neon` branches for preview/staging databases when practical
@@ -1427,9 +1429,12 @@ CI/CD minimum bar:
 - run dependency audit gates for production dependencies at least on `high` / `critical` issues
 - auto-deploy admin/API/worker only after CI passes
 - validate migrations against a real `Neon` branch in CI before production deploy
-- require a production-ready build or preview build to pass smoke checks before external beta distribution
+- require a production-ready build or `qa` build to pass smoke checks before external beta distribution
 - configure deploy health checks on `/health` and a post-deploy smoke probe
 - treat EAS build profiles and Railway environments as release artifacts, not ad hoc manual state
+- for the internal iPhone QA loop, prefer a dedicated store/TestFlight `qa` build variant plus OTA updates for JS-safe commits rather than treating the dev-client as the primary QA surface
+- when the backend dev contour auto-deploys on `dev`, publish OTA only after the remote deploy succeeds; native-affecting mobile commits should trigger a fresh `qa` binary instead
+- keep the local dev-client on a separate app identity from the `qa` build so one iPhone can hold both without bundle-id collisions; keep `circle://` reserved for QA/production unless the backend deep-link contract is updated in the same change
 
 Monitoring and alerting baseline:
 

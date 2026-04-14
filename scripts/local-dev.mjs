@@ -168,6 +168,10 @@ export function resolvePublicApiBaseUrl(
   env,
   networkInterfaces = os.networkInterfaces(),
 ) {
+  if (env.DEV_MOBILE_API_BASE_URL) {
+    return normalizeUrl(env.DEV_MOBILE_API_BASE_URL);
+  }
+
   if (env.DEV_PUBLIC_API_BASE_URL) {
     return normalizeUrl(env.DEV_PUBLIC_API_BASE_URL);
   }
@@ -191,6 +195,21 @@ export function resolvePublicApiBaseUrl(
   }
 
   return `http://localhost:${apiPort}`;
+}
+
+export function resolveDeviceLanHost(
+  env,
+  networkInterfaces = os.networkInterfaces(),
+) {
+  if (env.DEV_PUBLIC_API_BASE_URL) {
+    try {
+      return new URL(env.DEV_PUBLIC_API_BASE_URL).hostname;
+    } catch {
+      // Fall through to LAN autodetection.
+    }
+  }
+
+  return pickLanIpv4Address(networkInterfaces);
 }
 
 export function buildLocalCorsOrigins(env) {
@@ -480,7 +499,7 @@ function stopChildProcess(child) {
   }, 2_000).unref?.();
 }
 
-function resolveServiceCommand(service, target) {
+export function resolveServiceCommand(service, target) {
   if (service === 'api') {
     return {
       command: 'pnpm',
@@ -503,9 +522,23 @@ function resolveServiceCommand(service, target) {
   }
 
   if (service === 'mobile') {
+    if (target === 'device') {
+      return {
+        command: 'pnpm',
+        args: [
+          '--filter',
+          '@circle/mobile',
+          'start',
+          '--',
+          '--dev-client',
+          '--host',
+          'lan',
+        ],
+      };
+    }
+
     const mobileScript = {
       android: 'android',
-      device: 'start',
       ios: 'ios',
       web: 'web',
     }[target];
