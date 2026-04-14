@@ -107,16 +107,6 @@ export default async function ModerationPage() {
           <div className="metric__value">{feedHealth.liveInventoryCount}</div>
         </article>
         <article className="metric">
-          <div className="metric__label">Seed top-up count</div>
-          <div className="metric__value">{feedHealth.seedTopUpCount}</div>
-        </article>
-        <article className="metric">
-          <div className="metric__label">Effective feed inventory</div>
-          <div className="metric__value">
-            {feedHealth.effectiveInventoryCount}
-          </div>
-        </article>
-        <article className="metric">
           <div className="metric__label">Ready under review</div>
           <div className="metric__value">
             {feedHealth.moderation.readyUnderReviewCount}
@@ -132,8 +122,8 @@ export default async function ModerationPage() {
       <article className="card">
         <strong>Feed health</strong>
         <p className="page__description">
-          Effective inventory includes seed top-up. Live published uploads are
-          the real non-seed clips the API can serve without fallback.
+          The feed now stays honest: only live published uploads count toward
+          playable inventory.
         </p>
         <div className="moderationCard__details">
           <span>Queue items: {feedHealth.moderation.queueCount}</span>
@@ -154,13 +144,6 @@ export default async function ModerationPage() {
             ))
           )}
         </div>
-        {feedHealth.seedTopUp.length > 0 ? (
-          <div className="moderationCard__details">
-            {feedHealth.seedTopUp.map((item) => (
-              <span key={item.id}>{item.playbackId}</span>
-            ))}
-          </div>
-        ) : null}
       </article>
       <section className="table">
         {queue.items.length === 0 ? (

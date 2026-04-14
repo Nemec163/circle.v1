@@ -15,31 +15,14 @@ export async function registerModerationRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    const [effectiveInventory, liveInventory, queue] = await Promise.all([
-      app.services.feed.getInventory(),
+    const [liveInventory, queue] = await Promise.all([
       app.services.feed.getLiveInventory(),
       app.services.uploads.listModerationQueue(),
     ]);
-    const liveInventoryIds = new Set(liveInventory.map((item) => item.id));
-    const seedTopUp = effectiveInventory.filter(
-      (item) => !liveInventoryIds.has(item.id),
-    );
 
     return {
-      effectiveInventoryCount: effectiveInventory.length,
-      effectiveInventory: effectiveInventory.map((item) => ({
-        id: item.id,
-        playbackId: item.playbackId,
-        publishedAt: item.publishedAt,
-      })),
       liveInventoryCount: liveInventory.length,
       liveInventory: liveInventory.map((item) => ({
-        id: item.id,
-        playbackId: item.playbackId,
-        publishedAt: item.publishedAt,
-      })),
-      seedTopUpCount: seedTopUp.length,
-      seedTopUp: seedTopUp.map((item) => ({
         id: item.id,
         playbackId: item.playbackId,
         publishedAt: item.publishedAt,

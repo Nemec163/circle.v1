@@ -12,6 +12,7 @@ import { feedItemSchema } from '@circle/contracts';
 
 const FEED_POOL_KEY = 'feed_pool:default';
 const FEED_LOOKUP_LIMIT = 12;
+const MIN_FEED_BATCH_SIZE = 1;
 const SEEN_PREFIX = 'session:seen:';
 const LAST_ITEM_PREFIX = 'session:last-item:';
 const SEEN_TTL_SECONDS = 24 * 60 * 60;
@@ -21,17 +22,6 @@ const FEED_DATABASE_RETRY_MS = 30_000;
 const MAX_FALLBACK_SEEN_ITEMS = FEED_LOOKUP_LIMIT * 4;
 const MAX_FALLBACK_SESSION_STATES = 1_024;
 const SESSION_STATE_TTL_MS = SEEN_TTL_SECONDS * 1_000;
-const DEFAULT_CREATOR = {
-  id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
-  displayName: 'circle seed',
-} as const;
-
-const defaultSeedIds = [
-  '3d98d89d-39c1-4341-af43-38c0660db1ce',
-  '56205e8a-a0cf-4ae7-94af-2b93ba6fd56f',
-  'e615d0fa-3095-48df-a0f9-881e8fba95ca',
-] as const;
-
 type FeedServiceOptions = {
   database?: Pick<Pool, 'query'>;
   now?: () => Date;
@@ -70,7 +60,6 @@ export function createFeedService(
   options: FeedServiceOptions = {},
 ): FeedService {
   const now = options.now ?? (() => new Date());
-  const seedInventory = createSeedInventory(env, now);
   const cache = options.cache ?? createDefaultFeedCache(env);
   const databaseInventoryLoader =
     options.loadDatabaseInventory === undefined
@@ -97,13 +86,14 @@ export function createFeedService(
         lastServedId,
         seen,
       });
+      const nextBatch = ordered.slice(0, resolveFeedBatchSize(env));
 
-      if (ordered[0]) {
-        await cache.markServed(sessionId, ordered[0].id);
+      for (const item of nextBatch) {
+        await cache.markServed(sessionId, item.id);
       }
 
       return {
-        items: ordered,
+        items: nextBatch,
         emptyReason: null,
       };
     },
@@ -117,13 +107,12 @@ export function createFeedService(
       }
 
       const databaseInventory = await databaseInventoryLoader.load();
-      const inventory = mergeInventory(databaseInventory, seedInventory);
 
-      if (inventory.length > 0) {
-        await cache.primePool(inventory);
+      if (databaseInventory.length > 0) {
+        await cache.primePool(databaseInventory);
       }
 
-      return inventory;
+      return databaseInventory;
     },
     async invalidateInventory() {
       await cache.invalidatePool();
@@ -165,77 +154,6 @@ export function createFeedService(
       await Promise.all([cache.close(), databaseInventoryLoader.close()]);
     },
   };
-}
-
-function createSeedInventory(env: ApiEnv, now: () => Date): FeedItem[] {
-  const publishedAt = now().toISOString();
-  const seeds = [
-    {
-      id: defaultSeedIds[0],
-      playbackId: 'seed-playback-1',
-      playbackUrl: env.SEED_VIDEO_ONE_URL,
-      posterUrl: env.SEED_VIDEO_ONE_POSTER_URL ?? null,
-      caption: 'A calm seeded circle to wake up the feed.',
-    },
-    {
-      id: defaultSeedIds[1],
-      playbackId: 'seed-playback-2',
-      playbackUrl: env.SEED_VIDEO_TWO_URL,
-      posterUrl: env.SEED_VIDEO_TWO_POSTER_URL ?? null,
-      caption: 'Another seeded clip so the feed never feels dead.',
-    },
-    {
-      id: defaultSeedIds[2],
-      playbackId: 'seed-playback-3',
-      playbackUrl: env.SEED_VIDEO_THREE_URL,
-      posterUrl: env.SEED_VIDEO_THREE_POSTER_URL ?? null,
-      caption: 'A third seeded clip to avoid obvious repeats.',
-    },
-  ];
-
-  return seeds
-    .filter((seed): seed is typeof seed & { playbackUrl: string } =>
-      Boolean(seed.playbackUrl),
-    )
-    .map((seed) => ({
-      id: seed.id,
-      playbackId: seed.playbackId,
-      playbackUrl: seed.playbackUrl,
-      fallbackPlaybackUrl: seed.playbackUrl,
-      posterUrl: seed.posterUrl,
-      caption: seed.caption,
-      durationSeconds: 15,
-      creator: DEFAULT_CREATOR,
-      publishedAt,
-    }));
-}
-
-function mergeInventory(primary: FeedItem[], fallback: FeedItem[]) {
-  if (primary.length === 0) {
-    return fallback;
-  }
-
-  if (fallback.length === 0 || primary.length >= FEED_LOOKUP_LIMIT) {
-    return primary;
-  }
-
-  const merged = [...primary];
-  const seenIds = new Set(primary.map((item) => item.id));
-
-  for (const item of fallback) {
-    if (seenIds.has(item.id)) {
-      continue;
-    }
-
-    merged.push(item);
-    seenIds.add(item.id);
-
-    if (merged.length >= FEED_LOOKUP_LIMIT) {
-      break;
-    }
-  }
-
-  return merged;
 }
 
 function orderInventoryForSession(
@@ -289,6 +207,13 @@ function hashSessionId(sessionId: string) {
   }
 
   return hash;
+}
+
+function resolveFeedBatchSize(env: ApiEnv) {
+  return Math.max(
+    MIN_FEED_BATCH_SIZE,
+    Math.min(env.RUNTIME_FEED_BATCH_SIZE, FEED_LOOKUP_LIMIT),
+  );
 }
 
 function createDatabaseInventoryLoader(

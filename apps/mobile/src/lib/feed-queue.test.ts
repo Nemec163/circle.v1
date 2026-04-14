@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import type { FeedItem } from '@circle/contracts';
 
 import {
+  appendNextFeedItems,
   rememberFeedItem,
   mergeFeedItems,
   shouldMountFeedPlayer,
@@ -103,5 +104,61 @@ describe('feed queue helpers', () => {
 
     expect(shouldPrefetchFeed(0, 5)).toBe(false);
     expect(shouldPrefetchFeed(2, 5)).toBe(true);
+  });
+
+  it('keeps requesting /next until a truly new item can be appended', async () => {
+    const currentItems = [
+      makeFeedItem('1'),
+      makeFeedItem('2'),
+      makeFeedItem('3'),
+    ];
+    const fetchNextFeed = vi
+      .fn()
+      .mockResolvedValueOnce({
+        item: makeFeedItem('2'),
+        emptyReason: null,
+      })
+      .mockResolvedValueOnce({
+        item: makeFeedItem('4'),
+        emptyReason: null,
+      });
+
+    await expect(
+      appendNextFeedItems({
+        currentItems,
+        fetchNextFeed,
+        recentItemIds: [
+          '00000000-0000-0000-0000-000000000001',
+          '00000000-0000-0000-0000-000000000002',
+        ],
+      }).then((items) => items.map((item) => item.id)),
+    ).resolves.toEqual([
+      '00000000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000002',
+      '00000000-0000-0000-0000-000000000003',
+      '00000000-0000-0000-0000-000000000004',
+    ]);
+    expect(fetchNextFeed).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops prefetching when /next reports the inventory is exhausted', async () => {
+    const currentItems = [
+      makeFeedItem('1'),
+      makeFeedItem('2'),
+      makeFeedItem('3'),
+    ];
+    const fetchNextFeed = vi.fn().mockResolvedValue({
+      item: null,
+      emptyReason: 'session_exhausted',
+    });
+
+    await expect(
+      appendNextFeedItems({
+        currentItems,
+        fetchNextFeed,
+        recentItemIds: [],
+      }),
+    ).resolves.toEqual(currentItems);
+    expect(fetchNextFeed).toHaveBeenCalledTimes(1);
   });
 });

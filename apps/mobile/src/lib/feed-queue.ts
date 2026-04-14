@@ -1,8 +1,9 @@
-import type { FeedItem } from '@circle/contracts';
+import type { FeedItem, FeedResponse } from '@circle/contracts';
 
 export const FEED_PREFETCH_THRESHOLD = 3;
 export const FEED_RECENT_HISTORY_LIMIT = 6;
 export const FEED_PLAYER_WINDOW_RADIUS = 1;
+export const FEED_PREFETCH_REQUEST_LIMIT = 3;
 
 export function rememberFeedItem(
   recentItemIds: string[],
@@ -56,6 +57,41 @@ export function shouldPrefetchFeed(activeIndex: number, totalItems: number) {
   }
 
   return totalItems - activeIndex <= FEED_PREFETCH_THRESHOLD;
+}
+
+export async function appendNextFeedItems(params: {
+  currentItems: FeedItem[];
+  fetchNextFeed: () => Promise<FeedResponse>;
+  maxRequests?: number;
+  recentItemIds: string[];
+}) {
+  const maxRequests = Math.max(
+    1,
+    params.maxRequests ?? FEED_PREFETCH_REQUEST_LIMIT,
+  );
+  let nextItems = params.currentItems;
+
+  for (let requestIndex = 0; requestIndex < maxRequests; requestIndex += 1) {
+    const response = await params.fetchNextFeed();
+
+    if (!response.item) {
+      return nextItems;
+    }
+
+    const mergedItems = mergeFeedItems({
+      currentItems: nextItems,
+      incomingItems: [response.item],
+      recentItemIds: params.recentItemIds,
+    });
+
+    if (mergedItems.length > nextItems.length) {
+      return mergedItems;
+    }
+
+    nextItems = mergedItems;
+  }
+
+  return nextItems;
 }
 
 function dedupeFeedItems(items: FeedItem[]) {

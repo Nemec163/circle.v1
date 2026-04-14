@@ -13,9 +13,6 @@ describe('createFeedService', () => {
     REDIS_URL: 'redis://localhost:6379',
     ADMIN_SESSION_SECRET:
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-    SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
-    SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
-    SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
   });
 
   afterEach(() => {
@@ -25,7 +22,7 @@ describe('createFeedService', () => {
   it('avoids obvious repeats until inventory is exhausted', async () => {
     const service = createFeedService(env, {
       cache: createInMemoryCache([]),
-      loadDatabaseInventory: async () => [],
+      loadDatabaseInventory: async () => createLiveInventory(3),
     });
     const sessionId = 'session-1';
 
@@ -44,7 +41,7 @@ describe('createFeedService', () => {
   it('resurfaces inventory without immediately repeating the last served item', async () => {
     const service = createFeedService(env, {
       cache: createInMemoryCache([]),
-      loadDatabaseInventory: async () => [],
+      loadDatabaseInventory: async () => createLiveInventory(3),
     });
     const sessionId = 'session-2';
 
@@ -80,7 +77,7 @@ describe('createFeedService', () => {
     await service.close();
   });
 
-  it('uses a cached feed_pool:default before falling back to seeds', async () => {
+  it('uses a cached feed_pool:default before falling back to live inventory', async () => {
     const cache = createInMemoryCache([
       createFeedItem('a3b5fa91-5392-48d2-9c88-1cbf0d4ca001', 'cached-playback'),
     ]);
@@ -108,47 +105,41 @@ describe('createFeedService', () => {
     const response = await service.getNext('session-db');
 
     expect(response.item?.id).toBe('2fda8537-cbac-4a6f-a71d-6386534d5d11');
-    expect(await cache.getPool()).toHaveLength(4);
+    expect(await cache.getPool()).toHaveLength(1);
 
     await service.close();
   });
 
-  it('tops up a partial database inventory with seed clips', async () => {
+  it('returns only the configured first batch from live inventory', async () => {
     const cache = createInMemoryCache([]);
     const service = createFeedService(env, {
       cache,
-      loadDatabaseInventory: async () => [
-        createFeedItem('2fda8537-cbac-4a6f-a71d-6386534d5d11', 'db-playback-1'),
-        createFeedItem('4b96cf3e-a127-4868-9af7-b2bf63a7435a', 'db-playback-2'),
-      ],
+      loadDatabaseInventory: async () => createLiveInventory(4),
     });
-    const sessionId = 'session-top-up';
-    const servedIds = new Set<string>();
 
-    for (let index = 0; index < 5; index += 1) {
-      const response = await service.getNext(sessionId);
-      expect(response.item?.id).toBeTruthy();
-      servedIds.add(response.item!.id);
-    }
+    const response = await service.getList('session-live-batch');
 
-    expect(servedIds.size).toBe(5);
+    expect(response.items).toHaveLength(env.RUNTIME_FEED_BATCH_SIZE);
+    expect(response.emptyReason).toBeNull();
 
     await service.close();
   });
 
-  it('uses seen and last-served state when returning the finite feed list', async () => {
+  it('marks the bootstrap batch as served so /next can extend the queue', async () => {
     const service = createFeedService(env, {
       cache: createInMemoryCache([]),
-      loadDatabaseInventory: async () => [],
+      loadDatabaseInventory: async () => createLiveInventory(4),
     });
     const sessionId = 'session-list';
 
     const firstList = await service.getList(sessionId);
-    const secondList = await service.getList(sessionId);
+    const nextItem = await service.getNext(sessionId);
 
-    expect(firstList.items[0]?.id).toBeTruthy();
-    expect(secondList.items[0]?.id).toBeTruthy();
-    expect(secondList.items[0]?.id).not.toBe(firstList.items[0]?.id);
+    expect(firstList.items).toHaveLength(env.RUNTIME_FEED_BATCH_SIZE);
+    expect(nextItem.item?.id).toBeTruthy();
+    expect(firstList.items.map((item) => item.id)).not.toContain(
+      nextItem.item?.id,
+    );
 
     await service.close();
   });
@@ -205,6 +196,15 @@ function createFeedItem(id: string, playbackId: string) {
     },
     publishedAt: new Date().toISOString(),
   } as const;
+}
+
+function createLiveInventory(count: number) {
+  return Array.from({ length: count }, (_, index) =>
+    createFeedItem(
+      `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+      `playback-${index + 1}`,
+    ),
+  );
 }
 
 function createInMemoryCache(seedPool: ReturnType<typeof createFeedItem>[]) {

@@ -267,7 +267,6 @@ describe('private beta admin controls', () => {
     expect(feedHealth.statusCode).toBe(200);
     expect(feedHealth.json()).toMatchObject({
       liveInventoryCount: 0,
-      seedTopUpCount: 3,
       moderation: {
         queueCount: 1,
         readyPublishedCount: 0,
@@ -275,7 +274,6 @@ describe('private beta admin controls', () => {
         readyWithoutPlaybackCount: 0,
       },
     });
-    expect(feedHealth.json().effectiveInventoryCount).toBeGreaterThan(0);
   });
 
   it('bans a session and blocks future authenticated requests', async () => {

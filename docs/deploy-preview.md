@@ -19,7 +19,7 @@ Managed preview and production-leaning deploys still default to the Railway/Neon
 ## Admin
 - Target: separate Railway service for `apps/admin`.
 - Boot command: `pnpm --filter @circle/admin start` after build.
-- Env: `NEXT_PUBLIC_API_BASE_URL`, admin auth settings.
+- Env: `ADMIN_API_BASE_URL`, `ADMIN_PUBLIC_BASE_URL`, `ADMIN_SESSION_SECRET`, `NEXT_PUBLIC_API_BASE_URL`, and admin auth settings.
 
 ## Mobile
 - Build path: EAS profiles in `apps/mobile/eas.json`.

@@ -4,6 +4,7 @@ import type { FeedItem } from '@circle/contracts';
 
 import { mobileApiClient } from '../lib/circle-api-client';
 import {
+  appendNextFeedItems,
   rememberFeedItem,
   mergeFeedItems,
   shouldPrefetchFeed,
@@ -18,14 +19,20 @@ export function useFeedQueue(enabled: boolean) {
   const [activeIndex, setActiveIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const prefetchInFlightRef = useRef(false);
+  const itemsRef = useRef<FeedItem[]>([]);
   const recentItemIdsRef = useRef<string[]>([]);
   const requestGenerationRef = useRef(0);
+
+  useEffect(() => {
+    itemsRef.current = items;
+  }, [items]);
 
   const refresh = useCallback(async () => {
     const requestGeneration = requestGenerationRef.current + 1;
     requestGenerationRef.current = requestGeneration;
     setFeedState('loading');
     setItems([]);
+    itemsRef.current = [];
     setActiveIndex(0);
     setErrorMessage(null);
     recentItemIdsRef.current = [];
@@ -49,6 +56,7 @@ export function useFeedQueue(enabled: boolean) {
       });
 
       setItems(nextItems);
+      itemsRef.current = nextItems;
       recentItemIdsRef.current = rememberFeedItem([], nextItems[0]?.id);
       setFeedState(
         nextItems.length === 0 && response.emptyReason === 'inventory_empty'
@@ -77,19 +85,20 @@ export function useFeedQueue(enabled: boolean) {
     const requestGeneration = requestGenerationRef.current;
 
     try {
-      const response = await retryRequest(() => mobileApiClient.getFeed());
+      const nextItems = await retryRequest(() =>
+        appendNextFeedItems({
+          currentItems: itemsRef.current,
+          fetchNextFeed: () => mobileApiClient.getNextFeed(),
+          recentItemIds: recentItemIdsRef.current,
+        }),
+      );
 
       if (requestGenerationRef.current !== requestGeneration) {
         return;
       }
 
-      setItems((currentItems) =>
-        mergeFeedItems({
-          currentItems,
-          incomingItems: response.items,
-          recentItemIds: recentItemIdsRef.current,
-        }),
-      );
+      setItems(nextItems);
+      itemsRef.current = nextItems;
     } catch {
       return;
     } finally {
@@ -101,6 +110,7 @@ export function useFeedQueue(enabled: boolean) {
     if (!enabled) {
       setFeedState('idle');
       setItems([]);
+      itemsRef.current = [];
       setActiveIndex(0);
       setErrorMessage(null);
       recentItemIdsRef.current = [];

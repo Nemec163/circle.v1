@@ -243,7 +243,12 @@ describe('circle api', () => {
   });
 
   it('serves feed items without immediate repeats for a session', async () => {
-    const app = await buildApp({ env: baseEnv });
+    const services = createAppServices(baseEnv);
+    services.feed = createFeedService(baseEnv, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => createLiveInventory(3),
+    });
+    const app = await buildApp({ env: baseEnv, services });
     const sessionResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/anonymous',
@@ -272,7 +277,7 @@ describe('circle api', () => {
     const services = createAppServices(baseEnv);
     services.feed = createFeedService(baseEnv, {
       cache: createIsolatedFeedCache(),
-      loadDatabaseInventory: async () => [],
+      loadDatabaseInventory: async () => createLiveInventory(4),
     });
     const app = await buildApp({ env: baseEnv, services });
     const sessionResponse = await app.inject({
@@ -291,7 +296,7 @@ describe('circle api', () => {
     expect(feed.json()).toMatchObject({
       emptyReason: null,
     });
-    expect(feed.json().items).toHaveLength(3);
+    expect(feed.json().items).toHaveLength(baseEnv.RUNTIME_FEED_BATCH_SIZE);
 
     await app.close();
   });
@@ -363,4 +368,25 @@ function createIsolatedFeedCache() {
       pool.splice(0, pool.length, ...items);
     },
   };
+}
+
+function createLiveInventory(count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const suffix = String(index + 1).padStart(12, '0');
+
+    return {
+      id: `00000000-0000-0000-0000-${suffix}`,
+      playbackId: `playback-${index + 1}`,
+      playbackUrl: `https://example.com/${index + 1}.m3u8`,
+      fallbackPlaybackUrl: `https://example.com/${index + 1}.mp4`,
+      posterUrl: `https://example.com/${index + 1}.jpg`,
+      caption: `caption-${index + 1}`,
+      durationSeconds: 15,
+      creator: {
+        id: `10000000-0000-0000-0000-${suffix}`,
+        displayName: `creator-${index + 1}`,
+      },
+      publishedAt: '2026-04-14T00:00:00.000Z',
+    };
+  });
 }

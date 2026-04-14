@@ -5,19 +5,13 @@ import { loadEnv } from '../config/env.js';
 import { createAppServices } from '../services/app-services.js';
 import { createFeedService } from '../services/feed-service.js';
 
-const seededEnv = loadEnv({
+const baseEnv = loadEnv({
   NODE_ENV: 'test',
   API_BASE_URL: 'http://localhost:3001',
   DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
   REDIS_URL: 'redis://localhost:6379',
   ADMIN_SESSION_SECRET:
     '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-  SEED_VIDEO_ONE_URL: 'https://example.com/one.m3u8',
-  SEED_VIDEO_ONE_POSTER_URL: 'https://example.com/one.jpg',
-  SEED_VIDEO_TWO_URL: 'https://example.com/two.m3u8',
-  SEED_VIDEO_TWO_POSTER_URL: 'https://example.com/two.jpg',
-  SEED_VIDEO_THREE_URL: 'https://example.com/three.m3u8',
-  SEED_VIDEO_THREE_POSTER_URL: 'https://example.com/three.jpg',
 });
 
 describe('phase 1 API routes', () => {
@@ -29,7 +23,7 @@ describe('phase 1 API routes', () => {
   });
 
   it('creates anonymous sessions with opaque tokens and hash-only server lookup', async () => {
-    app = await buildApp({ env: seededEnv });
+    app = await buildApp({ env: baseEnv });
 
     const response = await app.inject({
       method: 'POST',
@@ -48,7 +42,7 @@ describe('phase 1 API routes', () => {
   });
 
   it('returns runtime config from env defaults', async () => {
-    app = await buildApp({ env: seededEnv });
+    app = await buildApp({ env: baseEnv });
 
     const response = await app.inject({
       method: 'GET',
@@ -58,10 +52,11 @@ describe('phase 1 API routes', () => {
     expect(response.statusCode).toBe(200);
     expect(response.json()).toMatchObject({
       recording: {
-        maxDurationSeconds: seededEnv.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
+        maxDurationSeconds: baseEnv.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
       },
       feed: {
-        prefetchDepth: seededEnv.RUNTIME_PREFETCH_DEPTH,
+        batchSize: baseEnv.RUNTIME_FEED_BATCH_SIZE,
+        prefetchDepth: baseEnv.RUNTIME_PREFETCH_DEPTH,
       },
       features: {
         feedEnabled: true,
@@ -70,8 +65,13 @@ describe('phase 1 API routes', () => {
     });
   });
 
-  it('serves seeded feed items without immediate repeats for the same session', async () => {
-    app = await buildApp({ env: seededEnv });
+  it('serves live feed items without immediate repeats for the same session', async () => {
+    const services = createAppServices(baseEnv);
+    services.feed = createFeedService(baseEnv, {
+      cache: createIsolatedFeedCache(),
+      loadDatabaseInventory: async () => createLiveInventory(3),
+    });
+    app = await buildApp({ env: baseEnv, services });
 
     const sessionResponse = await app.inject({
       method: 'POST',
@@ -99,13 +99,13 @@ describe('phase 1 API routes', () => {
     expect(first.json().item.id).not.toBe(second.json().item.id);
   });
 
-  it('serves the full seeded feed as a finite list', async () => {
-    const services = createAppServices(seededEnv);
-    services.feed = createFeedService(seededEnv, {
+  it('serves the first live feed batch as a finite list', async () => {
+    const services = createAppServices(baseEnv);
+    services.feed = createFeedService(baseEnv, {
       cache: createIsolatedFeedCache(),
-      loadDatabaseInventory: async () => [],
+      loadDatabaseInventory: async () => createLiveInventory(4),
     });
-    app = await buildApp({ env: seededEnv, services });
+    app = await buildApp({ env: baseEnv, services });
 
     const sessionResponse = await app.inject({
       method: 'POST',
@@ -125,10 +125,10 @@ describe('phase 1 API routes', () => {
     expect(response.json()).toMatchObject({
       emptyReason: null,
     });
-    expect(response.json().items).toHaveLength(3);
+    expect(response.json().items).toHaveLength(baseEnv.RUNTIME_FEED_BATCH_SIZE);
   });
 
-  it('returns an intentional empty state when no seed inventory exists', async () => {
+  it('returns an intentional empty state when no live inventory exists', async () => {
     const env = loadEnv({
       NODE_ENV: 'test',
       API_BASE_URL: 'http://localhost:3001',
@@ -165,6 +165,27 @@ describe('phase 1 API routes', () => {
     });
   });
 });
+
+function createLiveInventory(count: number) {
+  return Array.from({ length: count }, (_, index) => {
+    const suffix = String(index + 1).padStart(12, '0');
+
+    return {
+      id: `00000000-0000-0000-0000-${suffix}`,
+      playbackId: `playback-${index + 1}`,
+      playbackUrl: `https://example.com/${index + 1}.m3u8`,
+      fallbackPlaybackUrl: `https://example.com/${index + 1}.mp4`,
+      posterUrl: `https://example.com/${index + 1}.jpg`,
+      caption: `caption-${index + 1}`,
+      durationSeconds: 15,
+      creator: {
+        id: `10000000-0000-0000-0000-${suffix}`,
+        displayName: `creator-${index + 1}`,
+      },
+      publishedAt: '2026-04-14T00:00:00.000Z',
+    };
+  });
+}
 
 function createIsolatedFeedCache() {
   const pool: Awaited<

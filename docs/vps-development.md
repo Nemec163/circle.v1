@@ -22,8 +22,8 @@ This is intentionally the same app-plane split the repo already uses elsewhere. 
 - `Node.js 22.22.2+`
 - `pnpm 10.32.0`
 - open inbound access to:
-  - `3000` for admin
-  - `3001` for API
+  - `80` for HTTP
+  - `443` for HTTPS
 
 If you want real Mux uploads instead of the stub upload provider, you also need a public HTTPS route to `/v1/webhooks/mux`. The baseline flow below works without Mux credentials.
 
@@ -46,7 +46,7 @@ If you want real Mux uploads instead of the stub upload provider, you also need 
    - replace `VPS_PUBLIC_ADMIN_BASE_URL` with the VPS IP or DNS name for admin
    - keep `ADMIN_API_BASE_URL=http://api:3001` unless you rename the API service inside Compose
    - set `ADMIN_SESSION_SECRET` to a unique 32+ character secret
-   - keep `NODE_ENV=development` if you want seeded feed + stub uploads without Mux
+  - keep `NODE_ENV=development` if you want stub uploads without Mux while preserving the app's honest empty-feed behavior
    - optionally set `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, and `MUX_WEBHOOK_SECRET` if this VPS should exercise the real upload path
 
 ## Start The Stack
@@ -74,7 +74,7 @@ Re-run smoke checks any time:
 pnpm dev:vps:smoke
 ```
 
-Expected surfaces:
+Expected loopback-only surfaces:
 
 - API health: `http://127.0.0.1:<VPS_API_PORT>/health`
 - Runtime config: `http://127.0.0.1:<VPS_API_PORT>/v1/config`
@@ -101,10 +101,37 @@ If you need a full reset, run Docker Compose manually with `down --volumes` agai
 
 ## Behavior Notes
 
-- The feed stays non-empty through the seeded `SEED_VIDEO_*` URLs in `.env.vps.dev`.
+- If there are no live published uploads, the feed should return its honest empty state instead of masking the gap with seeded fallback clips.
 - If `MUX_*` secrets are blank, uploads fall back to the built-in stub provider.
 - The `worker` is still mandatory because it advances stub uploads into `processing` and `ready`.
 - Admin stub auth will refuse to issue sessions if `ADMIN_SESSION_SECRET` is short or left on an unsafe default.
+
+## Public Ingress With Caddy
+
+If you front the VPS with Caddy, use the packaged server's legacy `basicauth` directive.
+
+Example:
+
+```caddyfile
+circle.nemec.app {
+  encode zstd gzip
+  basicauth {
+    circle <bcrypt-hash>
+  }
+  reverse_proxy 127.0.0.1:3000 {
+    header_up Host {http.request.host}
+  }
+}
+
+api.circle.nemec.app {
+  encode zstd gzip
+  reverse_proxy 127.0.0.1:3001 {
+    header_up Host {http.request.host}
+  }
+}
+```
+
+Using `basic_auth` instead of `basicauth` on the currently installed Ubuntu/Debian Caddy package causes config validation to fail and takes down external `80/443` ingress even while the Dockerized admin/api services stay healthy on loopback.
 
 ## Mobile Against This VPS
 
