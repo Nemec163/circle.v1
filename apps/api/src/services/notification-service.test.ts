@@ -54,7 +54,9 @@ describe('notification service', () => {
     } as unknown as Pick<Pool, 'query'>;
     const service = createPostgresNotificationService(executor);
 
-    await expect(service.listForSession('session-1')).resolves.toMatchObject({
+    await expect(
+      service.listForViewer({ sessionId: 'session-1', userProfileId: null }),
+    ).resolves.toMatchObject({
       unreadCount: 1,
       items: [
         {
@@ -73,14 +75,19 @@ describe('notification service', () => {
     } as unknown as Pick<Pool, 'query'>;
     const service = createPostgresNotificationService(executor);
 
-    await expect(service.listForSession('session-1', 25)).resolves.toEqual({
+    await expect(
+      service.listForViewer(
+        { sessionId: 'session-1', userProfileId: null },
+        25,
+      ),
+    ).resolves.toEqual({
       items: [],
       unreadCount: 0,
     });
 
     expect(executor.query).toHaveBeenCalledWith(
-      expect.stringContaining('limit $2'),
-      ['session-1', 25],
+      expect.stringContaining('limit $3'),
+      [null, 'session-1', 25],
     );
   });
 
@@ -95,6 +102,7 @@ describe('notification service', () => {
           platform: 'ios',
         },
       ]),
+      listForUser: vi.fn().mockResolvedValue([]),
     };
     const service = createInMemoryNotificationService({
       pushDispatcher,
@@ -148,16 +156,86 @@ describe('notification service', () => {
       });
     }
 
-    await expect(service.listForSession('session-1')).resolves.toMatchObject({
+    await expect(
+      service.listForViewer({ sessionId: 'session-1', userProfileId: null }),
+    ).resolves.toMatchObject({
       unreadCount: 50,
     });
     await expect(
-      service.listForSession('session-1', 10),
+      service.listForViewer(
+        { sessionId: 'session-1', userProfileId: null },
+        10,
+      ),
     ).resolves.toMatchObject({
       items: expect.arrayContaining([
         expect.objectContaining({ title: 'Broadcast 59' }),
       ]),
       unreadCount: 10,
+    });
+  });
+
+  it('delivers claimed-user notifications across user-owned push tokens', async () => {
+    const pushDispatcher = {
+      sendNotification: vi.fn().mockResolvedValue(undefined),
+    };
+    const pushTokens = {
+      listForSession: vi.fn().mockResolvedValue([]),
+      listForUser: vi.fn().mockResolvedValue([
+        {
+          expoPushToken: 'ExponentPushToken[user-device]',
+          platform: 'ios',
+        },
+      ]),
+    };
+    const service = createInMemoryNotificationService({
+      pushDispatcher,
+      pushTokens,
+    });
+
+    await service.createForSession({
+      sessionId: 'session-2',
+      userProfileId: 'user-1',
+      type: 'video_live',
+      title: 'Your circle is live',
+      body: 'Your upload is now visible in the feed.',
+      deepLink: 'circle://upload/upload-2',
+      dedupeKey: 'video-live:upload-2',
+    });
+
+    expect(pushTokens.listForUser).toHaveBeenCalledWith('user-1');
+    expect(pushDispatcher.sendNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        notificationId: expect.any(String),
+        targets: [
+          {
+            expoPushToken: 'ExponentPushToken[user-device]',
+            platform: 'ios',
+          },
+        ],
+      }),
+    );
+  });
+
+  it('keeps session-scoped broadcasts visible after a session is claimed', async () => {
+    const service = createInMemoryNotificationService();
+
+    await service.createForSession({
+      sessionId: 'session-3',
+      type: 'product_broadcast',
+      title: 'Circle update',
+      body: 'Maintenance tonight.',
+      deepLink: 'circle://notifications',
+      dedupeKey: 'broadcast-1',
+    });
+
+    await expect(
+      service.listForViewer({
+        sessionId: 'session-3',
+        userProfileId: 'user-3',
+      }),
+    ).resolves.toMatchObject({
+      unreadCount: 1,
+      items: [expect.objectContaining({ title: 'Circle update' })],
     });
   });
 });

@@ -4,6 +4,7 @@ import { asyncKeyValueStorage } from './async-key-value-storage';
 import {
   parsePersistedUploads,
   persistUploadIntent,
+  persistedUploadToStatus,
   persistUploadStatuses,
   persistUploadStatus,
   serializePersistedUploads,
@@ -61,6 +62,42 @@ export const uploadRecoveryStorage = {
       getUploadRecoveryStorageKey(sessionToken),
       serializePersistedUploads(uploads),
     );
+  },
+  async transferUploads(
+    previousSessionToken: string | null | undefined,
+    nextSessionToken: string | null | undefined,
+  ) {
+    if (
+      !previousSessionToken ||
+      !nextSessionToken ||
+      previousSessionToken === nextSessionToken
+    ) {
+      return;
+    }
+
+    const previousKey = getUploadRecoveryStorageKey(previousSessionToken);
+    const nextKey = getUploadRecoveryStorageKey(nextSessionToken);
+    const previousUploads = parsePersistedUploads(
+      await asyncKeyValueStorage.getItem(previousKey),
+    );
+
+    if (previousUploads.length === 0) {
+      return;
+    }
+
+    const nextUploads = parsePersistedUploads(
+      await asyncKeyValueStorage.getItem(nextKey),
+    );
+    const mergedUploads = persistUploadStatuses(
+      previousUploads,
+      nextUploads.map(persistedUploadToStatus),
+    );
+
+    await asyncKeyValueStorage.setItem(
+      nextKey,
+      serializePersistedUploads(mergedUploads),
+    );
+    await asyncKeyValueStorage.deleteItem(previousKey);
   },
   async persistIntent(
     sessionToken: string | null | undefined,

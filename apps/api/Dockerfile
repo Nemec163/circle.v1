@@ -8,9 +8,10 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json tsconfig
 COPY apps ./apps
 COPY packages ./packages
 
+# Dev VPS image: keep full workspace and tsx runtime for shared demo/debug loops.
 RUN pnpm install --frozen-lockfile
 
-ENV NODE_ENV=production
+ENV NODE_ENV=development
 
 EXPOSE 3001
 

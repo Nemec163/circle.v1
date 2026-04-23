@@ -1,8 +1,14 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
+import {
+  UploadIntentCreateRequestSchema,
+  UploadPreflightRequestSchema,
+} from '@circle/contracts';
+
 import { requireSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
 import { readUuidParam } from '../lib/request-validation.js';
+import { toSessionViewer } from '../services/session-store.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerUploadRoutes(app: FastifyInstance) {
@@ -39,7 +45,10 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    const upload = await app.services.uploads.getUpload(session.id, uploadId);
+    const upload = await app.services.uploads.getUpload(
+      toSessionViewer(session),
+      uploadId,
+    );
 
     if (!upload) {
       return sendUploadNotFound(request, reply);
@@ -63,8 +72,30 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       return reply;
     }
 
+    const parsedBody = UploadIntentCreateRequestSchema.safeParse(
+      request.body ?? {},
+    );
+
+    if (!parsedBody.success) {
+      return reply.status(400).send(
+        createErrorEnvelope(
+          'UPLOAD_CREATE_INVALID',
+          'Upload creation payload is invalid.',
+          {
+            issues: parsedBody.error.issues,
+          },
+          {
+            requestId: getRequestId(request),
+          },
+        ),
+      );
+    }
+
     try {
-      const uploadIntent = await app.services.uploads.createUpload(session.id);
+      const uploadIntent = await app.services.uploads.createUpload(
+        toSessionViewer(session),
+        parsedBody.data,
+      );
       void app.services.uploadJobs.scheduleInitialReconciliation(
         uploadIntent.uploadId,
         uploadIntent.expiresAt,
@@ -79,6 +110,46 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     }
   });
 
+  app.post('/preflight', async (request, reply) => {
+    const session = await requireSession(app.services, request, reply);
+
+    if (!session) {
+      return reply;
+    }
+
+    const parsedBody = UploadPreflightRequestSchema.safeParse(
+      request.body ?? {},
+    );
+
+    if (!parsedBody.success) {
+      return reply.status(400).send(
+        createErrorEnvelope(
+          'UPLOAD_PREFLIGHT_INVALID',
+          'Upload preflight payload is invalid.',
+          {
+            issues: parsedBody.error.issues,
+          },
+          {
+            requestId: getRequestId(request),
+          },
+        ),
+      );
+    }
+
+    try {
+      return reply
+        .status(200)
+        .send(
+          await app.services.uploads.preflightUpload(
+            toSessionViewer(session),
+            parsedBody.data,
+          ),
+        );
+    } catch (error) {
+      return sendUploadError(request, reply, error);
+    }
+  });
+
   app.get('/', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
 
@@ -86,7 +157,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    return app.services.uploads.listUploads(session.id);
+    return app.services.uploads.listUploads(toSessionViewer(session));
   });
 
   app.get('/:id', async (request, reply) => {
@@ -103,7 +174,10 @@ export async function registerUploadRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    const upload = await app.services.uploads.getUpload(session.id, uploadId);
+    const upload = await app.services.uploads.getUpload(
+      toSessionViewer(session),
+      uploadId,
+    );
 
     if (!upload) {
       return sendUploadNotFound(request, reply);
@@ -127,7 +201,7 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     }
 
     const upload = await app.services.uploads.markClientComplete(
-      session.id,
+      toSessionViewer(session),
       uploadId,
     );
 

@@ -25,14 +25,21 @@ const baseEnv = {
   ADMIN_ALLOWED_EMAILS: '',
   GOOGLE_CLIENT_ID: '',
   GOOGLE_CLIENT_SECRET: '',
+  GOOGLE_AUTH_CLIENT_IDS: '',
+  APPLE_AUTH_AUDIENCES: 'com.nmc.circle,com.nmc.circle.qa,com.nmc.circle.dev',
   RUNTIME_MAX_RECORDING_DURATION_SECONDS: 30,
+  RUNTIME_COUNTDOWN_SECONDS: 3,
   RUNTIME_MAX_UPLOAD_SIZE_MB: 200,
   RUNTIME_FEED_BATCH_SIZE: 3,
   RUNTIME_PREFETCH_DEPTH: 1,
   RUNTIME_UPLOADS_ENABLED: true,
   RUNTIME_FEED_ENABLED: true,
+  RUNTIME_NOTIFICATIONS_ENABLED: true,
+  RUNTIME_REPORTING_ENABLED: true,
   RUNTIME_SHADOW_PUBLISH_MODE: 'manual',
   RUNTIME_PLAYBACK_FALLBACK_POLICY: 'mp4-first',
+  RUNTIME_MODERATION_NOTICE:
+    'Uploads may stay visible to you while under review.',
   RUNTIME_MAINTENANCE_BANNER_TEXT: '',
   RUNTIME_MINIMUM_APP_VERSION: '1.0.0',
   RUNTIME_FEATURE_FLAGS: 'videoFallback',
@@ -192,6 +199,53 @@ describe('circle api', () => {
         code: 'RATE_LIMITED',
       },
     });
+
+    await app.close();
+  });
+
+  it('routes default and auth-specific rate-limit buckets correctly', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    const configResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/config',
+    });
+    expect(configResponse.headers['x-ratelimit-limit']).toBe('240');
+
+    const registrationSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${registrationSession.json().token as string}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    const loginSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const loginResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/login',
+      headers: {
+        authorization: `Bearer ${loginSession.json().token as string}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'wrong-password',
+      },
+    });
+
+    expect(loginResponse.headers['x-ratelimit-limit']).toBe('12');
 
     await app.close();
   });

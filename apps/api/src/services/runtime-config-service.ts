@@ -89,6 +89,15 @@ export function createPostgresRuntimeConfigService(
             shadowPublishMode: next.moderation.shadowPublishMode,
             playbackFallbackPolicy: next.feed.playbackFallbackPolicy,
             maintenanceMessage: next.copy.maintenanceMessage,
+            moderationEnabled: next.moderation.moderationEnabled,
+            moderationPreflightEnabled: next.moderation.preflightEnabled,
+            moderationAutoPublishGreenEnabled:
+              next.moderation.autoPublishGreenEnabled,
+            moderationTranscriptEnabled: next.moderation.transcriptEnabled,
+            moderationPrimaryVendor: next.moderation.primaryVendor,
+            moderationEscalationVendor: next.moderation.escalationVendor,
+            moderationMaxFramesPerUpload: next.moderation.maxFramesPerUpload,
+            moderationDailySpendGuardUsd: next.moderation.dailySpendGuardUsd,
           }),
         ],
       );
@@ -119,6 +128,25 @@ function applyRuntimeConfigPatch(
     },
     moderation: {
       ...base.moderation,
+      moderationEnabled:
+        patch.moderationEnabled ?? base.moderation.moderationEnabled,
+      preflightEnabled:
+        patch.moderationPreflightEnabled ?? base.moderation.preflightEnabled,
+      autoPublishGreenEnabled:
+        patch.moderationAutoPublishGreenEnabled ??
+        base.moderation.autoPublishGreenEnabled,
+      transcriptEnabled:
+        patch.moderationTranscriptEnabled ?? base.moderation.transcriptEnabled,
+      primaryVendor:
+        patch.moderationPrimaryVendor ?? base.moderation.primaryVendor,
+      escalationVendor:
+        patch.moderationEscalationVendor ?? base.moderation.escalationVendor,
+      maxFramesPerUpload:
+        patch.moderationMaxFramesPerUpload ??
+        base.moderation.maxFramesPerUpload,
+      dailySpendGuardUsd:
+        patch.moderationDailySpendGuardUsd ??
+        base.moderation.dailySpendGuardUsd,
       shadowPublishMode:
         patch.shadowPublishMode ?? base.moderation.shadowPublishMode,
     },
@@ -149,6 +177,38 @@ function mapStoredRuntimeConfig(
     shadowPublishMode:
       typeof value.shadowPublishMode === 'string'
         ? value.shadowPublishMode
+        : undefined,
+    moderationEnabled:
+      typeof value.moderationEnabled === 'boolean'
+        ? value.moderationEnabled
+        : undefined,
+    moderationPreflightEnabled:
+      typeof value.moderationPreflightEnabled === 'boolean'
+        ? value.moderationPreflightEnabled
+        : undefined,
+    moderationAutoPublishGreenEnabled:
+      typeof value.moderationAutoPublishGreenEnabled === 'boolean'
+        ? value.moderationAutoPublishGreenEnabled
+        : undefined,
+    moderationTranscriptEnabled:
+      typeof value.moderationTranscriptEnabled === 'boolean'
+        ? value.moderationTranscriptEnabled
+        : undefined,
+    moderationPrimaryVendor:
+      typeof value.moderationPrimaryVendor === 'string'
+        ? value.moderationPrimaryVendor
+        : undefined,
+    moderationEscalationVendor:
+      typeof value.moderationEscalationVendor === 'string'
+        ? value.moderationEscalationVendor
+        : undefined,
+    moderationMaxFramesPerUpload:
+      typeof value.moderationMaxFramesPerUpload === 'number'
+        ? value.moderationMaxFramesPerUpload
+        : undefined,
+    moderationDailySpendGuardUsd:
+      typeof value.moderationDailySpendGuardUsd === 'number'
+        ? value.moderationDailySpendGuardUsd
         : undefined,
     playbackFallbackPolicy:
       typeof value.playbackFallbackPolicy === 'string'

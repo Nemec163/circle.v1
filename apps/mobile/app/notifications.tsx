@@ -110,7 +110,7 @@ export default function NotificationsScreen() {
     <ScreenShell
       eyebrow="Notifications"
       title="Stay in the loop"
-      description="Publish, moderation, and system updates land here. Humane status copy matters more than raw backend state."
+      description="Upload, review, and product updates land here."
     >
       {!notificationsEnabled ? (
         <View style={styles.card}>

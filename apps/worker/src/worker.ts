@@ -4,8 +4,10 @@ import { Pool } from 'pg';
 import {
   createRedisConnection,
   loadWorkerEnv,
+  moderationJobNames,
   queueNames,
   uploadLifecycleJobNames,
+  type ModerationEnrichmentJobData,
   type UploadReconciliationJobData,
   type StaleUploadCleanupJobData,
   type WorkerEnv,
@@ -16,9 +18,11 @@ import {
   reconcileUploadLifecycle,
   uploadLifecyclePolicy,
 } from './upload-jobs.js';
+import { runModerationEnrichment } from './moderation-jobs.js';
 
 const IMMEDIATE_RECOVERY_DELAY_MS = 10_000;
 const RECOVERY_SCAN_INTERVAL_MS = 5 * 60 * 1_000;
+const FEED_POOL_KEY = 'feed_pool:default';
 
 type UploadRecoveryRow = {
   asset_status:
@@ -57,6 +61,7 @@ type QueueWorkers = {
   pool: Pool;
   feedRefill: Worker;
   moderationEnrichment: Worker;
+  moderationQueue: Queue;
   reconciliationQueue: Queue;
   recoveryScanTimer: NodeJS.Timeout;
   staleUploadCleanupQueue: Queue;
@@ -84,14 +89,22 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
   const reconciliationQueue = new Queue(queueNames.uploadReconciliation, {
     connection,
   });
+  const moderationQueue = new Queue(queueNames.moderationEnrichment, {
+    connection,
+  });
   const staleUploadCleanupQueue = new Queue(queueNames.staleUploadCleanup, {
     connection,
   });
   const runRecoveryBootstrap = () =>
-    enqueueOutstandingUploadRecovery(
-      pool,
-      reconciliationQueue,
-      staleUploadCleanupQueue,
+    Promise.all([
+      enqueueOutstandingUploadRecovery(
+        pool,
+        reconciliationQueue,
+        staleUploadCleanupQueue,
+      ),
+      enqueueOutstandingModerationEnrichment(pool, moderationQueue),
+    ]).catch((error) =>
+      console.warn('Could not rebuild worker bootstrap queues.', error),
     );
   void runRecoveryBootstrap();
   const recoveryScanTimer = setInterval(
@@ -110,9 +123,25 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
     ),
     moderationEnrichment: new Worker(
       queueNames.moderationEnrichment,
-      async (job) => noOpProcessor(job.name, job.id),
+      async (job) => {
+        if (job.name !== moderationJobNames.enrich) {
+          return noOpProcessor(job.name, job.id);
+        }
+
+        return runModerationEnrichment(
+          env,
+          pool,
+          job.data as ModerationEnrichmentJobData,
+          {
+            invalidateFeedInventory: async () => {
+              await connection.del(FEED_POOL_KEY);
+            },
+          },
+        );
+      },
       { connection },
     ),
+    moderationQueue,
     reconciliationQueue,
     recoveryScanTimer,
     staleUploadCleanupQueue,
@@ -163,6 +192,7 @@ export async function closeQueueWorkers(workers: QueueWorkers) {
   const closeResults = await Promise.allSettled([
     workers.feedRefill.close(),
     workers.moderationEnrichment.close(),
+    workers.moderationQueue.close(),
     workers.uploadReconciliation.close(),
     workers.staleUploadCleanup.close(),
     workers.reconciliationQueue.close(),
@@ -317,6 +347,75 @@ export async function enqueueOutstandingUploadRecovery(
       'Could not rebuild upload recovery jobs from Postgres.',
       error,
     );
+  } finally {
+    client.release();
+  }
+}
+
+export async function enqueueOutstandingModerationEnrichment(
+  pool: Pool,
+  moderationQueue: Queue,
+) {
+  const client = await pool.connect();
+
+  try {
+    const result = await client.query<{
+      transcript_status: string | null;
+      upload_id: string;
+      run_status: string | null;
+    }>(
+      `
+        select
+          ui.id as upload_id,
+          mr.status as run_status,
+          mr.transcript_summary_json ->> 'status' as transcript_status
+        from upload_intent ui
+        inner join video_asset va on va.upload_intent_id = ui.id
+        left join video_visibility vv on vv.video_asset_id = va.id
+        left join lateral (
+          select
+            status,
+            transcript_summary_json
+          from moderation_run
+          where upload_intent_id = ui.id
+          order by created_at desc
+          limit 1
+        ) mr on true
+        where ui.status = 'ready'
+          and va.status = 'ready'
+          and va.mux_playback_id is not null
+          and coalesce(vv.state, 'shadow') = 'shadow'
+          and (
+            mr.status is null
+            or mr.status = 'failed'
+            or (
+              mr.status = 'completed'
+              and coalesce(mr.transcript_summary_json ->> 'status', 'skipped') in ('pending', 'failed')
+            )
+          )
+      `,
+    );
+
+    for (const row of result.rows) {
+      await moderationQueue.add(
+        moderationJobNames.enrich,
+        {
+          reason: 'bootstrap',
+          uploadId: row.upload_id,
+        },
+        buildRecoveryJobOptions(
+          0,
+          5,
+          buildBootstrapJobId(
+            moderationJobNames.enrich,
+            row.upload_id,
+            row.run_status === null ? 'initial' : 'transcript-rerun',
+          ),
+        ),
+      );
+    }
+  } catch (error) {
+    console.warn('Could not rebuild moderation enrichment jobs.', error);
   } finally {
     client.release();
   }

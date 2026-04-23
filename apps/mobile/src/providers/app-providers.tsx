@@ -52,6 +52,9 @@ if (supportsNotificationHandler(Platform.OS, Notifications)) {
 
 function ShellBootstrap({ children }: PropsWithChildren) {
   const setHydrated = useMobileShellStore((state) => state.setHydrated);
+  const setCurrentSession = useMobileShellStore(
+    (state) => state.setCurrentSession,
+  );
   const setLastUploadId = useMobileShellStore((state) => state.setLastUploadId);
   const setRecordingDraft = useMobileShellStore(
     (state) => state.setRecordingDraft,
@@ -66,6 +69,9 @@ function ShellBootstrap({ children }: PropsWithChildren) {
 
     const hydrate = async () => {
       let token: string | null = null;
+      let session: ReturnType<
+        typeof useMobileShellStore.getState
+      >['currentSession'] = null;
       let uploads: Awaited<
         ReturnType<typeof uploadRecoveryStorage.getUploads>
       > = [];
@@ -75,6 +81,7 @@ function ShellBootstrap({ children }: PropsWithChildren) {
 
       try {
         token = await sessionStorage.getToken();
+        session = await sessionStorage.getSession();
         uploads = await uploadRecoveryStorage.getUploads(token);
         recordingDraft = await recordingDraftStorage.getDraft();
       } catch (error) {
@@ -91,6 +98,7 @@ function ShellBootstrap({ children }: PropsWithChildren) {
       }
 
       setSessionToken(token);
+      setCurrentSession(session);
       setUploadRecovery(uploads);
       setLastUploadId(uploads[0]?.uploadId ?? null);
       setRecordingDraft(recordingDraft);
@@ -104,6 +112,7 @@ function ShellBootstrap({ children }: PropsWithChildren) {
     };
   }, [
     setHydrated,
+    setCurrentSession,
     setLastUploadId,
     setRecordingDraft,
     setSessionToken,

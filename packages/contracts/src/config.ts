@@ -23,7 +23,15 @@ export const ConfigSchema = z.object({
     mp4FallbackEnabled: z.boolean(),
   }),
   moderation: z.object({
+    autoPublishGreenEnabled: z.boolean(),
+    dailySpendGuardUsd: z.number().nonnegative(),
+    escalationVendor: z.string().trim().min(1),
+    maxFramesPerUpload: z.int().positive().max(16),
+    moderationEnabled: z.boolean(),
+    preflightEnabled: z.boolean(),
+    primaryVendor: z.string().trim().min(1),
     shadowPublishMode: z.string().trim().min(1),
+    transcriptEnabled: z.boolean(),
     reportReasons: z.array(z.string().trim().min(1)),
   }),
   copy: z.object({

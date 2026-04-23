@@ -43,6 +43,27 @@
       "when": 1775845200000,
       "tag": "0005_updated_at_triggers",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1776200400000,
+      "tag": "0006_user_auth_claim",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1776202200000,
+      "tag": "0007_email_password_auth",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1776819600000,
+      "tag": "0008_auto_moderation_mvp",
+      "breakpoints": true
     }
   ]
 }

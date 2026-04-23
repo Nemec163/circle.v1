@@ -8,6 +8,7 @@ import {
 
 import { requireAdmin, requireSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
+import { toSessionViewer } from '../services/session-store.js';
 import {
   readPositiveIntegerQuery,
   readUuidParam,
@@ -28,7 +29,10 @@ export async function registerNotificationRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    return app.services.notifications.listForSession(session.id, limit);
+    return app.services.notifications.listForViewer(
+      toSessionViewer(session),
+      limit,
+    );
   });
 
   app.post('/:id/read', async (request, reply) => {
@@ -46,7 +50,7 @@ export async function registerNotificationRoutes(app: FastifyInstance) {
     }
 
     const notification = await app.services.notifications.markRead(
-      session.id,
+      toSessionViewer(session),
       notificationId,
     );
 

@@ -7,7 +7,16 @@ import type {
   FeedHealth,
   ModerationAction,
   ModerationQueue,
+  ModerationUploadDetail,
   RuntimeConfigPatch,
+} from '@circle/contracts';
+import {
+  BroadcastNotificationResponseSchema,
+  ConfigSchema,
+  FeedHealthSchema,
+  ModerationQueueItemSchema,
+  ModerationQueueSchema,
+  ModerationUploadDetailSchema,
 } from '@circle/contracts';
 
 const DEFAULT_API_BASE_URL = 'http://localhost:3001';
@@ -18,18 +27,69 @@ const unsafeAdminSecrets = new Set([
   'change-me',
   'circle-admin-stub-secret',
 ]);
+const BanSessionResponseSchema = {
+  parse(payload: unknown) {
+    if (!payload || typeof payload !== 'object') {
+      throw new Error('Invalid ban-session response payload.');
+    }
+
+    const sessionId = (payload as { sessionId?: unknown }).sessionId;
+    const banned = (payload as { banned?: unknown }).banned;
+
+    if (typeof sessionId !== 'string' || typeof banned !== 'boolean') {
+      throw new Error('Invalid ban-session response payload.');
+    }
+
+    return {
+      banned,
+      sessionId,
+    };
+  },
+};
+
+class AdminRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'AdminRequestError';
+  }
+}
 
 export async function getModerationQueue(
   actorId: string,
 ): Promise<ModerationQueue> {
-  return adminRequest('/v1/moderation/queue', {
+  return adminRequest('/v1/moderation/queue', ModerationQueueSchema, {
     actorId,
     method: 'GET',
   });
 }
 
+export async function getModerationUploadDetail(
+  actorId: string,
+  uploadId: string,
+): Promise<ModerationUploadDetail | null> {
+  try {
+    return await adminRequest(
+      `/v1/moderation/uploads/${uploadId}`,
+      ModerationUploadDetailSchema,
+      {
+        actorId,
+        method: 'GET',
+      },
+    );
+  } catch (error) {
+    if (error instanceof AdminRequestError && error.status === 404) {
+      return null;
+    }
+
+    throw error;
+  }
+}
+
 export async function getFeedHealth(actorId: string): Promise<FeedHealth> {
-  return adminRequest('/v1/moderation/feed-health', {
+  return adminRequest('/v1/moderation/feed-health', FeedHealthSchema, {
     actorId,
     method: 'GET',
   });
@@ -40,27 +100,35 @@ export async function moderateUpload(params: {
   actorId: string;
   uploadId: string;
 }) {
-  return adminRequest(`/v1/moderation/uploads/${params.uploadId}/action`, {
-    actorId: params.actorId,
-    body: {
-      action: params.action,
+  return adminRequest(
+    `/v1/moderation/uploads/${params.uploadId}/action`,
+    ModerationQueueItemSchema,
+    {
+      actorId: params.actorId,
+      body: {
+        action: params.action,
+      },
+      method: 'POST',
     },
-    method: 'POST',
-  });
+  );
 }
 
 export async function banSession(params: {
   actorId: string;
   sessionId: string;
 }) {
-  return adminRequest(`/v1/moderation/sessions/${params.sessionId}/ban`, {
-    actorId: params.actorId,
-    method: 'POST',
-  });
+  return adminRequest(
+    `/v1/moderation/sessions/${params.sessionId}/ban`,
+    BanSessionResponseSchema,
+    {
+      actorId: params.actorId,
+      method: 'POST',
+    },
+  );
 }
 
 export async function getRuntimeConfig(actorId: string): Promise<Config> {
-  return adminRequest('/v1/config', {
+  return adminRequest('/v1/config', ConfigSchema, {
     actorId,
     method: 'GET',
   });
@@ -70,7 +138,7 @@ export async function updateRuntimeConfig(params: {
   actorId: string;
   patch: RuntimeConfigPatch;
 }): Promise<Config> {
-  return adminRequest('/v1/config', {
+  return adminRequest('/v1/config', ConfigSchema, {
     actorId: params.actorId,
     body: params.patch,
     method: 'PATCH',
@@ -81,15 +149,20 @@ export async function broadcastProductUpdate(params: {
   actorId: string;
   payload: BroadcastNotificationRequest;
 }): Promise<BroadcastNotificationResponse> {
-  return adminRequest('/v1/notifications/broadcast', {
-    actorId: params.actorId,
-    body: params.payload,
-    method: 'POST',
-  });
+  return adminRequest(
+    '/v1/notifications/broadcast',
+    BroadcastNotificationResponseSchema,
+    {
+      actorId: params.actorId,
+      body: params.payload,
+      method: 'POST',
+    },
+  );
 }
 
 async function adminRequest<T>(
   path: string,
+  schema: { parse: (payload: unknown) => T },
   options: {
     actorId: string;
     body?: unknown;
@@ -111,13 +184,14 @@ async function adminRequest<T>(
   const payload = (await response.json()) as unknown;
 
   if (!response.ok) {
-    throw new Error(
+    throw new AdminRequestError(
       parseErrorMessage(payload) ??
         `Admin request failed with status ${response.status}.`,
+      response.status,
     );
   }
 
-  return payload as T;
+  return schema.parse(payload);
 }
 
 function getAdminSecret() {

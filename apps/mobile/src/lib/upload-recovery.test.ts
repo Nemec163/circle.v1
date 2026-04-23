@@ -164,7 +164,7 @@ describe('upload recovery helpers', () => {
       posterUrl: null,
       failureCode: 'upload_grant_expired',
       failureMessage:
-        'The upload slot expired before this device could confirm completion. Start a new upload.',
+        'The publishing link expired before this device could confirm completion. Start a new upload.',
       updatedAt: '2026-04-09T08:56:00.000Z',
     });
   });

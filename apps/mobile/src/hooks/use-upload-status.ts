@@ -28,8 +28,8 @@ export function useUploadStatus(uploadId: string | null | undefined) {
   );
 
   const query = useQuery({
-    queryKey: ['upload-status', uploadId],
-    enabled: Boolean(uploadId),
+    queryKey: ['upload-status', sessionToken, uploadId],
+    enabled: Boolean(uploadId) && Boolean(sessionToken),
     initialData: persistedUpload
       ? persistedUploadToStatus(persistedUpload)
       : undefined,

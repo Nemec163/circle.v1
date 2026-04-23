@@ -12,14 +12,16 @@
     "@circle/config": "workspace:*",
     "@circle/contracts": "workspace:*",
     "@sentry/node": "10.48.0",
-    "bullmq": "^5.61.2",
-    "drizzle-orm": "^0.44.5",
-    "fastify": "^5.6.1",
+    "bullmq": "^5.76.1",
+    "drizzle-orm": "^0.45.2",
+    "fastify": "^5.8.5",
+    "ioredis": "^5.4.1",
+    "jose": "^6.2.2",
     "pg": "^8.16.3"
   },
   "devDependencies": {
     "@types/pg": "^8.15.5",
-    "drizzle-kit": "^0.31.4",
+    "drizzle-kit": "^0.31.10",
     "tsx": "^4.21.0"
   }
 }

@@ -19,7 +19,11 @@ type AdminSessionPayload = {
 };
 
 export function isStubAuthEnabled(): boolean {
-  return process.env.ADMIN_AUTH_MODE !== 'oauth' && hasSafeAdminSessionSecret();
+  return (
+    process.env.ADMIN_AUTH_MODE === 'stub' &&
+    isLocalDevelopmentAdminSurface() &&
+    hasSafeAdminSessionSecret()
+  );
 }
 
 export function hasSafeAdminSessionSecret(): boolean {
@@ -127,6 +131,12 @@ export function buildAdminRedirectUrl(
 }
 
 export async function createAdminSessionCookieValue(email: string) {
+  if (!isStubAuthEnabled()) {
+    throw new Error(
+      'Stub admin auth can only issue sessions in explicit local development mode.',
+    );
+  }
+
   const normalizedEmail = normalizeAdminEmail(email);
 
   if (!normalizedEmail) {
@@ -196,6 +206,28 @@ export async function getAdminSession() {
 
 function getAdminSessionSecret() {
   return process.env.ADMIN_SESSION_SECRET?.trim() ?? '';
+}
+
+function isLocalDevelopmentAdminSurface() {
+  if (process.env.NODE_ENV === 'production') {
+    return false;
+  }
+
+  const configuredBaseUrl = process.env.ADMIN_PUBLIC_BASE_URL?.trim();
+
+  if (!configuredBaseUrl) {
+    return false;
+  }
+
+  try {
+    const hostname = new URL(configuredBaseUrl).hostname.toLowerCase();
+
+    return (
+      hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1'
+    );
+  } catch {
+    return false;
+  }
 }
 
 async function signValue(value: string, secret: string) {

@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 import { NotificationSchema } from './notification.js';
 import {
+  AutoModerationOutcomeSchema,
   UploadLifecycleStatusSchema,
   UploadModerationStatusSchema,
 } from './upload.js';
@@ -12,9 +13,44 @@ export const RuntimeConfigPatchSchema = z.object({
   shadowPublishMode: z.string().trim().min(1).optional(),
   playbackFallbackPolicy: z.string().trim().min(1).optional(),
   maintenanceMessage: z.string().nullable().optional(),
+  moderationEnabled: z.boolean().optional(),
+  moderationPreflightEnabled: z.boolean().optional(),
+  moderationAutoPublishGreenEnabled: z.boolean().optional(),
+  moderationTranscriptEnabled: z.boolean().optional(),
+  moderationPrimaryVendor: z.string().trim().min(1).optional(),
+  moderationEscalationVendor: z.string().trim().min(1).optional(),
+  moderationMaxFramesPerUpload: z.int().positive().max(16).optional(),
+  moderationDailySpendGuardUsd: z.number().nonnegative().optional(),
 });
 
 export const ModerationActionSchema = z.enum(['approve', 'hide', 'reject']);
+
+export const ModerationRunStatusSchema = z.enum([
+  'queued',
+  'running',
+  'completed',
+  'failed',
+]);
+
+export const ModerationLabelSchema = z.object({
+  flagged: z.boolean(),
+  key: z.string().trim().min(1),
+  score: z.number().min(0).max(1),
+});
+
+export const ModerationEvidenceFrameSchema = z.object({
+  actualTimeSeconds: z.number().finite().nonnegative().nullable(),
+  labels: z.array(ModerationLabelSchema),
+  requestedTimeSeconds: z.number().finite().nonnegative(),
+  thumbnailUrl: z.url(),
+});
+
+export const ModerationTranscriptFlagSchema = z.object({
+  excerpt: z.string().trim().min(1).nullable(),
+  flagged: z.boolean(),
+  key: z.string().trim().min(1),
+  score: z.number().min(0).max(1),
+});
 
 export const ModerationQueueItemSchema = z.object({
   uploadId: z.uuid(),
@@ -35,10 +71,32 @@ export const ModerationQueueItemSchema = z.object({
   latestReportReason: z.string().trim().min(1).nullable(),
   playbackUrl: z.url().nullable(),
   posterUrl: z.url().nullable(),
+  autoOutcome: AutoModerationOutcomeSchema.nullable(),
+  autoOutcomeUpdatedAt: z.iso.datetime().nullable(),
+  hasAutomatedEvidence: z.boolean(),
+  policyVersion: z.string().trim().min(1).nullable(),
+  latestRunStatus: ModerationRunStatusSchema.nullable(),
+  riskReasons: z.array(z.string().trim().min(1)),
+  transcriptStatus: z.enum([
+    'completed',
+    'disabled',
+    'failed',
+    'pending',
+    'skipped',
+  ]),
+  visualLabels: z.array(ModerationLabelSchema),
 });
 
 export const ModerationQueueSchema = z.object({
   items: z.array(ModerationQueueItemSchema),
+});
+
+export const ModerationUploadDetailSchema = ModerationQueueItemSchema.extend({
+  evidenceFrames: z.array(ModerationEvidenceFrameSchema),
+  lastModerationCompletedAt: z.iso.datetime().nullable(),
+  policyVersion: z.string().trim().min(1).nullable(),
+  primaryVendor: z.string().trim().min(1).nullable(),
+  transcriptFlags: z.array(ModerationTranscriptFlagSchema),
 });
 
 export const FeedHealthItemSchema = z.object({
@@ -77,8 +135,19 @@ export const BroadcastNotificationResponseSchema = z.object({
 
 export type RuntimeConfigPatch = z.infer<typeof RuntimeConfigPatchSchema>;
 export type ModerationAction = z.infer<typeof ModerationActionSchema>;
+export type ModerationRunStatus = z.infer<typeof ModerationRunStatusSchema>;
+export type ModerationLabel = z.infer<typeof ModerationLabelSchema>;
+export type ModerationEvidenceFrame = z.infer<
+  typeof ModerationEvidenceFrameSchema
+>;
+export type ModerationTranscriptFlag = z.infer<
+  typeof ModerationTranscriptFlagSchema
+>;
 export type ModerationQueueItem = z.infer<typeof ModerationQueueItemSchema>;
 export type ModerationQueue = z.infer<typeof ModerationQueueSchema>;
+export type ModerationUploadDetail = z.infer<
+  typeof ModerationUploadDetailSchema
+>;
 export type FeedHealthItem = z.infer<typeof FeedHealthItemSchema>;
 export type FeedHealth = z.infer<typeof FeedHealthSchema>;
 export type ModerationActionRequest = z.infer<

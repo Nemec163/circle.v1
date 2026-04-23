@@ -5,6 +5,7 @@ import {
   createAdminSessionCookieValue,
   getAdminPublicBaseUrl,
   hasSafeAdminSessionSecret,
+  isStubAuthEnabled,
   normalizeAdminEmail,
   readAdminSessionCookie,
   sanitizeAdminRedirectPath,
@@ -17,6 +18,8 @@ describe('admin auth helpers', () => {
       'ADMIN_SESSION_SECRET',
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     );
+    vi.stubEnv('ADMIN_AUTH_MODE', 'stub');
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'http://localhost:3000');
 
     expect(hasSafeAdminSessionSecret()).toBe(true);
 
@@ -35,6 +38,8 @@ describe('admin auth helpers', () => {
       'ADMIN_SESSION_SECRET',
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     );
+    vi.stubEnv('ADMIN_AUTH_MODE', 'stub');
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'http://localhost:3000');
 
     const cookie = await createAdminSessionCookieValue('moderator@circle.test');
     const [payload, signature] = cookie.split('.');
@@ -52,6 +57,32 @@ describe('admin auth helpers', () => {
     expect(sanitizeAdminRedirectPath('/moderation?tab=review')).toBe(
       '/moderation?tab=review',
     );
+
+    vi.unstubAllEnvs();
+  });
+
+  it('keeps stub auth local-development only', async () => {
+    vi.stubEnv('ADMIN_AUTH_MODE', 'stub');
+    vi.stubEnv(
+      'ADMIN_SESSION_SECRET',
+      '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    );
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', '');
+
+    expect(isStubAuthEnabled()).toBe(false);
+
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'https://admin.circle.test');
+
+    expect(isStubAuthEnabled()).toBe(false);
+    await expect(
+      createAdminSessionCookieValue('moderator@circle.test'),
+    ).rejects.toThrow(/local development/);
+
+    vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'http://localhost:3000');
+    expect(isStubAuthEnabled()).toBe(true);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(isStubAuthEnabled()).toBe(false);
 
     vi.unstubAllEnvs();
   });

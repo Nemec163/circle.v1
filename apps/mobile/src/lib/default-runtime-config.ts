@@ -23,7 +23,15 @@ export const defaultRuntimeConfig: Config = {
     mp4FallbackEnabled: false,
   },
   moderation: {
+    autoPublishGreenEnabled: false,
+    dailySpendGuardUsd: 25,
+    escalationVendor: 'rekognition',
+    maxFramesPerUpload: 8,
+    moderationEnabled: true,
+    preflightEnabled: true,
+    primaryVendor: 'openai',
     shadowPublishMode: 'manual',
+    transcriptEnabled: true,
     reportReasons: ['nudity', 'violence', 'spam', 'harassment'],
   },
   copy: {

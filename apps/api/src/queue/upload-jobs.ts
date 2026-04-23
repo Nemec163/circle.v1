@@ -1,6 +1,8 @@
 import type { Queue } from 'bullmq';
 
 import {
+  moderationJobNames,
+  type ModerationEnrichmentJobData,
   uploadLifecycleJobNames,
   type StaleUploadCleanupJobData,
   type UploadReconciliationJobData,
@@ -14,6 +16,10 @@ const STALE_UPLOAD_CLEANUP_DELAY_MS = 24 * 60 * 60 * 1_000;
 
 export interface UploadLifecycleJobScheduler {
   close(): Promise<void>;
+  scheduleModerationEnrichment(
+    uploadId: string,
+    reason?: ModerationEnrichmentJobData['reason'],
+  ): Promise<void>;
   scheduleInitialReconciliation(
     uploadId: string,
     expiresAt: string,
@@ -25,6 +31,9 @@ export interface UploadLifecycleJobScheduler {
 export function createNoopUploadLifecycleJobScheduler(): UploadLifecycleJobScheduler {
   return {
     async close() {
+      return undefined;
+    },
+    async scheduleModerationEnrichment() {
       return undefined;
     },
     async scheduleInitialReconciliation() {
@@ -71,6 +80,16 @@ export function createBullMqUploadLifecycleJobScheduler(
         delayMs,
       );
     },
+    async scheduleModerationEnrichment(uploadId, reason = 'asset_ready') {
+      await enqueueModeration(
+        queues.moderationEnrichment,
+        {
+          reason,
+          uploadId,
+        },
+        `moderation__${uploadId}__${reason}`,
+      );
+    },
     async scheduleStaleCleanup(uploadId, expiresAt) {
       await enqueueCleanup(
         queues.staleUploadCleanup,
@@ -111,10 +130,37 @@ async function enqueueCleanup(
   );
 }
 
+async function enqueueModeration(
+  queue: Queue,
+  data: ModerationEnrichmentJobData,
+  jobId: string,
+) {
+  try {
+    await queue.add(moderationJobNames.enrich, data, {
+      attempts: 5,
+      backoff: {
+        type: 'exponential',
+        delay: 5_000,
+      },
+      jobId,
+      removeOnComplete: true,
+      removeOnFail: true,
+    });
+  } catch (error) {
+    console.warn(
+      `Could not enqueue ${moderationJobNames.enrich} for upload moderation.`,
+      error,
+    );
+  }
+}
+
 async function safeAdd(
   queue: Queue,
   name: string,
-  data: UploadReconciliationJobData | StaleUploadCleanupJobData,
+  data:
+    | ModerationEnrichmentJobData
+    | StaleUploadCleanupJobData
+    | UploadReconciliationJobData,
   delayMs: number,
   attempts: number,
 ) {

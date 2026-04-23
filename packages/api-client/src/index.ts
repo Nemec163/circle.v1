@@ -1,29 +1,43 @@
 import {
   AnonymousSessionResponseSchema,
+  ClaimSessionRequestSchema,
   ConfigSchema,
   ErrorEnvelopeSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  LoginEmailSessionRequestSchema,
   NotificationListSchema,
   NotificationSchema,
   PushTokenRegistrationResponseSchema,
+  RegisterEmailSessionRequestSchema,
   UploadIntentSchema,
+  UploadIntentCreateRequestSchema,
   UploadListSchema,
+  UploadPreflightRequestSchema,
+  UploadPreflightResultSchema,
   UploadStatusSchema,
   type AnonymousSessionResponse,
+  type ClaimSessionRequest,
   type Config,
   type ErrorEnvelope,
   type FeedListResponse,
   type FeedResponse,
+  type LoginEmailSessionRequest,
   type Notification,
   type NotificationList,
   type PushPlatform,
   type PushTokenRegistrationResponse,
+  type RegisterEmailSessionRequest,
+  type SessionTokenResponse,
   type UploadIntent,
+  type UploadIntentCreateRequest,
   type UploadList,
+  type UploadPreflightRequest,
+  type UploadPreflightResult,
   type UploadStatus,
 } from '@circle/contracts';
 import type { ZodType } from 'zod';
+import { z } from 'zod';
 
 export const apiClientPackageName = '@circle/api-client';
 
@@ -85,6 +99,37 @@ export function createApiClient(options: CircleApiClientOptions) {
         method: 'POST',
       });
     },
+    deleteSession(): Promise<null> {
+      return request(z.null(), {
+        path: '/v1/session',
+        method: 'DELETE',
+      });
+    },
+    claimSession(body: ClaimSessionRequest): Promise<SessionTokenResponse> {
+      return request(AnonymousSessionResponseSchema, {
+        path: '/v1/session/claim',
+        method: 'POST',
+        body: ClaimSessionRequestSchema.parse(body),
+      });
+    },
+    loginEmailSession(
+      body: LoginEmailSessionRequest,
+    ): Promise<SessionTokenResponse> {
+      return request(AnonymousSessionResponseSchema, {
+        path: '/v1/session/email/login',
+        method: 'POST',
+        body: LoginEmailSessionRequestSchema.parse(body),
+      });
+    },
+    registerEmailSession(
+      body: RegisterEmailSessionRequest,
+    ): Promise<SessionTokenResponse> {
+      return request(AnonymousSessionResponseSchema, {
+        path: '/v1/session/email/register',
+        method: 'POST',
+        body: RegisterEmailSessionRequestSchema.parse(body),
+      });
+    },
     getConfig(): Promise<Config> {
       return request(ConfigSchema, { path: '/v1/config' });
     },
@@ -97,11 +142,22 @@ export function createApiClient(options: CircleApiClientOptions) {
     getNextFeed(): Promise<FeedResponse> {
       return getFeedNext();
     },
-    createUploadIntent(body?: Record<string, unknown>): Promise<UploadIntent> {
+    createUploadIntent(
+      body?: UploadIntentCreateRequest,
+    ): Promise<UploadIntent> {
       return request(UploadIntentSchema, {
         path: '/v1/uploads',
         method: 'POST',
-        body,
+        body: UploadIntentCreateRequestSchema.parse(body ?? {}),
+      });
+    },
+    preflightUpload(
+      body: UploadPreflightRequest,
+    ): Promise<UploadPreflightResult> {
+      return request(UploadPreflightResultSchema, {
+        path: '/v1/uploads/preflight',
+        method: 'POST',
+        body: UploadPreflightRequestSchema.parse(body),
       });
     },
     getUploadStatus(uploadId: string): Promise<UploadStatus> {
@@ -155,7 +211,7 @@ function createFetchTransport(options: CircleApiClientOptions): ApiTransport {
         request.body === undefined ? undefined : JSON.stringify(request.body),
     });
 
-    const payload = (await response.json()) as unknown;
+    const payload = await parseResponsePayloadSafely(response);
 
     if (!response.ok) {
       const errorEnvelope = ErrorEnvelopeSchema.safeParse(payload);
@@ -174,6 +230,16 @@ function createFetchTransport(options: CircleApiClientOptions): ApiTransport {
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+async function parseResponsePayloadSafely(response: Response) {
+  const rawBody = await response.text();
+
+  if (rawBody.trim().length === 0) {
+    return null;
+  }
+
+  return JSON.parse(rawBody) as unknown;
 }
 
 function withSessionToken(

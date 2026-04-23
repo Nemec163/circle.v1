@@ -1,4 +1,5 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
+import { Redis } from 'ioredis';
 
 import { loadEnv, type AppEnv } from './config/env.js';
 import { createErrorEnvelope } from './lib/error-envelope.js';
@@ -37,7 +38,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   const services = options.services ?? createAppServices(env);
   const allowedOrigins = parseAllowedOrigins(env.CORS_ORIGINS);
-  const rateLimiter = createRateLimiter();
+  const rateLimiter = createRateLimiter(env);
   const app = Fastify({
     logger: {
       level: env.LOG_LEVEL,
@@ -72,7 +73,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
       return reply.status(204).send();
     }
 
-    const rateLimitResult = rateLimiter.consume({
+    const rateLimitResult = await rateLimiter.consume({
       ip: getClientIpAddress(request),
       method: request.method,
       path: request.url.split('?')[0] ?? request.url,
@@ -133,7 +134,7 @@ export async function buildApp(options: BuildAppOptions = {}) {
 
   app.addHook('onClose', async () => {
     await services.feed.close();
-    await Promise.all([services.close(), flushSentry()]);
+    await Promise.all([rateLimiter.close(), services.close(), flushSentry()]);
   });
 
   await registerRoutes(app);
@@ -152,14 +153,31 @@ function parseAllowedOrigins(value: string) {
 
 type RateLimitRule = {
   limit: number;
+  methods?: string[];
   name: string;
   path: RegExp;
   windowMs: number;
 };
 
+type RateLimitResult = {
+  allowed: boolean;
+  limit: number;
+  remaining: number;
+  resetAt: number;
+};
+
 type RateLimitState = {
   count: number;
   resetAt: number;
+};
+
+type RateLimiter = {
+  close(): Promise<void>;
+  consume(params: {
+    ip: string;
+    method: string;
+    path: string;
+  }): Promise<RateLimitResult>;
 };
 
 function applySecurityHeaders(
@@ -190,16 +208,39 @@ function applySecurityHeaders(
   }
 }
 
-function createRateLimiter() {
+function createRateLimiter(env: AppEnv): RateLimiter {
   const rules: RateLimitRule[] = [
     {
       name: 'session-anonymous',
+      methods: ['POST'],
       path: /^\/v1\/session\/anonymous$/,
       limit: 20,
       windowMs: 60_000,
     },
     {
+      name: 'session-claim',
+      methods: ['POST'],
+      path: /^\/v1\/session\/claim$/,
+      limit: 20,
+      windowMs: 60_000,
+    },
+    {
+      name: 'session-email-register',
+      methods: ['POST'],
+      path: /^\/v1\/session\/email\/register$/,
+      limit: 10,
+      windowMs: 60_000,
+    },
+    {
+      name: 'session-email-login',
+      methods: ['POST'],
+      path: /^\/v1\/session\/email\/login$/,
+      limit: 12,
+      windowMs: 60_000,
+    },
+    {
       name: 'admin-write',
+      methods: ['DELETE', 'PATCH', 'POST', 'PUT'],
       path: /^\/v1\/(?:config|moderation|notifications\/broadcast)(?:\/|$)/,
       limit: 30,
       windowMs: 60_000,
@@ -211,10 +252,21 @@ function createRateLimiter() {
       windowMs: 60_000,
     },
   ];
+  const rateLimitUrl = (env.REDIS_RATE_LIMIT_URL || env.REDIS_URL).trim();
+
+  if (env.NODE_ENV !== 'test' && rateLimitUrl.length > 0) {
+    return createRedisRateLimiter(rules, rateLimitUrl);
+  }
+
+  return createInMemoryRateLimiter(rules);
+}
+
+function createInMemoryRateLimiter(rules: RateLimitRule[]): RateLimiter {
   const state = new Map<string, RateLimitState>();
 
   return {
-    consume(params: { ip: string; method: string; path: string }) {
+    async close() {},
+    async consume(params) {
       const rule = selectRateLimitRule(rules, params);
       const now = Date.now();
 
@@ -259,6 +311,57 @@ function createRateLimiter() {
   };
 }
 
+function createRedisRateLimiter(
+  rules: RateLimitRule[],
+  redisUrl: string,
+): RateLimiter {
+  const redis = new Redis(redisUrl, {
+    enableOfflineQueue: false,
+    lazyConnect: false,
+    maxRetriesPerRequest: 1,
+  });
+  const fallbackLimiter = createInMemoryRateLimiter(rules);
+
+  return {
+    async close() {
+      redis.disconnect();
+    },
+    async consume(params) {
+      const rule = selectRateLimitRule(rules, params);
+      const now = Date.now();
+
+      if (!rule) {
+        return {
+          allowed: true,
+          limit: Number.MAX_SAFE_INTEGER,
+          remaining: Number.MAX_SAFE_INTEGER,
+          resetAt: now,
+        };
+      }
+
+      try {
+        const key = `circle:ratelimit:${rule.name}:${params.ip}`;
+        const count = await redis.incr(key);
+        let ttl = await redis.pttl(key);
+
+        if (ttl < 0) {
+          await redis.pexpire(key, rule.windowMs);
+          ttl = rule.windowMs;
+        }
+
+        return {
+          allowed: count <= rule.limit,
+          limit: rule.limit,
+          remaining: Math.max(rule.limit - count, 0),
+          resetAt: now + ttl,
+        };
+      } catch {
+        return fallbackLimiter.consume(params);
+      }
+    },
+  };
+}
+
 function selectRateLimitRule(
   rules: RateLimitRule[],
   params: { method: string; path: string },
@@ -267,18 +370,23 @@ function selectRateLimitRule(
     return null;
   }
 
-  if (params.method === 'POST' && params.path === '/v1/session/anonymous') {
-    return rules[0];
+  const defaultRule = rules.find((rule) => rule.name === 'default') ?? null;
+
+  for (const rule of rules) {
+    if (rule.name === 'default') {
+      continue;
+    }
+
+    if (rule.methods && !rule.methods.includes(params.method)) {
+      continue;
+    }
+
+    if (rule.path.test(params.path)) {
+      return rule;
+    }
   }
 
-  if (
-    ['PATCH', 'POST', 'PUT', 'DELETE'].includes(params.method) &&
-    rules[1]?.path.test(params.path)
-  ) {
-    return rules[1];
-  }
-
-  return rules[2] ?? null;
+  return defaultRule;
 }
 
 function getClientIpAddress(request: { ip: string }) {

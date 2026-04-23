@@ -13,6 +13,7 @@ describe('createApiClient', () => {
             id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
             createdAt: '2026-04-09T00:00:00.000Z',
             expiresAt: null,
+            user: null,
           },
         }),
     });
@@ -20,6 +21,77 @@ describe('createApiClient', () => {
     await expect(client.createAnonymousSession()).resolves.toMatchObject({
       session: {
         id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      },
+    });
+  });
+
+  it('validates claim session responses', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://circle.test',
+      transport: async (_request, schema) =>
+        schema.parse({
+          token: 'z'.repeat(64),
+          session: {
+            id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+            createdAt: '2026-04-09T00:00:00.000Z',
+            expiresAt: '2026-05-09T00:00:00.000Z',
+            user: {
+              id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+              displayName: 'circle user',
+              avatarUrl: 'https://example.com/avatar.jpg',
+              authProviders: ['apple', 'google'],
+            },
+          },
+        }),
+    });
+
+    await expect(
+      client.claimSession({
+        provider: 'apple',
+        authorizationCode: 'apple-auth-code',
+        idToken: 'apple-id-token',
+        nonce: 'nonce-123',
+      }),
+    ).resolves.toMatchObject({
+      session: {
+        user: {
+          authProviders: ['apple', 'google'],
+        },
+      },
+    });
+  });
+
+  it('validates email session auth responses', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://circle.test',
+      transport: async (_request, schema) =>
+        schema.parse({
+          token: 'q'.repeat(64),
+          session: {
+            id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+            createdAt: '2026-04-09T00:00:00.000Z',
+            expiresAt: '2026-05-09T00:00:00.000Z',
+            user: {
+              id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+              displayName: 'circle user',
+              avatarUrl: null,
+              authProviders: ['password'],
+            },
+          },
+        }),
+    });
+
+    await expect(
+      client.registerEmailSession({
+        displayName: 'circle user',
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      }),
+    ).resolves.toMatchObject({
+      session: {
+        user: {
+          authProviders: ['password'],
+        },
       },
     });
   });
@@ -104,6 +176,36 @@ describe('createApiClient', () => {
 
     await expect(client.getFeed()).resolves.toMatchObject({
       items: [expect.objectContaining({ playbackId: 'playback-1' })],
+    });
+  });
+
+  it('validates upload preflight responses', async () => {
+    const client = createApiClient({
+      baseUrl: 'https://circle.test',
+      transport: async (_request, schema) =>
+        schema.parse({
+          decision: 'manual_allow',
+          flaggedFrameCount: 1,
+          outcome: 'gray',
+          policyVersion: '2026-04-22.phase1',
+          reasonCodes: ['visual_review_required:sexual'],
+        }),
+    });
+
+    await expect(
+      client.preflightUpload({
+        durationSeconds: 12,
+        frames: [
+          {
+            imageBase64: 'preview-frame',
+            mimeType: 'image/jpeg',
+            requestedTimeSeconds: 1,
+          },
+        ],
+      }),
+    ).resolves.toMatchObject({
+      decision: 'manual_allow',
+      outcome: 'gray',
     });
   });
 });

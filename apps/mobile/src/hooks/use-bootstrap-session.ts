@@ -7,6 +7,9 @@ import { useMobileShellStore } from '../store/mobile-shell-store';
 export function useBootstrapSession() {
   const hydrated = useMobileShellStore((state) => state.hydrated);
   const sessionToken = useMobileShellStore((state) => state.sessionToken);
+  const setCurrentSession = useMobileShellStore(
+    (state) => state.setCurrentSession,
+  );
   const setSessionToken = useMobileShellStore((state) => state.setSessionToken);
 
   return useQuery({
@@ -16,7 +19,8 @@ export function useBootstrapSession() {
     staleTime: Infinity,
     queryFn: async () => {
       const response = await mobileApiClient.createAnonymousSession();
-      await sessionStorage.setToken(response.token);
+      await sessionStorage.setRecord(response);
+      setCurrentSession(response.session);
       setSessionToken(response.token);
       return response.session;
     },

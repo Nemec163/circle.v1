@@ -4,6 +4,7 @@ import type { Pool, PoolClient } from 'pg';
 
 import {
   closeQueueWorkers,
+  enqueueOutstandingModerationEnrichment,
   enqueueOutstandingUploadRecovery,
   registerWorkerShutdownHooks,
   uploadWorkerTestHelpers,
@@ -137,6 +138,52 @@ describe('worker recovery bootstrap', () => {
       }),
     );
   });
+
+  it('rebuilds moderation enrichment jobs for ready shadow uploads with missing transcript coverage', async () => {
+    const query = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          run_status: null,
+          transcript_status: null,
+          upload_id: 'upload-never-moderated',
+        },
+        {
+          run_status: 'completed',
+          transcript_status: 'pending',
+          upload_id: 'upload-pending-transcript',
+        },
+      ],
+    } as never);
+    const pool = createPool(query);
+    const moderationQueue = createQueueMock();
+
+    await enqueueOutstandingModerationEnrichment(pool, moderationQueue);
+
+    expect(moderationQueue.add).toHaveBeenNthCalledWith(
+      1,
+      'enrich-upload-moderation',
+      {
+        reason: 'bootstrap',
+        uploadId: 'upload-never-moderated',
+      },
+      expect.objectContaining({
+        jobId:
+          'enrich-upload-moderation__bootstrap__initial__upload-never-moderated',
+      }),
+    );
+    expect(moderationQueue.add).toHaveBeenNthCalledWith(
+      2,
+      'enrich-upload-moderation',
+      {
+        reason: 'bootstrap',
+        uploadId: 'upload-pending-transcript',
+      },
+      expect.objectContaining({
+        jobId:
+          'enrich-upload-moderation__bootstrap__transcript-rerun__upload-pending-transcript',
+      }),
+    );
+  });
 });
 
 describe('worker lifecycle', () => {
@@ -147,6 +194,7 @@ describe('worker lifecycle', () => {
 
     expect(managedWorkers.feedRefill.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.moderationEnrichment.close).toHaveBeenCalledTimes(1);
+    expect(managedWorkers.moderationQueue.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.uploadReconciliation.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.staleUploadCleanup.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.reconciliationQueue.close).toHaveBeenCalledTimes(1);
@@ -249,6 +297,7 @@ function createManagedWorkers(
     pool: {
       end: vi.fn().mockResolvedValue(undefined),
     },
+    moderationQueue: createClosable(),
     reconciliationQueue: createClosable(),
     recoveryScanTimer,
     staleUploadCleanup: createClosable(),

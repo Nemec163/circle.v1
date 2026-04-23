@@ -84,8 +84,9 @@ export default async function ModerationPage() {
             Review newest uploads and reports first
           </h1>
           <p className="page__description">
-            Manual moderation is the MVP rule. Every action below writes an
-            audit trail and updates the creator-visible status flow.
+            Manual moderation is still the publish gate. Automated evidence
+            below is only for triage, and every action still writes an audit
+            trail plus updates the creator-visible status flow.
           </p>
         </div>
       </div>
@@ -170,14 +171,48 @@ export default async function ModerationPage() {
               <div className="moderationCard__details">
                 <span>Status: {item.status}</span>
                 <span>Reports: {item.reportCount}</span>
+                <span>Run: {item.latestRunStatus ?? 'none'}</span>
+                <span>Transcript: {item.transcriptStatus}</span>
                 <span>
                   Last activity: {item.lastReportAt ?? item.updatedAt}
                 </span>
+                <span>Auto outcome: {item.autoOutcome ?? 'not_scored'}</span>
               </div>
+              {item.latestRunStatus === 'failed' ? (
+                <p className="page__description">
+                  Automatic moderation did not finish cleanly. Keep this upload
+                  in manual review until a rerun completes or a moderator
+                  decides explicitly.
+                </p>
+              ) : null}
               {item.latestReportReason ? (
                 <p className="page__description">
                   Latest report reason:{' '}
                   <strong>{item.latestReportReason}</strong>
+                </p>
+              ) : null}
+              {item.riskReasons.length > 0 ? (
+                <p className="page__description">
+                  Risk reasons: <strong>{item.riskReasons.join(', ')}</strong>
+                </p>
+              ) : null}
+              {item.hasAutomatedEvidence ? (
+                <p className="page__description">
+                  Policy {item.policyVersion ?? 'unknown'} scored this upload as{' '}
+                  <strong>{item.autoOutcome ?? 'review required'}</strong>.
+                </p>
+              ) : null}
+              {item.visualLabels.length > 0 ? (
+                <p className="page__description">
+                  Top labels:{' '}
+                  <strong>
+                    {item.visualLabels
+                      .slice(0, 3)
+                      .map(
+                        (label) => `${label.key} (${label.score.toFixed(2)})`,
+                      )
+                      .join(', ')}
+                  </strong>
                 </p>
               ) : null}
               {item.status !== 'ready' ? (

@@ -34,6 +34,7 @@ describe('phase 1 API routes', () => {
     const payload = response.json();
 
     expect(payload.token).toHaveLength(64);
+    expect(payload.session.user).toBeNull();
     const storedSession = await app.services.sessions.findByToken(
       payload.token,
     );
@@ -162,6 +163,317 @@ describe('phase 1 API routes', () => {
     expect(response.json()).toEqual({
       item: null,
       emptyReason: 'inventory_empty',
+    });
+  });
+
+  it('claims an anonymous session into a user-backed session', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const anonymousSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = anonymousSession.json();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/session/claim',
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      payload: {
+        provider: 'google',
+        idToken: 'test-google:claim-subject-1',
+        profile: {
+          displayName: 'circle user',
+          avatarUrl: 'https://example.com/avatar.jpg',
+          email: 'circle@example.com',
+        },
+      },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toMatchObject({
+      token: expect.any(String),
+      session: {
+        user: {
+          displayName: 'circle user',
+          authProviders: ['google'],
+        },
+      },
+    });
+
+    const claimedToken = response.json().token as string;
+    await expect(app.services.sessions.findByToken(token)).resolves.toBeNull();
+    await expect(
+      app.services.sessions.findByToken(claimedToken),
+    ).resolves.toMatchObject({
+      user: {
+        displayName: 'circle user',
+        authProviders: ['google'],
+      },
+    });
+  });
+
+  it('revokes the current session on delete', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const anonymousSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = anonymousSession.json();
+
+    const response = await app.inject({
+      method: 'DELETE',
+      url: '/v1/session',
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+    });
+
+    expect(response.statusCode).toBe(204);
+    await expect(app.services.sessions.findByToken(token)).resolves.toBeNull();
+  });
+
+  it('registers an email sign-in on top of the current anonymous session', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const anonymousSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const { token } = anonymousSession.json();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${token}`,
+      },
+      payload: {
+        displayName: 'circle user',
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    expect(response.statusCode).toBe(201);
+    expect(response.json()).toMatchObject({
+      token: expect.any(String),
+      session: {
+        user: {
+          displayName: 'circle user',
+          authProviders: ['password'],
+        },
+      },
+    });
+  });
+
+  it('rejects duplicate email registration with a generic conflict', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const firstSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const secondSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+
+    await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${firstSession.json().token as string}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    const duplicateResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${secondSession.json().token as string}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    expect(duplicateResponse.statusCode).toBe(409);
+    expect(duplicateResponse.json()).toMatchObject({
+      error: {
+        code: 'AUTH_EMAIL_UNAVAILABLE',
+        message: 'This email cannot be used for sign up.',
+      },
+    });
+  });
+
+  it('signs into an existing email account from a fresh anonymous session', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const registrationSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const registrationToken = registrationSession.json().token as string;
+
+    const registrationResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${registrationToken}`,
+      },
+      payload: {
+        displayName: 'circle user',
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    const loginAnonymous = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const loginToken = loginAnonymous.json().token as string;
+
+    const loginResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/login',
+      headers: {
+        authorization: `Bearer ${loginToken}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    expect(registrationResponse.statusCode).toBe(201);
+    expect(loginResponse.statusCode).toBe(200);
+    expect(loginResponse.json()).toMatchObject({
+      session: {
+        user: {
+          displayName: 'circle user',
+          authProviders: ['password'],
+        },
+      },
+    });
+  });
+
+  it('returns a generic auth error for invalid email credentials', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const registrationSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const registrationToken = registrationSession.json().token as string;
+
+    await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${registrationToken}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    const loginAnonymous = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const loginToken = loginAnonymous.json().token as string;
+
+    const loginResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/login',
+      headers: {
+        authorization: `Bearer ${loginToken}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'wrong-password',
+      },
+    });
+
+    expect(loginResponse.statusCode).toBe(401);
+    expect(loginResponse.json()).toMatchObject({
+      error: {
+        code: 'AUTH_INVALID_CREDENTIALS',
+        message: 'The email or password is incorrect.',
+      },
+    });
+  });
+
+  it('rejects switching a claimed session into another email account', async () => {
+    app = await buildApp({ env: baseEnv });
+
+    const emailAccountSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/register',
+      headers: {
+        authorization: `Bearer ${emailAccountSession.json().token as string}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    const claimedSocialSession = await app.inject({
+      method: 'POST',
+      url: '/v1/session/anonymous',
+    });
+    const socialToken = claimedSocialSession.json().token as string;
+
+    const socialClaimResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/claim',
+      headers: {
+        authorization: `Bearer ${socialToken}`,
+      },
+      payload: {
+        provider: 'google',
+        idToken: 'test-google:claim-subject-2',
+        profile: {
+          displayName: 'other user',
+          email: 'other@example.com',
+        },
+      },
+    });
+    const claimedSocialToken = socialClaimResponse.json().token as string;
+
+    const loginResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/email/login',
+      headers: {
+        authorization: `Bearer ${claimedSocialToken}`,
+      },
+      payload: {
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
+    });
+
+    expect(loginResponse.statusCode).toBe(409);
+    expect(loginResponse.json()).toMatchObject({
+      error: {
+        code: 'AUTH_SESSION_CONFLICT',
+      },
     });
   });
 });

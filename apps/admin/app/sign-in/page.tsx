@@ -25,9 +25,8 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           <div className="page__eyebrow">Circle Admin</div>
           <h1 className="page__title">Protected moderator access</h1>
           <p className="page__description">
-            This shell keeps admin routes behind a session gate from day one.
-            OAuth wiring can replace the stub without changing protected route
-            boundaries.
+            Sign in with an approved moderator identity to review uploads and
+            manage runtime safety controls.
           </p>
         </div>
         <form action="/api/auth/stub" className="auth__form" method="post">
@@ -42,22 +41,24 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           />
           <input name="next" type="hidden" value={redirectTarget} />
           <button className="button button--primary" type="submit">
-            {stubAuth ? 'Sign in with stub session' : 'Stub auth disabled'}
+            {stubAuth ? 'Continue' : 'Moderator sign-in unavailable'}
           </button>
         </form>
         <p className="auth__hint">
           Current mode:{' '}
           <strong>
-            {stubAuth ? 'stub' : hasSecureSecret ? 'oauth' : 'stub-blocked'}
+            {stubAuth
+              ? 'local development'
+              : hasSecureSecret
+                ? 'oauth'
+                : 'locked'}
           </strong>
-          . Swap to real OAuth by setting <code> ADMIN_AUTH_MODE=oauth</code>{' '}
-          and replacing the auth routes.
+          .
         </p>
         {!hasSecureSecret ? (
           <p className="auth__hint">
-            Stub sign-in requires a non-default{' '}
-            <code>ADMIN_SESSION_SECRET</code>. Unsafe defaults are rejected to
-            prevent forged admin cookies.
+            Admin access requires a configured session secret before moderator
+            sessions can be issued.
           </p>
         ) : null}
         {redirectTarget !== DEFAULT_ADMIN_REDIRECT_PATH ? (

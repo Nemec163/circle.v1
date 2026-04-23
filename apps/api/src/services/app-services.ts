@@ -9,6 +9,10 @@ import {
 } from '../queue/upload-jobs.js';
 import { createFeedService, type FeedService } from './feed-service.js';
 import {
+  createIdentityVerifier,
+  type IdentityVerifier,
+} from './identity-verifier.js';
+import {
   createInMemoryNotificationService,
   createPostgresNotificationService,
   type NotificationService,
@@ -34,6 +38,10 @@ import {
   type UploadService,
 } from './upload-service.js';
 import {
+  createUploadModerationService,
+  type UploadModerationService,
+} from './upload-moderation-service.js';
+import {
   createInMemoryRuntimeConfigService,
   createPostgresRuntimeConfigService,
   type RuntimeConfigService,
@@ -43,10 +51,12 @@ export interface AppServices {
   runtimeConfig: RuntimeConfigService;
   config: Config;
   feed: FeedService;
+  identityVerifier: IdentityVerifier;
   notifications: NotificationService;
   pushDispatcher: PushDispatcher;
   pushTokens: PushTokenService;
   sessions: SessionStore;
+  uploadModeration: UploadModerationService;
   uploads: UploadService;
   uploadJobs: UploadLifecycleJobScheduler;
   close(): Promise<void>;
@@ -54,23 +64,38 @@ export interface AppServices {
 
 export function createAppServices(env: ApiEnv): AppServices {
   if (env.NODE_ENV === 'test') {
+    const testEnv: ApiEnv = {
+      ...env,
+      RUNTIME_MODERATION_PREFLIGHT_ENABLED: false,
+    };
     const pushDispatcher = createNoopPushDispatcher();
     const pushTokens = createInMemoryPushTokenService();
     const notifications = createInMemoryNotificationService({
       pushDispatcher,
       pushTokens,
     });
-    const runtimeConfig = createInMemoryRuntimeConfigService(env);
+    const runtimeConfig = createInMemoryRuntimeConfigService(testEnv);
+    const uploadModeration = createUploadModerationService(
+      testEnv,
+      runtimeConfig,
+    );
 
     return {
       runtimeConfig,
-      config: buildRuntimeConfig(env),
-      feed: createFeedService(env),
+      config: buildRuntimeConfig(testEnv),
+      feed: createFeedService(testEnv),
+      identityVerifier: createIdentityVerifier(testEnv),
       notifications,
       pushDispatcher,
       pushTokens,
       sessions: createInMemorySessionStore(),
-      uploads: createUploadService(env, { notifications }),
+      uploadModeration,
+      uploads: createUploadService(testEnv, {
+        notifications,
+        onModerationTrigger: async () => undefined,
+        preflightEvaluator: (input) => uploadModeration.preflightUpload(input),
+        runtimeConfig,
+      }),
       uploadJobs: createNoopUploadLifecycleJobScheduler(),
       close: async () => undefined,
     };
@@ -89,16 +114,27 @@ export function createAppServices(env: ApiEnv): AppServices {
   });
   const runtimeConfig = createPostgresRuntimeConfigService(database.pool, env);
   const feed = createFeedService(env, { database: database.pool });
+  const identityVerifier = createIdentityVerifier(env);
+  const uploadModeration = createUploadModerationService(env, runtimeConfig);
 
   return {
     runtimeConfig,
     config: buildRuntimeConfig(env),
     feed,
+    identityVerifier,
     notifications,
     pushDispatcher,
     pushTokens,
     sessions: createPostgresSessionStore(database.pool),
-    uploads: createPostgresUploadService(env, database.pool, { notifications }),
+    uploadModeration,
+    uploads: createPostgresUploadService(env, database.pool, {
+      notifications,
+      onModerationTrigger: async ({ reason, uploadId }) => {
+        await uploadJobs.scheduleModerationEnrichment(uploadId, reason);
+      },
+      preflightEvaluator: (input) => uploadModeration.preflightUpload(input),
+      runtimeConfig,
+    }),
     uploadJobs,
     close: async () => {
       await Promise.all([

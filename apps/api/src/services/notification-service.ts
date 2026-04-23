@@ -11,23 +11,25 @@ import {
   type PushDispatcher,
 } from './push-dispatcher.js';
 import type { PushTokenService } from './push-token-service.js';
+import type { SessionViewer } from './session-store.js';
 
 type StoredNotification = Notification & {
   dedupeKey: string | null;
   sessionId: string;
+  userProfileId: string | null;
 };
 
 const DEFAULT_NOTIFICATION_LIST_LIMIT = 50;
 const MAX_NOTIFICATION_LIST_LIMIT = 100;
 
 type NotificationRow = {
+  body: string;
+  created_at: string;
+  deep_link: string | null;
   id: string;
   kind: string;
-  title: string;
-  body: string;
-  deep_link: string | null;
-  created_at: string;
   read_at: string | null;
+  title: string;
 };
 
 export type CreateNotificationInput = {
@@ -37,13 +39,17 @@ export type CreateNotificationInput = {
   sessionId: string;
   title: string;
   type: NotificationType;
+  userProfileId?: string | null;
 };
 
 export interface NotificationService {
   createForSession(input: CreateNotificationInput): Promise<void>;
-  listForSession(sessionId: string, limit?: number): Promise<NotificationList>;
+  listForViewer(
+    viewer: SessionViewer,
+    limit?: number,
+  ): Promise<NotificationList>;
   markRead(
-    sessionId: string,
+    viewer: SessionViewer,
     notificationId: string,
   ): Promise<Notification | null>;
 }
@@ -51,7 +57,7 @@ export interface NotificationService {
 type NotificationServiceOptions = {
   now?: () => Date;
   pushDispatcher?: PushDispatcher;
-  pushTokens?: Pick<PushTokenService, 'listForSession'>;
+  pushTokens?: Pick<PushTokenService, 'listForSession' | 'listForUser'>;
 };
 
 export type NotificationQueryExecutor = {
@@ -61,7 +67,7 @@ export type NotificationQueryExecutor = {
 export function createNoopNotificationService(): NotificationService {
   return {
     async createForSession() {},
-    async listForSession() {
+    async listForViewer() {
       return {
         items: [],
         unreadCount: 0,
@@ -104,6 +110,7 @@ export function createInMemoryNotificationService(
         readAt: null,
         dedupeKey: input.dedupeKey ?? null,
         sessionId: input.sessionId,
+        userProfileId: input.userProfileId ?? null,
       };
 
       notificationsBySession.set(input.sessionId, [notification, ...existing]);
@@ -114,19 +121,22 @@ export function createInMemoryNotificationService(
         pushDispatcher,
       );
     },
-    async listForSession(sessionId, limit) {
-      const items = (notificationsBySession.get(sessionId) ?? []).slice(
-        0,
-        normalizeNotificationListLimit(limit),
-      );
+    async listForViewer(viewer, limit) {
+      const items = filterNotificationsForViewer(
+        notificationsBySession,
+        viewer,
+      ).slice(0, normalizeNotificationListLimit(limit));
 
       return {
         items: items.map(stripStoredNotificationFields),
         unreadCount: countUnreadNotifications(items),
       };
     },
-    async markRead(sessionId, notificationId) {
-      const items = notificationsBySession.get(sessionId) ?? [];
+    async markRead(viewer, notificationId) {
+      const items = filterNotificationsForViewer(
+        notificationsBySession,
+        viewer,
+      );
       const notification = items.find((item) => item.id === notificationId);
 
       if (!notification) {
@@ -167,7 +177,7 @@ export function createPostgresNotificationService(
         pushDispatcher,
       );
     },
-    async listForSession(sessionId, limit) {
+    async listForViewer(viewer, limit) {
       const normalizedLimit = normalizeNotificationListLimit(limit);
       const result = await executor.query<NotificationRow>(
         `
@@ -180,12 +190,15 @@ export function createPostgresNotificationService(
             created_at,
             read_at
           from notification
-          where device_session_id = $1
+          where (
+            ($1::uuid is not null and user_profile_id = $1::uuid)
+            or device_session_id = $2
+          )
             and channel = 'in_app'
           order by created_at desc
-          limit $2
+          limit $3
         `,
-        [sessionId, normalizedLimit],
+        [viewer.userProfileId ?? null, viewer.sessionId, normalizedLimit],
       );
       const items = result.rows.flatMap((row) => {
         const notification = tryMapNotificationRow(row);
@@ -197,7 +210,7 @@ export function createPostgresNotificationService(
         unreadCount: countUnreadNotifications(items),
       };
     },
-    async markRead(sessionId, notificationId) {
+    async markRead(viewer, notificationId) {
       const timestamp = now().toISOString();
       const result = await executor.query<NotificationRow>(
         `
@@ -206,7 +219,10 @@ export function createPostgresNotificationService(
             read_at = coalesce(read_at, $3::timestamptz),
             updated_at = $3::timestamptz
           where id = $1
-            and device_session_id = $2
+            and (
+              ($2::uuid is not null and user_profile_id = $2::uuid)
+              or device_session_id = $4
+            )
             and channel = 'in_app'
           returning
             id,
@@ -217,7 +233,12 @@ export function createPostgresNotificationService(
             created_at,
             read_at
         `,
-        [notificationId, sessionId, timestamp],
+        [
+          notificationId,
+          viewer.userProfileId ?? null,
+          timestamp,
+          viewer.sessionId,
+        ],
       );
 
       if (!result.rows[0]) {
@@ -239,6 +260,7 @@ export async function insertNotificationRecord(
     `
       insert into notification (
         device_session_id,
+        user_profile_id,
         channel,
         kind,
         title,
@@ -249,7 +271,7 @@ export async function insertNotificationRecord(
         created_at,
         updated_at
       )
-      values ($1, 'in_app', $2, $3, $4, $5, $6, $7::jsonb, $8::timestamptz, $8::timestamptz)
+      values ($1, $2, 'in_app', $3, $4, $5, $6, $7, $8::jsonb, $9::timestamptz, $9::timestamptz)
       on conflict (device_session_id, dedupe_key)
         where dedupe_key is not null
       do nothing
@@ -257,6 +279,7 @@ export async function insertNotificationRecord(
     `,
     [
       input.sessionId,
+      input.userProfileId ?? null,
       input.type,
       input.title,
       input.body,
@@ -323,9 +346,15 @@ function normalizeNotificationKind(kind: string): string {
   }
 }
 
-function createNoopPushTokenLookup(): Pick<PushTokenService, 'listForSession'> {
+function createNoopPushTokenLookup(): Pick<
+  PushTokenService,
+  'listForSession' | 'listForUser'
+> {
   return {
     async listForSession() {
+      return [];
+    },
+    async listForUser() {
       return [];
     },
   };
@@ -339,13 +368,30 @@ function normalizeNotificationListLimit(limit?: number) {
   return Math.min(Math.trunc(limit), MAX_NOTIFICATION_LIST_LIMIT);
 }
 
+function filterNotificationsForViewer(
+  notificationsBySession: Map<string, StoredNotification[]>,
+  viewer: SessionViewer,
+) {
+  return [...notificationsBySession.values()]
+    .flat()
+    .filter((notification) =>
+      viewer.userProfileId
+        ? notification.userProfileId === viewer.userProfileId ||
+          notification.sessionId === viewer.sessionId
+        : notification.sessionId === viewer.sessionId,
+    )
+    .sort((left, right) => right.createdAt.localeCompare(left.createdAt));
+}
+
 async function deliverPushNotification(
   notificationId: string,
   input: CreateNotificationInput,
-  pushTokens: Pick<PushTokenService, 'listForSession'>,
+  pushTokens: Pick<PushTokenService, 'listForSession' | 'listForUser'>,
   pushDispatcher: PushDispatcher,
 ) {
-  const targets = await pushTokens.listForSession(input.sessionId);
+  const targets = input.userProfileId
+    ? await pushTokens.listForUser(input.userProfileId)
+    : await pushTokens.listForSession(input.sessionId);
 
   if (targets.length === 0) {
     return;
@@ -367,6 +413,7 @@ async function deliverPushNotification(
           ? error.message
           : 'Push notification delivery failed.',
       sessionId: input.sessionId,
+      userProfileId: input.userProfileId ?? null,
     });
   }
 }

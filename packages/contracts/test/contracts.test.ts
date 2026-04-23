@@ -5,6 +5,7 @@ import {
   ConfigSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  RegisterEmailSessionRequestSchema,
   UploadListSchema,
 } from '../src/index.js';
 
@@ -16,6 +17,7 @@ describe('contracts', () => {
         id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
         createdAt: '2026-04-09T00:00:00.000Z',
         expiresAt: null,
+        user: null,
       },
     });
 
@@ -80,7 +82,15 @@ describe('contracts', () => {
           mp4FallbackEnabled: true,
         },
         moderation: {
+          autoPublishGreenEnabled: false,
+          dailySpendGuardUsd: 25,
+          escalationVendor: 'rekognition',
+          maxFramesPerUpload: 8,
+          moderationEnabled: true,
+          preflightEnabled: true,
+          primaryVendor: 'openai',
           shadowPublishMode: 'manual',
+          transcriptEnabled: true,
           reportReasons: ['spam'],
         },
         copy: {
@@ -109,6 +119,16 @@ describe('contracts', () => {
             updatedAt: new Date().toISOString(),
           },
         ],
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses email registration payloads', () => {
+    expect(
+      RegisterEmailSessionRequestSchema.parse({
+        displayName: 'circle user',
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
       }),
     ).toBeTruthy();
   });

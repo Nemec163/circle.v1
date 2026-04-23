@@ -1,0 +1,65 @@
+# Automatic Moderation Execution Checklist
+
+Status: working draft  
+Date: 2026-04-22  
+Companion docs:
+
+- [auto-moderation-research-plan.md](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/docs/auto-moderation-research-plan.md)
+- [prd-auto-moderation-mvp.md](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/.omx/plans/prd-auto-moderation-mvp.md)
+- [test-spec-auto-moderation-mvp.md](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/.omx/plans/test-spec-auto-moderation-mvp.md)
+
+## Phase 1: Silent Scoring
+
+- [x] Add preflight moderation route before Mux upload creation in [apps/api/src/routes/uploads.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/routes/uploads.ts)
+- [x] Define client-to-API preview-frame payload for preflight moderation
+- [x] Gate upload intent / Mux target issuance behind preflight outcome in [apps/api/src/services/upload-service.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/services/upload-service.ts)
+- [x] Add moderation enums/tables to [apps/api/src/db/schema.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/db/schema.ts)
+- [x] Add additive drizzle migration under [apps/api/drizzle](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/drizzle)
+- [x] Extend persistence reads in [apps/shared/upload-persistence.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/shared/upload-persistence.ts) as needed
+- [x] Add scheduler path for moderation jobs in [apps/api/src/queue/upload-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/queue/upload-jobs.ts)
+- [x] Replace the obsolete API-side worker scaffold with the canonical dedicated worker app in [apps/worker/src/worker.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/worker.ts)
+- [x] Implement moderation processor in [apps/worker/src/moderation-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.ts)
+- [x] Implement OpenAI-first vendor adapter with a narrow interface so a later Rekognition fallback can be plugged in without refactoring the queue flow
+- [x] Trigger moderation enrichment when upload becomes ready in [apps/api/src/services/upload-service.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/services/upload-service.ts)
+- [x] Keep feed visibility blocked until moderation policy explicitly allows publication
+- [x] Add runtime config flags for transcript moderation and spend guardrails
+- [x] Extend admin contracts in [packages/contracts/src/admin.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/packages/contracts/src/admin.ts)
+- [x] Add admin evidence rendering to [apps/admin/app/(protected)/moderation/page.tsx](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/app/(protected)/moderation/page.tsx)
+- [x] Add upload detail evidence rendering to [apps/admin/app/(protected)/uploads/[uploadId]/page.tsx](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/app/(protected)/uploads/%5BuploadId%5D/page.tsx)
+
+## Phase 1 Verification
+
+- [x] Route/service tests for preflight allow vs block behavior
+- [x] Unit tests for frame aggregation logic
+- [x] Unit tests for transcript moderation aggregation
+- [x] Worker tests for ready-upload to moderation-job scheduling
+- [x] Contract tests for admin payload additions
+- [ ] Manual admin smoke check with evidence visible
+- [ ] Manual API smoke check proving ready uploads do not leak into the feed
+- [ ] Manual API smoke check proving clearly unsafe preflight uploads do not receive a Mux upload target
+- [ ] Verify transcript moderation can be disabled without causing unsafe auto-publish
+- [x] `pnpm typecheck`
+- [x] Targeted lint/test commands over changed files
+
+## Phase 2: Green Auto-Publish
+
+- [ ] Create labeled moderation fixtures from real or synthetic-safe test assets
+- [ ] Measure green overturn rate from moderator review
+- [ ] Add explicit policy thresholds for auto-publish
+- [ ] Enable only calibrated green path
+- [ ] Keep gray and red manual
+
+## Phase 3: Apple 1.2 Completion
+
+- [ ] Implement [apps/api/src/routes/reports.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/routes/reports.ts)
+- [ ] Add report action in mobile feed/upload detail
+- [ ] Add report queue handling in admin
+- [ ] Add user hide/block abusive uploader control
+- [ ] Ensure support contact and guidelines are reachable from settings/legal surfaces
+
+## Phase 4: Selective Auto-Reject
+
+- [ ] Define narrow severe-class reject rules
+- [ ] Require moderator override path for every automated reject
+- [ ] Measure reject overturn rate
+- [ ] Enable only after precision is acceptable

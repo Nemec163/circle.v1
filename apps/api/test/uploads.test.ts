@@ -2,6 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { buildApp } from '../src/app.js';
 import { loadEnv } from '../src/config/env.js';
+import { createAppServices } from '../src/services/app-services.js';
+import { createInMemoryRuntimeConfigService } from '../src/services/runtime-config-service.js';
+import { createUploadService } from '../src/services/upload-service.js';
 
 const env = loadEnv({
   NODE_ENV: 'test',
@@ -178,6 +181,111 @@ describe('upload routes', () => {
         code: 'UPLOAD_QUOTA_EXCEEDED',
       },
     });
+  });
+
+  it('supports explicit preflight allow and block decisions before upload creation', async () => {
+    const preflightEnv = loadEnv({
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'silent',
+      API_BASE_URL: 'http://localhost:3001',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      REDIS_URL: 'redis://localhost:6379',
+      ADMIN_SESSION_SECRET:
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+      RUNTIME_MODERATION_PREFLIGHT_ENABLED: 'true',
+      SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
+      SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
+      SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
+    });
+    const services = createAppServices(preflightEnv);
+    const runtimeConfig = createInMemoryRuntimeConfigService(preflightEnv);
+
+    services.runtimeConfig = runtimeConfig;
+    services.uploads = createUploadService(preflightEnv, {
+      notifications: services.notifications,
+      preflightEvaluator: async (input) => ({
+        decision:
+          input.frames[0]?.imageBase64 === 'blocked' ? 'block' : 'allow',
+        flaggedFrameCount: input.frames[0]?.imageBase64 === 'blocked' ? 1 : 0,
+        outcome: input.frames[0]?.imageBase64 === 'blocked' ? 'red' : 'green',
+        policyVersion: 'test-policy',
+        reasonCodes:
+          input.frames[0]?.imageBase64 === 'blocked'
+            ? ['visual_high_severity_multi_frame_candidate']
+            : ['visual_clear'],
+      }),
+      runtimeConfig,
+    });
+    app = await buildApp({ env: preflightEnv, services });
+    const token = await createSessionToken(app);
+
+    const preflight = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads/preflight',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        durationSeconds: 12,
+        frames: [
+          {
+            imageBase64: 'safe',
+            mimeType: 'image/jpeg',
+            requestedTimeSeconds: 1,
+          },
+        ],
+      },
+    });
+
+    expect(preflight.statusCode).toBe(200);
+    expect(preflight.json()).toMatchObject({
+      decision: 'allow',
+      outcome: 'green',
+      policyVersion: 'test-policy',
+    });
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        preflight: {
+          durationSeconds: 12,
+          frames: [
+            {
+              imageBase64: 'blocked',
+              mimeType: 'image/jpeg',
+              requestedTimeSeconds: 1,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(blocked.statusCode).toBe(422);
+    expect(blocked.json()).toMatchObject({
+      error: {
+        code: 'UPLOAD_PREFLIGHT_BLOCKED',
+      },
+    });
+
+    const allowed = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+      payload: {
+        preflight: {
+          durationSeconds: 12,
+          frames: [
+            {
+              imageBase64: 'safe',
+              mimeType: 'image/jpeg',
+              requestedTimeSeconds: 1,
+            },
+          ],
+        },
+      },
+    });
+
+    expect(allowed.statusCode).toBe(201);
   });
 
   it('rejects malformed upload ids before touching the service layer', async () => {

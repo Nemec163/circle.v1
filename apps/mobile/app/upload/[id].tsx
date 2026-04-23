@@ -48,7 +48,7 @@ export default function UploadDetailScreen() {
     mutationFn: async () => {
       if (!id || !persistedUpload || !linkedDraft) {
         throw new Error(
-          'Record a draft first, then create a fresh upload slot before sending bytes.',
+          'Record a draft first, then publish it from this screen.',
         );
       }
 

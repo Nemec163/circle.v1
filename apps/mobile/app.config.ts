@@ -12,6 +12,10 @@ const easProjectId =
   null;
 const disablePushNotifications =
   process.env.EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS === 'true';
+const appleAuthenticationPlugin = 'expo-apple-authentication';
+const googleSignInPlugin = '@react-native-google-signin/google-signin';
+const googleIosUrlScheme =
+  process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim() || '';
 const notificationsPlugin = 'expo-notifications';
 const basePlugins = baseConfig.expo.plugins ?? [];
 const baseExtra = baseConfig.expo.extra ?? {};
@@ -27,21 +31,7 @@ assertRequiredReleaseConfig({
   easProjectId,
 });
 
-const plugins = disablePushNotifications
-  ? basePlugins.filter((plugin) => {
-      if (typeof plugin === 'string') {
-        return plugin !== notificationsPlugin;
-      }
-
-      return !(Array.isArray(plugin) && plugin[0] === notificationsPlugin);
-    })
-  : basePlugins.some((plugin) =>
-        typeof plugin === 'string'
-          ? plugin === notificationsPlugin
-          : Array.isArray(plugin) && plugin[0] === notificationsPlugin,
-      )
-    ? basePlugins
-    : [...basePlugins, notificationsPlugin];
+const plugins = buildPlugins();
 
 export default {
   ...baseConfig,
@@ -156,4 +146,39 @@ function resolveBundleIdentifier(
     default:
       return `${baseBundleIdentifier}.dev`;
   }
+}
+
+function buildPlugins() {
+  const filteredBasePlugins = disablePushNotifications
+    ? basePlugins.filter(
+        (plugin) => !matchesPlugin(plugin, notificationsPlugin),
+      )
+    : basePlugins;
+  const requiredPlugins = [
+    disablePushNotifications ? null : notificationsPlugin,
+    appleAuthenticationPlugin,
+    googleIosUrlScheme
+      ? [googleSignInPlugin, { iosUrlScheme: googleIosUrlScheme }]
+      : null,
+  ].filter(Boolean);
+
+  return requiredPlugins.reduce((plugins, plugin) => {
+    if (!plugin) {
+      return plugins;
+    }
+
+    const pluginName = Array.isArray(plugin) ? plugin[0] : plugin;
+
+    if (plugins.some((entry) => matchesPlugin(entry, pluginName))) {
+      return plugins;
+    }
+
+    return [...plugins, plugin];
+  }, filteredBasePlugins);
+}
+
+function matchesPlugin(plugin: (typeof basePlugins)[number], name: string) {
+  return typeof plugin === 'string'
+    ? plugin === name
+    : Array.isArray(plugin) && plugin[0] === name;
 }

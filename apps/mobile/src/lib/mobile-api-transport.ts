@@ -5,6 +5,8 @@ import {
 } from '@circle/api-client';
 import { ErrorEnvelopeSchema } from '@circle/contracts';
 
+import { clearLocalSessionState } from './clear-local-session-state';
+
 export const DEFAULT_MOBILE_API_TIMEOUT_MS = 15_000;
 
 type MobileApiTransportOptions = {
@@ -59,6 +61,15 @@ export function createMobileApiTransport(
 
     if (!response.ok) {
       const errorEnvelope = ErrorEnvelopeSchema.safeParse(payload);
+      if (
+        response.status === 401 &&
+        errorEnvelope.success &&
+        (errorEnvelope.data.error.code === 'SESSION_INVALID' ||
+          errorEnvelope.data.error.code === 'SESSION_REQUIRED')
+      ) {
+        await clearLocalSessionState();
+      }
+
       throw new ApiClientError(
         errorEnvelope.success
           ? errorEnvelope.data.error.message

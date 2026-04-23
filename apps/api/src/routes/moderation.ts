@@ -61,6 +61,39 @@ export async function registerModerationRoutes(app: FastifyInstance) {
     return app.services.uploads.listModerationQueue();
   });
 
+  app.get('/uploads/:id', async (request, reply) => {
+    const admin = requireAdmin(app.services, request, reply);
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
+
+    if (!admin || !uploadId) {
+      return reply;
+    }
+
+    const detail =
+      await app.services.uploads.getModerationUploadDetail(uploadId);
+
+    if (!detail) {
+      return reply.status(404).send(
+        createErrorEnvelope(
+          'UPLOAD_NOT_FOUND',
+          'Upload was not found in the moderation queue.',
+          undefined,
+          {
+            requestId: getRequestId(request),
+          },
+        ),
+      );
+    }
+
+    return detail;
+  });
+
   app.post('/uploads/:id/action', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
     const uploadId = readUuidParam(

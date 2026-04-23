@@ -20,12 +20,12 @@ export async function uploadRecordingDraft(
   deps: DirectUploadDeps = {},
 ) {
   if (!params.uploadUrl) {
-    throw new Error('This upload slot is missing its direct upload URL.');
+    throw new Error('This draft needs a fresh publishing link.');
   }
 
   if (isExpiredUploadGrant(params.expiresAt)) {
     throw new Error(
-      'This upload slot expired before the draft could be sent. Start a new upload.',
+      'This publishing link expired before the draft could be sent. Start a new upload.',
     );
   }
 
@@ -84,7 +84,7 @@ function getDirectUploadErrorMessage(status: number | null) {
   }
 
   if (status === 403) {
-    return 'This upload slot expired before the draft could be sent. Start a new upload.';
+    return 'This publishing link expired before the draft could be sent. Start a new upload.';
   }
 
   if (status >= 500) {

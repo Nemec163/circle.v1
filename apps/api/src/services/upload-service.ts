@@ -1,22 +1,28 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
 
-import type { ApiEnv } from '@circle/config';
+import { buildRuntimeConfig, type ApiEnv } from '@circle/config';
 import type {
+  AutoModerationOutcome,
   ModerationAction,
   ModerationQueue,
   ModerationQueueItem,
+  ModerationUploadDetail,
   NotificationType,
   UploadIntent,
+  UploadIntentCreateRequest,
   UploadList,
   UploadLifecycleStatus,
   UploadModerationStatus,
+  UploadPreflightRequest,
+  UploadPreflightResult,
   UploadStatus,
 } from '@circle/contracts';
 import {
   type PgClient,
   selectUploadLifecycleRow,
   selectUploadLifecycleRowsBySession,
+  type UploadViewer,
   withTransaction,
   type UploadLifecycleRow,
 } from '../../../shared/upload-persistence.js';
@@ -24,6 +30,8 @@ import {
   insertNotificationRecord,
   type NotificationService,
 } from './notification-service.js';
+import type { RuntimeConfigService } from './runtime-config-service.js';
+import type { SessionViewer } from './session-store.js';
 
 const ACTIVE_UPLOAD_LIMIT = 3;
 const DIRECT_UPLOAD_TTL_MS = 5 * 60 * 1000;
@@ -36,6 +44,7 @@ const STUB_POSTER_URL =
 type StoredUpload = {
   uploadId: string;
   sessionId: string;
+  userProfileId: string | null;
   provider: 'mux' | 'stub';
   providerUploadId: string;
   providerAssetId: string | null;
@@ -55,17 +64,55 @@ type StoredUploadStatus = UploadLifecycleStatus | 'client_complete';
 
 type PersistedUploadRow = UploadLifecycleRow;
 
+type ModerationQueueRow = {
+  created_at: string;
+  device_session_id: string | null;
+  last_report_at: string | null;
+  latest_report_reason: string | null;
+  local_object_key: string | null;
+  moderation_completed_at: string | null;
+  moderation_outcome: AutoModerationOutcome | null;
+  moderation_run_status: 'completed' | 'failed' | 'queued' | 'running' | null;
+  mux_playback_id: string | null;
+  policy_version: string | null;
+  report_count: string;
+  risk_summary_json: Record<string, unknown> | null;
+  transcript_summary_json: Record<string, unknown> | null;
+  updated_at: string;
+  upload_id: string;
+  upload_status: PersistedUploadRow['upload_status'];
+  visibility_state: NonNullable<PersistedUploadRow['visibility_state']>;
+  visual_summary_json: Record<string, unknown> | null;
+};
+
+type ModerationDetailRow = ModerationQueueRow & {
+  vendor_versions_json: Record<string, unknown> | null;
+};
+
 export interface UploadService {
   acceptStubUpload(uploadId: string): Promise<boolean>;
   banSession(actorId: string, sessionId: string): Promise<boolean>;
-  createUpload(sessionId: string): Promise<UploadIntent>;
-  getUpload(sessionId: string, uploadId: string): Promise<UploadStatus | null>;
-  listUploads(sessionId: string): Promise<UploadList>;
-  listModerationQueue(): Promise<ModerationQueue>;
-  markClientComplete(
-    sessionId: string,
+  createUpload(
+    viewer: SessionViewer,
+    input?: UploadIntentCreateRequest,
+  ): Promise<UploadIntent>;
+  getUpload(
+    viewer: SessionViewer,
     uploadId: string,
   ): Promise<UploadStatus | null>;
+  getModerationUploadDetail(
+    uploadId: string,
+  ): Promise<ModerationUploadDetail | null>;
+  listUploads(viewer: SessionViewer): Promise<UploadList>;
+  listModerationQueue(): Promise<ModerationQueue>;
+  markClientComplete(
+    viewer: SessionViewer,
+    uploadId: string,
+  ): Promise<UploadStatus | null>;
+  preflightUpload(
+    viewer: SessionViewer,
+    input: UploadPreflightRequest,
+  ): Promise<UploadPreflightResult>;
   moderateUpload(
     actorId: string,
     uploadId: string,
@@ -101,6 +148,7 @@ type UploadProviderResult = {
 };
 
 interface UploadProvider {
+  cancelUpload?(providerUploadId: string): Promise<void>;
   createUpload(uploadId: string): Promise<UploadProviderResult>;
 }
 
@@ -116,6 +164,7 @@ type MuxWebhookEvent = {
     upload_id?: string;
     passthrough?: string;
     duration?: number;
+    resolution?: string;
     playback_ids?: MuxPlaybackId[];
     errors?: {
       type?: string;
@@ -127,7 +176,15 @@ type MuxWebhookEvent = {
 type UploadServiceOptions = {
   now?: () => Date;
   notifications?: Pick<NotificationService, 'createForSession'>;
+  onModerationTrigger?: (params: {
+    reason: 'asset_ready' | 'audio_static_rendition_ready';
+    uploadId: string;
+  }) => Promise<void> | void;
+  preflightEvaluator?: (
+    input: UploadPreflightRequest,
+  ) => Promise<UploadPreflightResult>;
   provider?: UploadProvider;
+  runtimeConfig?: Pick<RuntimeConfigService, 'getConfig'>;
 };
 
 export function createUploadService(
@@ -138,7 +195,11 @@ export function createUploadService(
   const uploadsBySession = new Map<string, string[]>();
   const now = options.now ?? (() => new Date());
   const notifications = options.notifications ?? createNoopNotificationSink();
+  const onModerationTrigger = options.onModerationTrigger ?? (() => undefined);
+  const preflightEvaluator =
+    options.preflightEvaluator ?? createManualAllowPreflightEvaluator();
   const provider = options.provider ?? createUploadProvider(env, now);
+  const runtimeConfig = options.runtimeConfig;
 
   return {
     async acceptStubUpload(uploadId) {
@@ -189,8 +250,10 @@ export function createUploadService(
 
       return banned;
     },
-    async createUpload(sessionId) {
-      const sessionUploadIds = uploadsBySession.get(sessionId) ?? [];
+    async createUpload(viewer, input) {
+      const moderationConfig = await getModerationConfig(env, runtimeConfig);
+      const ownerKey = getInMemoryOwnerKey(viewer);
+      const sessionUploadIds = uploadsBySession.get(ownerKey) ?? [];
       const activeUploads = sessionUploadIds
         .map((uploadId) => uploadsById.get(uploadId))
         .filter((upload): upload is StoredUpload => Boolean(upload))
@@ -205,12 +268,19 @@ export function createUploadService(
         );
       }
 
+      await assertPreflightAllowed({
+        config: moderationConfig,
+        evaluate: preflightEvaluator,
+        input: input?.preflight,
+      });
+
       const uploadId = randomUUID();
       const providerUpload = await provider.createUpload(uploadId);
       const timestamp = now().toISOString();
       const storedUpload: StoredUpload = {
         uploadId,
-        sessionId,
+        sessionId: viewer.sessionId,
+        userProfileId: viewer.userProfileId ?? null,
         provider: providerUpload.provider,
         providerUploadId: providerUpload.providerUploadId,
         providerAssetId: null,
@@ -227,7 +297,7 @@ export function createUploadService(
       };
 
       uploadsById.set(uploadId, storedUpload);
-      uploadsBySession.set(sessionId, [uploadId, ...sessionUploadIds]);
+      uploadsBySession.set(ownerKey, [uploadId, ...sessionUploadIds]);
 
       return {
         uploadId,
@@ -237,10 +307,10 @@ export function createUploadService(
         expiresAt: storedUpload.expiresAt,
       };
     },
-    async getUpload(sessionId, uploadId) {
+    async getUpload(viewer, uploadId) {
       const upload = uploadsById.get(uploadId);
 
-      if (!upload || upload.sessionId !== sessionId) {
+      if (!upload || !matchesViewer(upload, viewer)) {
         return null;
       }
 
@@ -253,10 +323,21 @@ export function createUploadService(
 
       return toUploadStatus(syncedUpload.upload);
     },
-    async listUploads(sessionId) {
+    async getModerationUploadDetail(uploadId) {
+      const upload = uploadsById.get(uploadId);
+
+      if (!upload) {
+        return null;
+      }
+
+      return toInMemoryModerationUploadDetail(upload);
+    },
+    async listUploads(viewer) {
       const uploads: UploadStatus[] = [];
 
-      for (const uploadId of uploadsBySession.get(sessionId) ?? []) {
+      for (const uploadId of uploadsBySession.get(
+        getInMemoryOwnerKey(viewer),
+      ) ?? []) {
         const upload = uploadsById.get(uploadId);
 
         if (!upload) {
@@ -281,13 +362,13 @@ export function createUploadService(
         items: [...uploadsById.values()]
           .map((upload) => syncUploadState(upload, now).upload)
           .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-          .map((upload) => toModerationQueueItem(upload)),
+          .map((upload) => toInMemoryModerationQueueItem(upload)),
       };
     },
-    async markClientComplete(sessionId, uploadId) {
+    async markClientComplete(viewer, uploadId) {
       const upload = uploadsById.get(uploadId);
 
-      if (!upload || upload.sessionId !== sessionId) {
+      if (!upload || !matchesViewer(upload, viewer)) {
         return null;
       }
 
@@ -322,6 +403,9 @@ export function createUploadService(
 
       return toUploadStatus(finalUpload.upload);
     },
+    async preflightUpload(_viewer, input) {
+      return preflightEvaluator(input);
+    },
     async moderateUpload(_actorId, uploadId, action) {
       const upload = uploadsById.get(uploadId);
 
@@ -348,10 +432,11 @@ export function createUploadService(
           syncedUpload.sessionId,
           syncedUpload.uploadId,
           action,
+          syncedUpload.userProfileId,
         ),
       );
 
-      return toModerationQueueItem(syncedUpload);
+      return toInMemoryModerationQueueItem(syncedUpload);
     },
     async processMuxWebhook(event) {
       const upload = resolveMuxUpload(event, uploadsById);
@@ -382,8 +467,27 @@ export function createUploadService(
           ? `https://image.mux.com/${playbackId}/thumbnail.jpg?time=1`
           : null;
         await notifications.createForSession(
-          buildReadyNotificationInput(upload.sessionId, upload.uploadId),
+          buildReadyNotificationInput(
+            upload.sessionId,
+            upload.uploadId,
+            upload.userProfileId,
+          ),
         );
+        await triggerModerationEnrichment(onModerationTrigger, {
+          reason: 'asset_ready',
+          uploadId: upload.uploadId,
+        });
+        return true;
+      }
+
+      if (
+        event.type === 'video.asset.static_rendition.ready' &&
+        event.data.resolution === 'audio-only'
+      ) {
+        await triggerModerationEnrichment(onModerationTrigger, {
+          reason: 'audio_static_rendition_ready',
+          uploadId: upload.uploadId,
+        });
         return true;
       }
 
@@ -399,6 +503,7 @@ export function createUploadService(
             upload.uploadId,
             upload.failureMessage,
             upload.failureCode,
+            upload.userProfileId,
           ),
         );
         return true;
@@ -422,7 +527,11 @@ export function createPostgresUploadService(
   options: UploadServiceOptions = {},
 ): UploadService {
   const now = options.now ?? (() => new Date());
+  const onModerationTrigger = options.onModerationTrigger ?? (() => undefined);
+  const preflightEvaluator =
+    options.preflightEvaluator ?? createManualAllowPreflightEvaluator();
   const provider = options.provider ?? createUploadProvider(env, now);
+  const runtimeConfig = options.runtimeConfig;
 
   return {
     async acceptStubUpload(uploadId) {
@@ -512,125 +621,131 @@ export function createPostgresUploadService(
         return true;
       });
     },
-    async createUpload(sessionId) {
-      return withTransaction(pool, async (client) => {
-        const timestamp = now().toISOString();
-        await expirePersistedWaitingUploads(client, now, sessionId);
-
-        const activeResult = await client.query<{ count: string }>(
-          `
-            select count(*)::text as count
-            from upload_intent
-            where device_session_id = $1
-              and status in ('created', 'uploading', 'client_complete', 'processing')
-          `,
-          [sessionId],
-        );
-        const activeCount = Number(activeResult.rows[0]?.count ?? '0');
-
-        if (activeCount >= ACTIVE_UPLOAD_LIMIT) {
-          throw new UploadServiceError(
-            'UPLOAD_QUOTA_EXCEEDED',
-            'You already have too many active uploads. Please finish or retry an existing upload first.',
-            429,
-          );
-        }
-
-        const uploadId = randomUUID();
-        const videoAssetId = randomUUID();
-        const providerUpload = await provider.createUpload(uploadId);
-        const muxUploadId =
-          providerUpload.provider === 'mux'
-            ? providerUpload.providerUploadId
-            : null;
-        const localObjectKey =
-          providerUpload.provider === 'stub'
-            ? `stub:${providerUpload.providerUploadId}`
-            : null;
-
-        await client.query(
-          `
-            insert into upload_intent (
-              id,
-              device_session_id,
-              mux_upload_id,
-              local_object_key,
-              status,
-              expires_at,
-              created_at,
-              updated_at
-            )
-            values (
-              $1,
-              $2,
-              $3,
-              $4,
-              'created',
-              $5::timestamptz,
-              $6::timestamptz,
-              $6::timestamptz
-            )
-          `,
-          [
-            uploadId,
-            sessionId,
-            muxUploadId,
-            localObjectKey,
-            providerUpload.expiresAt,
-            timestamp,
-          ],
-        );
-        await client.query(
-          `
-            insert into video_asset (
-              id,
-              upload_intent_id,
-              device_session_id,
-              status,
-              created_at,
-              updated_at
-            )
-            values (
-              $1,
-              $2,
-              $3,
-              'created',
-              $4::timestamptz,
-              $4::timestamptz
-            )
-          `,
-          [videoAssetId, uploadId, sessionId, timestamp],
-        );
-        await client.query(
-          `
-            insert into video_visibility (
-              video_asset_id,
-              state,
-              created_at,
-              updated_at
-            )
-            values (
-              $1,
-              'shadow',
-              $2::timestamptz,
-              $2::timestamptz
-            )
-          `,
-          [videoAssetId, timestamp],
-        );
-
-        return {
-          uploadId,
-          uploadUrl: providerUpload.uploadUrl,
-          status: 'waiting_for_upload',
-          maxDurationSeconds: env.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
-          expiresAt: providerUpload.expiresAt,
-        };
+    async createUpload(viewer, input) {
+      const moderationConfig = await getModerationConfig(env, runtimeConfig);
+      await assertPreflightAllowed({
+        config: moderationConfig,
+        evaluate: preflightEvaluator,
+        input: input?.preflight,
       });
+      const uploadId = randomUUID();
+      const videoAssetId = randomUUID();
+
+      await assertPersistedUploadQuota(pool, viewer, now);
+
+      const providerUpload = await provider.createUpload(uploadId);
+      const muxUploadId =
+        providerUpload.provider === 'mux'
+          ? providerUpload.providerUploadId
+          : null;
+      const localObjectKey =
+        providerUpload.provider === 'stub'
+          ? `stub:${providerUpload.providerUploadId}`
+          : null;
+
+      try {
+        return await withTransaction(pool, async (client) => {
+          await assertPersistedUploadQuotaInTransaction(client, viewer, now);
+          const timestamp = now().toISOString();
+
+          await client.query(
+            `
+              insert into upload_intent (
+                id,
+                device_session_id,
+                user_profile_id,
+                mux_upload_id,
+                local_object_key,
+                status,
+                expires_at,
+                created_at,
+                updated_at
+              )
+              values (
+                $1,
+                $2,
+                $3,
+                $4,
+                $5,
+                'created',
+                $6::timestamptz,
+                $7::timestamptz,
+                $7::timestamptz
+              )
+            `,
+            [
+              uploadId,
+              viewer.sessionId,
+              viewer.userProfileId ?? null,
+              muxUploadId,
+              localObjectKey,
+              providerUpload.expiresAt,
+              timestamp,
+            ],
+          );
+          await client.query(
+            `
+              insert into video_asset (
+                id,
+                upload_intent_id,
+                device_session_id,
+                user_profile_id,
+                status,
+                created_at,
+                updated_at
+              )
+              values (
+                $1,
+                $2,
+                $3,
+                $4,
+                'created',
+                $5::timestamptz,
+                $5::timestamptz
+              )
+            `,
+            [
+              videoAssetId,
+              uploadId,
+              viewer.sessionId,
+              viewer.userProfileId ?? null,
+              timestamp,
+            ],
+          );
+          await client.query(
+            `
+              insert into video_visibility (
+                video_asset_id,
+                state,
+                created_at,
+                updated_at
+              )
+              values (
+                $1,
+                'shadow',
+                $2::timestamptz,
+                $2::timestamptz
+              )
+            `,
+            [videoAssetId, timestamp],
+          );
+
+          return {
+            uploadId,
+            uploadUrl: providerUpload.uploadUrl,
+            status: 'waiting_for_upload',
+            maxDurationSeconds: env.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
+            expiresAt: providerUpload.expiresAt,
+          };
+        });
+      } catch (error) {
+        await cancelProviderUpload(provider, providerUpload);
+        throw error;
+      }
     },
-    async getUpload(sessionId, uploadId) {
+    async getUpload(viewer, uploadId) {
       return withTransaction(pool, async (client) => {
-        const row = await selectUploadRow(client, uploadId, sessionId);
+        const row = await selectUploadRow(client, uploadId, viewer);
 
         if (!row) {
           return null;
@@ -639,38 +754,9 @@ export function createPostgresUploadService(
         return toUploadStatus(await syncPersistedUploadState(client, row, now));
       });
     },
-    async listUploads(sessionId) {
+    async getModerationUploadDetail(uploadId) {
       return withTransaction(pool, async (client) => {
-        await expirePersistedWaitingUploads(client, now, sessionId);
-        const rows = await selectUploadRowsBySession(client, sessionId);
-        const uploads: UploadStatus[] = [];
-
-        for (const row of rows) {
-          uploads.push(
-            toUploadStatus(await syncPersistedUploadState(client, row, now)),
-          );
-        }
-
-        return {
-          items: uploads,
-        };
-      });
-    },
-    async listModerationQueue() {
-      return withTransaction(pool, async (client) => {
-        const rows = await client.query<{
-          upload_id: string;
-          device_session_id: string | null;
-          upload_status: PersistedUploadRow['upload_status'];
-          visibility_state: NonNullable<PersistedUploadRow['visibility_state']>;
-          created_at: string;
-          updated_at: string;
-          last_report_at: string | null;
-          report_count: string;
-          latest_report_reason: string | null;
-          mux_playback_id: string | null;
-          local_object_key: string | null;
-        }>(
+        const row = await client.query<ModerationDetailRow>(
           `
             with report_summary as (
               select
@@ -693,40 +779,142 @@ export function createPostgresUploadService(
               coalesce(rs.report_count, '0') as report_count,
               rs.latest_report_reason,
               va.mux_playback_id,
-              ui.local_object_key
+              ui.local_object_key,
+              mr.status as moderation_run_status,
+              mr.outcome as moderation_outcome,
+              mr.policy_version,
+              mr.completed_at as moderation_completed_at,
+              mr.visual_summary_json,
+              mr.transcript_summary_json,
+              mr.risk_summary_json,
+              mr.vendor_versions_json
             from upload_intent ui
             inner join video_asset va on va.upload_intent_id = ui.id
             left join video_visibility vv on vv.video_asset_id = va.id
             left join report_summary rs on rs.video_asset_id = va.id
+            left join lateral (
+              select
+                status,
+                outcome,
+                policy_version,
+                completed_at,
+                visual_summary_json,
+                transcript_summary_json,
+                risk_summary_json,
+                vendor_versions_json
+              from moderation_run
+              where upload_intent_id = ui.id
+              order by created_at desc
+              limit 1
+            ) mr on true
+            where ui.id = $1::uuid
+            limit 1
+          `,
+          [uploadId],
+        );
+        const detail = row.rows[0];
+
+        if (!detail) {
+          return null;
+        }
+
+        return toPersistedModerationUploadDetail(detail);
+      });
+    },
+    async listUploads(viewer) {
+      return withTransaction(pool, async (client) => {
+        await expirePersistedWaitingUploads(client, now, viewer);
+        const rows = await selectUploadRowsBySession(client, viewer);
+        const uploads: UploadStatus[] = [];
+
+        for (const row of rows) {
+          uploads.push(
+            toUploadStatus(await syncPersistedUploadState(client, row, now)),
+          );
+        }
+
+        return {
+          items: uploads,
+        };
+      });
+    },
+    async listModerationQueue() {
+      return withTransaction(pool, async (client) => {
+        const rows = await client.query<ModerationQueueRow>(
+          `
+            with report_summary as (
+              select
+                video_asset_id,
+                count(*)::text as report_count,
+                max(created_at) as last_report_at,
+                (array_agg(reason order by created_at desc))[1] as latest_report_reason
+              from report
+              where status in ('open', 'reviewing')
+              group by video_asset_id
+            )
+            select
+              ui.id as upload_id,
+              ui.device_session_id,
+              ui.status as upload_status,
+              coalesce(vv.state, 'shadow') as visibility_state,
+              ui.created_at,
+              ui.updated_at,
+              rs.last_report_at,
+              coalesce(rs.report_count, '0') as report_count,
+              rs.latest_report_reason,
+              va.mux_playback_id,
+              ui.local_object_key,
+              mr.outcome as moderation_outcome,
+              mr.status as moderation_run_status,
+              mr.policy_version,
+              mr.completed_at as moderation_completed_at,
+              mr.visual_summary_json,
+              mr.transcript_summary_json,
+              mr.risk_summary_json
+            from upload_intent ui
+            inner join video_asset va on va.upload_intent_id = ui.id
+            left join video_visibility vv on vv.video_asset_id = va.id
+            left join report_summary rs on rs.video_asset_id = va.id
+            left join lateral (
+              select
+                status,
+                outcome,
+                policy_version,
+                completed_at,
+                visual_summary_json,
+                transcript_summary_json,
+                risk_summary_json
+              from moderation_run
+              where upload_intent_id = ui.id
+              order by created_at desc
+              limit 1
+            ) mr on true
             where ui.status in ('client_complete', 'processing', 'ready', 'failed')
               or coalesce(rs.report_count, '0') <> '0'
-            order by coalesce(rs.last_report_at, va.ready_at, ui.updated_at, ui.created_at) desc
+            order by
+              case mr.outcome
+                when 'red' then 0
+                when 'gray' then 1
+                when 'green' then 2
+                else 3
+              end,
+              case when coalesce(rs.report_count, '0') <> '0' then 0 else 1 end,
+              coalesce(rs.last_report_at, mr.completed_at, va.ready_at, ui.updated_at, ui.created_at) desc
             limit 100
           `,
         );
 
         return {
-          items: rows.rows.map((row) =>
-            toPersistedModerationQueueItem({
-              createdAt: row.created_at,
-              lastReportAt: row.last_report_at,
-              latestReportReason: row.latest_report_reason,
-              localObjectKey: row.local_object_key,
-              playbackId: row.mux_playback_id,
-              reportCount: Number(row.report_count),
-              sessionId: row.device_session_id,
-              status: mapPersistedStatus(row.upload_status),
-              updatedAt: row.updated_at,
-              uploadId: row.upload_id,
-              visibilityState: row.visibility_state,
-            }),
-          ),
+          items: rows.rows.map((row) => toPersistedModerationQueueItem(row)),
         };
       });
     },
-    async markClientComplete(sessionId, uploadId) {
+    async preflightUpload(_viewer, input) {
+      return preflightEvaluator(input);
+    },
+    async markClientComplete(viewer, uploadId) {
       return withTransaction(pool, async (client) => {
-        const row = await selectUploadRow(client, uploadId, sessionId);
+        const row = await selectUploadRow(client, uploadId, viewer);
 
         if (!row) {
           return null;
@@ -760,7 +948,7 @@ export function createPostgresUploadService(
           `,
           [uploadId, timestamp, nextStatus],
         );
-        const nextRow = await selectUploadRow(client, uploadId, sessionId);
+        const nextRow = await selectUploadRow(client, uploadId, viewer);
 
         return nextRow
           ? toUploadStatus(await syncPersistedUploadState(client, nextRow, now))
@@ -829,6 +1017,7 @@ export function createPostgresUploadService(
               row.device_session_id,
               row.upload_id,
               action,
+              row.user_profile_id,
             ),
             now,
           );
@@ -837,16 +1026,50 @@ export function createPostgresUploadService(
         const updatedRow = await selectUploadRow(client, uploadId);
 
         return updatedRow
-          ? toModerationQueueItem(toStoredUploadFromRow(updatedRow))
+          ? toModerationQueueItem({
+              autoOutcome: null,
+              autoOutcomeUpdatedAt: null,
+              createdAt: updatedRow.upload_created_at,
+              hasAutomatedEvidence: false,
+              lastReportAt: null,
+              latestRunStatus: null,
+              latestReportReason: null,
+              playbackUrl: updatedRow.mux_playback_id
+                ? `https://stream.mux.com/${updatedRow.mux_playback_id}.m3u8`
+                : updatedRow.local_object_key
+                  ? STUB_PLAYBACK_URL
+                  : null,
+              policyVersion: null,
+              posterUrl: updatedRow.mux_playback_id
+                ? `https://image.mux.com/${updatedRow.mux_playback_id}/thumbnail.jpg?time=1`
+                : updatedRow.local_object_key
+                  ? STUB_POSTER_URL
+                  : null,
+              reportCount: 0,
+              riskReasons: [],
+              sessionId: updatedRow.device_session_id,
+              status: mapPersistedStatus(updatedRow.upload_status),
+              transcriptStatus: 'skipped',
+              updatedAt: updatedRow.upload_updated_at,
+              uploadId: updatedRow.upload_id,
+              visibilityState: updatedRow.visibility_state ?? 'shadow',
+              visualLabels: [],
+            })
           : null;
       });
     },
     async processMuxWebhook(event) {
-      return withTransaction(pool, async (client) => {
+      const result = await withTransaction(pool, async (client) => {
         const row = await selectUploadRowForWebhook(client, event);
 
         if (!row) {
-          return false;
+          return {
+            accepted: false as const,
+            trigger: null as null | {
+              reason: 'asset_ready' | 'audio_static_rendition_ready';
+              uploadId: string;
+            },
+          };
         }
 
         const timestamp = now().toISOString();
@@ -873,7 +1096,10 @@ export function createPostgresUploadService(
             `,
             [row.upload_id, event.data.id ?? null, timestamp],
           );
-          return true;
+          return {
+            accepted: true as const,
+            trigger: null,
+          };
         }
 
         if (event.type === 'video.asset.ready') {
@@ -916,11 +1142,34 @@ export function createPostgresUploadService(
           if (row.device_session_id) {
             await insertNotificationRecord(
               client,
-              buildReadyNotificationInput(row.device_session_id, row.upload_id),
+              buildReadyNotificationInput(
+                row.device_session_id,
+                row.upload_id,
+                row.user_profile_id,
+              ),
               now,
             );
           }
-          return true;
+          return {
+            accepted: true as const,
+            trigger: {
+              reason: 'asset_ready' as const,
+              uploadId: row.upload_id,
+            },
+          };
+        }
+
+        if (
+          event.type === 'video.asset.static_rendition.ready' &&
+          event.data.resolution === 'audio-only'
+        ) {
+          return {
+            accepted: true as const,
+            trigger: {
+              reason: 'audio_static_rendition_ready' as const,
+              uploadId: row.upload_id,
+            },
+          };
         }
 
         if (event.type === 'video.asset.errored') {
@@ -959,15 +1208,28 @@ export function createPostgresUploadService(
                 row.upload_id,
                 failureMessage,
                 failureCode,
+                row.user_profile_id,
               ),
               now,
             );
           }
-          return true;
+          return {
+            accepted: true as const,
+            trigger: null,
+          };
         }
 
-        return false;
+        return {
+          accepted: false as const,
+          trigger: null,
+        };
       });
+
+      if (result.trigger) {
+        await triggerModerationEnrichment(onModerationTrigger, result.trigger);
+      }
+
+      return result.accepted;
     },
   };
 }
@@ -975,6 +1237,20 @@ export function createPostgresUploadService(
 function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
   if (env.MUX_TOKEN_ID && env.MUX_TOKEN_SECRET) {
     return {
+      async cancelUpload(providerUploadId) {
+        await fetch(
+          `https://api.mux.com/video/v1/uploads/${providerUploadId}/cancel`,
+          {
+            method: 'PUT',
+            headers: {
+              Authorization: `Basic ${Buffer.from(
+                `${env.MUX_TOKEN_ID}:${env.MUX_TOKEN_SECRET}`,
+              ).toString('base64')}`,
+              'Content-Type': 'application/json',
+            },
+          },
+        );
+      },
       async createUpload(uploadId) {
         const response = await fetch('https://api.mux.com/video/v1/uploads', {
           method: 'POST',
@@ -989,6 +1265,11 @@ function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
             new_asset_settings: {
               passthrough: uploadId,
               playback_policies: ['public'],
+              static_renditions: [
+                {
+                  resolution: 'audio-only',
+                },
+              ],
               video_quality: 'basic',
             },
             timeout: 300,
@@ -1049,6 +1330,7 @@ function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
   }
 
   return {
+    async cancelUpload() {},
     async createUpload(uploadId) {
       return {
         provider: 'stub',
@@ -1060,6 +1342,62 @@ function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
       };
     },
   };
+}
+
+async function assertPersistedUploadQuota(
+  pool: Pool,
+  viewer: SessionViewer,
+  now: () => Date,
+) {
+  return withTransaction(pool, (client) =>
+    assertPersistedUploadQuotaInTransaction(client, viewer, now),
+  );
+}
+
+async function assertPersistedUploadQuotaInTransaction(
+  client: PgClient,
+  viewer: SessionViewer,
+  now: () => Date,
+) {
+  await expirePersistedWaitingUploads(client, now, {
+    sessionId: viewer.sessionId,
+    userProfileId: null,
+  });
+
+  const activeResult = await client.query<{ count: string }>(
+    `
+      select count(*)::text as count
+      from upload_intent
+      where device_session_id = $1
+        and status in ('created', 'uploading', 'client_complete', 'processing')
+    `,
+    [viewer.sessionId],
+  );
+  const activeCount = Number(activeResult.rows[0]?.count ?? '0');
+
+  if (activeCount >= ACTIVE_UPLOAD_LIMIT) {
+    throw new UploadServiceError(
+      'UPLOAD_QUOTA_EXCEEDED',
+      'You already have too many active uploads. Please finish or retry an existing upload first.',
+      429,
+    );
+  }
+}
+
+async function cancelProviderUpload(
+  provider: UploadProvider,
+  providerUpload: UploadProviderResult,
+) {
+  if (!provider.cancelUpload) {
+    return;
+  }
+
+  try {
+    await provider.cancelUpload(providerUpload.providerUploadId);
+  } catch {
+    // Persistence failure is already the primary error; reconciliation will
+    // recover any provider-side upload that could not be cancelled immediately.
+  }
 }
 
 function syncUploadState(
@@ -1132,6 +1470,18 @@ function isActiveUpload(status: StoredUploadStatus) {
   );
 }
 
+function getInMemoryOwnerKey(viewer: SessionViewer) {
+  return viewer.userProfileId
+    ? `user:${viewer.userProfileId}`
+    : `session:${viewer.sessionId}`;
+}
+
+function matchesViewer(upload: StoredUpload, viewer: SessionViewer) {
+  return viewer.userProfileId
+    ? upload.userProfileId === viewer.userProfileId
+    : upload.sessionId === viewer.sessionId;
+}
+
 function toUploadStatus(upload: StoredUpload): UploadStatus {
   return {
     uploadId: upload.uploadId,
@@ -1145,52 +1495,67 @@ function toUploadStatus(upload: StoredUpload): UploadStatus {
   };
 }
 
-function toModerationQueueItem(upload: StoredUpload): ModerationQueueItem {
-  return {
-    uploadId: upload.uploadId,
-    sessionId: upload.sessionId,
-    status: upload.status === 'client_complete' ? 'processing' : upload.status,
-    moderationStatus: upload.moderationStatus,
-    visibilityState:
-      upload.moderationStatus === 'published'
-        ? 'eligible'
-        : upload.moderationStatus === 'rejected'
-          ? 'hidden'
-          : 'shadow',
+function toInMemoryModerationQueueItem(upload: StoredUpload) {
+  return toModerationQueueItem({
+    autoOutcome: null,
+    autoOutcomeUpdatedAt: null,
     createdAt: upload.createdAt,
-    updatedAt: upload.updatedAt,
+    hasAutomatedEvidence: false,
     lastReportAt: null,
-    reportCount: 0,
+    latestRunStatus: null,
     latestReportReason: null,
     playbackUrl: upload.playbackUrl,
+    policyVersion: null,
     posterUrl: upload.posterUrl,
-  };
+    reportCount: 0,
+    riskReasons: [],
+    sessionId: upload.sessionId,
+    status: upload.status,
+    transcriptStatus: 'skipped',
+    updatedAt: upload.updatedAt,
+    uploadId: upload.uploadId,
+    visibilityState: mapModerationStatusToVisibilityState(
+      upload.moderationStatus,
+    ),
+    visualLabels: [],
+  });
 }
 
-function toPersistedModerationQueueItem(params: {
+function toInMemoryModerationUploadDetail(upload: StoredUpload) {
+  return toModerationUploadDetail({
+    ...toInMemoryModerationQueueItem(upload),
+    evidenceFrames: [],
+    lastModerationCompletedAt: null,
+    latestRunStatus: null,
+    primaryVendor: null,
+    riskReasons: [],
+    transcriptFlags: [],
+    transcriptStatus: 'skipped',
+    visualLabels: [],
+  });
+}
+
+function toModerationQueueItem(params: {
+  autoOutcome: AutoModerationOutcome | null;
+  autoOutcomeUpdatedAt: string | null;
   createdAt: string;
+  hasAutomatedEvidence: boolean;
   lastReportAt: string | null;
+  latestRunStatus: ModerationQueueItem['latestRunStatus'];
   latestReportReason: string | null;
-  localObjectKey: string | null;
-  playbackId: string | null;
+  playbackUrl: string | null;
+  policyVersion: string | null;
+  posterUrl: string | null;
   reportCount: number;
+  riskReasons: ModerationQueueItem['riskReasons'];
   sessionId: string | null;
   status: StoredUploadStatus;
+  transcriptStatus: ModerationQueueItem['transcriptStatus'];
   updatedAt: string;
   uploadId: string;
   visibilityState: NonNullable<PersistedUploadRow['visibility_state']>;
+  visualLabels: ModerationQueueItem['visualLabels'];
 }): ModerationQueueItem {
-  const playbackUrl = params.playbackId
-    ? `https://stream.mux.com/${params.playbackId}.m3u8`
-    : params.localObjectKey
-      ? STUB_PLAYBACK_URL
-      : null;
-  const posterUrl = params.playbackId
-    ? `https://image.mux.com/${params.playbackId}/thumbnail.jpg?time=1`
-    : params.localObjectKey
-      ? STUB_POSTER_URL
-      : null;
-
   return {
     uploadId: params.uploadId,
     sessionId: params.sessionId,
@@ -1202,21 +1567,105 @@ function toPersistedModerationQueueItem(params: {
     lastReportAt: params.lastReportAt,
     reportCount: params.reportCount,
     latestReportReason: params.latestReportReason,
+    playbackUrl: params.playbackUrl,
+    posterUrl: params.posterUrl,
+    autoOutcome: params.autoOutcome,
+    autoOutcomeUpdatedAt: params.autoOutcomeUpdatedAt,
+    hasAutomatedEvidence: params.hasAutomatedEvidence,
+    policyVersion: params.policyVersion,
+    latestRunStatus: params.latestRunStatus,
+    riskReasons: params.riskReasons,
+    transcriptStatus: params.transcriptStatus,
+    visualLabels: params.visualLabels,
+  };
+}
+
+function toPersistedModerationQueueItem(
+  row: ModerationQueueRow,
+): ModerationQueueItem {
+  const riskSummary = row.risk_summary_json ?? {};
+  const transcriptSummary = row.transcript_summary_json ?? {};
+  const visualSummary = row.visual_summary_json ?? {};
+  const playbackUrl = row.mux_playback_id
+    ? `https://stream.mux.com/${row.mux_playback_id}.m3u8`
+    : row.local_object_key
+      ? STUB_PLAYBACK_URL
+      : null;
+  const posterUrl = row.mux_playback_id
+    ? `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`
+    : row.local_object_key
+      ? STUB_POSTER_URL
+      : null;
+
+  return toModerationQueueItem({
+    autoOutcome: row.moderation_outcome,
+    autoOutcomeUpdatedAt: row.moderation_completed_at,
+    createdAt: row.created_at,
+    hasAutomatedEvidence: hasAutomatedEvidence(riskSummary),
+    lastReportAt: row.last_report_at,
+    latestRunStatus: row.moderation_run_status,
+    latestReportReason: row.latest_report_reason,
     playbackUrl,
     posterUrl,
+    policyVersion: row.policy_version,
+    reportCount: Number(row.report_count),
+    riskReasons: normalizeRiskReasons(riskSummary),
+    sessionId: row.device_session_id,
+    status: mapPersistedStatus(row.upload_status),
+    transcriptStatus: normalizeTranscriptStatus(transcriptSummary.status),
+    updatedAt: row.updated_at,
+    uploadId: row.upload_id,
+    visibilityState: row.visibility_state,
+    visualLabels: normalizeModerationLabels(visualSummary.topLabels),
+  });
+}
+
+function toPersistedModerationUploadDetail(
+  row: ModerationDetailRow,
+): ModerationUploadDetail {
+  const queueItem = toPersistedModerationQueueItem(row);
+  const transcriptSummary = row.transcript_summary_json ?? {};
+  const vendorVersions = row.vendor_versions_json ?? {};
+  const visualSummary = row.visual_summary_json ?? {};
+
+  return toModerationUploadDetail({
+    ...queueItem,
+    evidenceFrames: normalizeEvidenceFrames(visualSummary.evidenceFrames),
+    lastModerationCompletedAt: row.moderation_completed_at,
+    primaryVendor:
+      typeof vendorVersions.primaryVendor === 'string'
+        ? vendorVersions.primaryVendor
+        : null,
+    transcriptFlags: normalizeTranscriptFlags(transcriptSummary.flags),
+  });
+}
+
+function toModerationUploadDetail(
+  params: ModerationQueueItem & {
+    evidenceFrames: ModerationUploadDetail['evidenceFrames'];
+    lastModerationCompletedAt: string | null;
+    primaryVendor: string | null;
+    transcriptFlags: ModerationUploadDetail['transcriptFlags'];
+  },
+): ModerationUploadDetail {
+  return {
+    ...params,
   };
 }
 
 async function selectUploadRow(
   client: PgClient,
   uploadId: string,
-  sessionId?: string,
+  viewer?: UploadViewer,
 ) {
-  return await selectUploadLifecycleRow(client, uploadId, sessionId);
+  return await selectUploadLifecycleRow(client, uploadId, viewer);
 }
 
-async function selectUploadRowsBySession(client: PgClient, sessionId: string) {
-  return await selectUploadLifecycleRowsBySession(client, sessionId);
+async function selectUploadRowsBySession(
+  client: PgClient,
+  viewer: UploadViewer,
+) {
+  return await selectUploadLifecycleRowsBySession(client, viewer);
 }
 
 async function selectUploadRowForWebhook(
@@ -1249,6 +1698,7 @@ async function selectUploadRowForWebhook(
         select
           ui.id as upload_id,
           ui.device_session_id,
+          ui.user_profile_id,
           ui.mux_upload_id,
           ui.local_object_key,
           ui.status as upload_status,
@@ -1286,7 +1736,7 @@ async function selectUploadRowForWebhook(
 async function expirePersistedWaitingUploads(
   client: PgClient,
   now: () => Date,
-  sessionId?: string,
+  viewer?: UploadViewer,
 ) {
   const timestamp = now().toISOString();
 
@@ -1301,9 +1751,12 @@ async function expirePersistedWaitingUploads(
       where status = 'created'
         and expires_at is not null
         and expires_at <= $1::timestamptz
-        and ($2::uuid is null or device_session_id = $2::uuid)
+        and (
+          ($2::uuid is not null and user_profile_id = $2::uuid)
+          or ($2::uuid is null and ($3::uuid is null or device_session_id = $3::uuid))
+        )
     `,
-    [timestamp, sessionId ?? null],
+    [timestamp, viewer?.userProfileId ?? null, viewer?.sessionId ?? null],
   );
 }
 
@@ -1348,7 +1801,11 @@ async function syncPersistedUploadState(
     if (upload.sessionId) {
       await insertNotificationRecord(
         client,
-        buildReadyNotificationInput(upload.sessionId, upload.uploadId),
+        buildReadyNotificationInput(
+          upload.sessionId,
+          upload.uploadId,
+          upload.userProfileId,
+        ),
         now,
       );
     }
@@ -1387,6 +1844,7 @@ function toStoredUploadFromRow(row: PersistedUploadRow): StoredUpload {
   return {
     uploadId: row.upload_id,
     sessionId: row.device_session_id ?? '',
+    userProfileId: row.user_profile_id ?? null,
     provider,
     providerUploadId,
     providerAssetId: row.mux_asset_id,
@@ -1448,11 +1906,29 @@ function mapModerationActionToVisibilityState(action: ModerationAction) {
   }
 }
 
-function buildReadyNotificationInput(sessionId: string, uploadId: string) {
+function mapModerationStatusToVisibilityState(
+  moderationStatus: UploadModerationStatus,
+) {
+  switch (moderationStatus) {
+    case 'published':
+      return 'eligible' as const;
+    case 'rejected':
+      return 'hidden' as const;
+    default:
+      return 'shadow' as const;
+  }
+}
+
+function buildReadyNotificationInput(
+  sessionId: string,
+  uploadId: string,
+  userProfileId?: string | null,
+) {
   const descriptor = describeReadyNotification(uploadId);
 
   return {
     sessionId,
+    userProfileId: userProfileId ?? null,
     type: descriptor.type,
     title: descriptor.title,
     body: descriptor.body,
@@ -1482,9 +1958,11 @@ function buildFailedNotificationInput(
   uploadId: string,
   failureMessage: string,
   failureCode: string | null,
+  userProfileId?: string | null,
 ) {
   return {
     sessionId,
+    userProfileId: userProfileId ?? null,
     type: 'upload_update' as const,
     title: 'Your circle needs attention',
     body: failureMessage,
@@ -1497,11 +1975,13 @@ function buildModerationNotificationInput(
   sessionId: string,
   uploadId: string,
   action: ModerationAction,
+  userProfileId?: string | null,
 ) {
   const descriptor = describeModerationNotification(uploadId, action);
 
   return {
     sessionId,
+    userProfileId: userProfileId ?? null,
     type: descriptor.type,
     title: descriptor.title,
     body: descriptor.body,
@@ -1575,8 +2055,232 @@ async function maybeCreateReadyNotification(
   }
 
   await notifications.createForSession(
-    buildReadyNotificationInput(upload.sessionId, upload.uploadId),
+    buildReadyNotificationInput(
+      upload.sessionId,
+      upload.uploadId,
+      upload.userProfileId,
+    ),
   );
+}
+
+async function getModerationConfig(
+  env: ApiEnv,
+  runtimeConfig?: Pick<RuntimeConfigService, 'getConfig'>,
+) {
+  const config = runtimeConfig
+    ? await runtimeConfig.getConfig()
+    : buildRuntimeConfig(env);
+
+  if (env.NODE_ENV === 'test' && !runtimeConfig) {
+    return {
+      ...config.moderation,
+      preflightEnabled: false,
+    };
+  }
+
+  return config.moderation;
+}
+
+async function assertPreflightAllowed(params: {
+  config: Awaited<ReturnType<typeof getModerationConfig>>;
+  evaluate: (input: UploadPreflightRequest) => Promise<UploadPreflightResult>;
+  input: UploadIntentCreateRequest['preflight'] | undefined;
+}) {
+  if (!params.config.moderationEnabled || !params.config.preflightEnabled) {
+    return;
+  }
+
+  if (!params.input) {
+    throw new UploadServiceError(
+      'UPLOAD_PREFLIGHT_REQUIRED',
+      'Upload preflight preview frames are required before creating an upload slot.',
+      400,
+    );
+  }
+
+  const result = await params.evaluate(params.input);
+
+  if (result.decision === 'block') {
+    throw new UploadServiceError(
+      'UPLOAD_PREFLIGHT_BLOCKED',
+      'The preview frames triggered a safety block, so this upload slot was not created.',
+      422,
+    );
+  }
+}
+
+function createManualAllowPreflightEvaluator() {
+  return async (): Promise<UploadPreflightResult> => ({
+    decision: 'manual_allow',
+    flaggedFrameCount: 0,
+    outcome: 'gray',
+    policyVersion: 'local-fallback',
+    reasonCodes: ['preflight_unconfigured'],
+  });
+}
+
+async function triggerModerationEnrichment(
+  trigger: (params: {
+    reason: 'asset_ready' | 'audio_static_rendition_ready';
+    uploadId: string;
+  }) => Promise<void> | void,
+  params: {
+    reason: 'asset_ready' | 'audio_static_rendition_ready';
+    uploadId: string;
+  },
+) {
+  try {
+    await Promise.resolve(trigger(params));
+  } catch (error) {
+    console.warn('Could not schedule moderation enrichment.', error);
+  }
+}
+
+function hasAutomatedEvidence(value: Record<string, unknown> | null) {
+  if (!value) {
+    return false;
+  }
+
+  if (typeof value.hasAutomatedEvidence === 'boolean') {
+    return value.hasAutomatedEvidence;
+  }
+
+  const channels = value.channels;
+
+  if (!channels || typeof channels !== 'object') {
+    return false;
+  }
+
+  return ['transcript', 'visual'].some((key) => {
+    const outcome = (channels as Record<string, unknown>)[key];
+    return outcome === 'green' || outcome === 'gray' || outcome === 'red';
+  });
+}
+
+function normalizeModerationLabels(
+  value: unknown,
+): ModerationUploadDetail['visualLabels'] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      return [];
+    }
+
+    const item = entry as Record<string, unknown>;
+    return typeof item.key === 'string'
+      ? [
+          {
+            flagged: Boolean(item.flagged),
+            key: item.key,
+            score:
+              typeof item.score === 'number' && Number.isFinite(item.score)
+                ? item.score
+                : 0,
+          },
+        ]
+      : [];
+  });
+}
+
+function normalizeEvidenceFrames(
+  value: unknown,
+): ModerationUploadDetail['evidenceFrames'] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      return [];
+    }
+
+    const item = entry as Record<string, unknown>;
+
+    if (typeof item.thumbnailUrl !== 'string') {
+      return [];
+    }
+
+    return [
+      {
+        actualTimeSeconds:
+          typeof item.actualTimeSeconds === 'number' &&
+          Number.isFinite(item.actualTimeSeconds)
+            ? item.actualTimeSeconds
+            : null,
+        labels: normalizeModerationLabels(item.labels),
+        requestedTimeSeconds:
+          typeof item.requestedTimeSeconds === 'number' &&
+          Number.isFinite(item.requestedTimeSeconds)
+            ? item.requestedTimeSeconds
+            : 0,
+        thumbnailUrl: item.thumbnailUrl,
+      },
+    ];
+  });
+}
+
+function normalizeTranscriptFlags(
+  value: unknown,
+): ModerationUploadDetail['transcriptFlags'] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') {
+      return [];
+    }
+
+    const item = entry as Record<string, unknown>;
+
+    if (typeof item.key !== 'string') {
+      return [];
+    }
+
+    return [
+      {
+        excerpt:
+          item.excerpt === null || typeof item.excerpt === 'string'
+            ? item.excerpt
+            : null,
+        flagged: Boolean(item.flagged),
+        key: item.key,
+        score:
+          typeof item.score === 'number' && Number.isFinite(item.score)
+            ? item.score
+            : 0,
+      },
+    ];
+  });
+}
+
+function normalizeRiskReasons(value: Record<string, unknown> | null) {
+  if (!value || !Array.isArray(value.reasons)) {
+    return [];
+  }
+
+  return value.reasons.filter(
+    (reason): reason is string =>
+      typeof reason === 'string' && reason.trim().length > 0,
+  );
+}
+
+function normalizeTranscriptStatus(
+  value: unknown,
+): ModerationUploadDetail['transcriptStatus'] {
+  switch (value) {
+    case 'completed':
+    case 'disabled':
+    case 'failed':
+    case 'pending':
+    case 'skipped':
+      return value;
+    default:
+      return 'skipped';
+  }
 }
 
 function createNoopNotificationSink(): Pick<

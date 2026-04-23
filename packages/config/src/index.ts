@@ -84,12 +84,18 @@ export const apiEnvSchema = z
     MUX_TOKEN_ID: z.string().optional().default(''),
     MUX_TOKEN_SECRET: z.string().optional().default(''),
     MUX_WEBHOOK_SECRET: z.string().optional().default(''),
+    OPENAI_API_KEY: z.string().optional().default(''),
     SENTRY_DSN: z.string().optional().default(''),
     ADMIN_SESSION_SECRET: z.string().default(''),
     ADMIN_ALLOWED_GOOGLE_DOMAIN: z.string().optional().default(''),
     ADMIN_ALLOWED_EMAILS: z.string().optional().default(''),
     GOOGLE_CLIENT_ID: z.string().optional().default(''),
     GOOGLE_CLIENT_SECRET: z.string().optional().default(''),
+    GOOGLE_AUTH_CLIENT_IDS: z.string().optional().default(''),
+    APPLE_AUTH_AUDIENCES: z
+      .string()
+      .optional()
+      .default('com.nmc.circle,com.nmc.circle.qa,com.nmc.circle.dev'),
     RUNTIME_MAX_RECORDING_DURATION_SECONDS: numberish(30),
     RUNTIME_COUNTDOWN_SECONDS: numberish(3),
     RUNTIME_MAX_UPLOAD_SIZE_MB: numberish(200),
@@ -104,6 +110,14 @@ export const apiEnvSchema = z
     RUNTIME_MODERATION_NOTICE: z
       .string()
       .default('Uploads may stay visible to you while under review.'),
+    RUNTIME_MODERATION_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_PREFLIGHT_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED: booleanish(false),
+    RUNTIME_MODERATION_TRANSCRIPT_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_PRIMARY_VENDOR: z.string().default('openai'),
+    RUNTIME_MODERATION_ESCALATION_VENDOR: z.string().default('rekognition'),
+    RUNTIME_MODERATION_MAX_FRAMES_PER_UPLOAD: numberish(8),
+    RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD: numberish(25),
     RUNTIME_MAINTENANCE_BANNER_TEXT: z.string().optional().default(''),
     RUNTIME_MINIMUM_APP_VERSION: z.string().default('1.0.0'),
     RUNTIME_FEATURE_FLAGS: z.string().default('videoFallback,shadowUploads'),
@@ -133,6 +147,7 @@ export const workerEnvSchema = z
     DATABASE_POOL_MAX: numberish(4),
     MUX_TOKEN_ID: z.string().optional().default(''),
     MUX_TOKEN_SECRET: z.string().optional().default(''),
+    OPENAI_API_KEY: z.string().optional().default(''),
     SENTRY_DSN: z.string().optional().default(''),
     WORKER_CONCURRENCY: numberish(4),
     WORKER_LOCK_DURATION_MS: numberish(120_000),
@@ -140,6 +155,14 @@ export const workerEnvSchema = z
     WORKER_RETENTION_CLEANUP_INTERVAL_MS: numberish(6 * 60 * 60 * 1_000),
     WORKER_RETENTION_CLEANUP_LIMIT: numberish(500),
     WORKER_RECOVERY_SCAN_LIMIT: numberish(250),
+    RUNTIME_MODERATION_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_PREFLIGHT_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED: booleanish(false),
+    RUNTIME_MODERATION_TRANSCRIPT_ENABLED: booleanish(true),
+    RUNTIME_MODERATION_PRIMARY_VENDOR: z.string().default('openai'),
+    RUNTIME_MODERATION_ESCALATION_VENDOR: z.string().default('rekognition'),
+    RUNTIME_MODERATION_MAX_FRAMES_PER_UPLOAD: numberish(8),
+    RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD: numberish(25),
   })
   .superRefine((env, ctx) => {
     validateMuxCredentials(env, ctx);
@@ -168,6 +191,9 @@ export const mobileEnvSchema = z.object({
   EXPO_PUBLIC_API_BASE_URL: z.string().url().default('http://localhost:3001'),
   EXPO_PUBLIC_EAS_PROJECT_ID: z.string().optional().default(''),
   EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: booleanish(false),
+  EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: z.string().optional().default(''),
+  EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME: z.string().optional().default(''),
+  EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: z.string().optional().default(''),
   EXPO_PUBLIC_SENTRY_DSN: z.string().optional().default(''),
 });
 
@@ -224,7 +250,19 @@ export function buildRuntimeConfig(env: ApiEnv): Config {
       mp4FallbackEnabled: env.RUNTIME_PLAYBACK_FALLBACK_POLICY.includes('mp4'),
     },
     moderation: {
+      autoPublishGreenEnabled:
+        env.RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED,
+      dailySpendGuardUsd: env.RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD,
+      escalationVendor: env.RUNTIME_MODERATION_ESCALATION_VENDOR,
+      maxFramesPerUpload: Math.max(
+        1,
+        Math.min(env.RUNTIME_MODERATION_MAX_FRAMES_PER_UPLOAD, 16),
+      ),
+      moderationEnabled: env.RUNTIME_MODERATION_ENABLED,
+      preflightEnabled: env.RUNTIME_MODERATION_PREFLIGHT_ENABLED,
+      primaryVendor: env.RUNTIME_MODERATION_PRIMARY_VENDOR,
       shadowPublishMode: env.RUNTIME_SHADOW_PUBLISH_MODE,
+      transcriptEnabled: env.RUNTIME_MODERATION_TRANSCRIPT_ENABLED,
       reportReasons: ['nudity', 'violence', 'spam', 'harassment'],
     },
     copy: {
@@ -256,6 +294,15 @@ export type UploadReconciliationJobData = {
 };
 
 export type StaleUploadCleanupJobData = {
+  uploadId: string;
+};
+
+export const moderationJobNames = {
+  enrich: 'enrich-upload-moderation',
+} as const;
+
+export type ModerationEnrichmentJobData = {
+  reason?: 'asset_ready' | 'audio_static_rendition_ready' | 'bootstrap';
   uploadId: string;
 };
 

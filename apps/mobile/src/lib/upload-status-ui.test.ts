@@ -14,7 +14,7 @@ describe('upload status UI helpers', () => {
     );
     expect(getUploadStatusLabel('ready', 'published')).toBe('Published');
     expect(getUploadStatusCopy('ready', null, 'published')).toContain(
-      'public feed',
+      'published',
     );
   });
 
@@ -22,7 +22,7 @@ describe('upload status UI helpers', () => {
     expect(getUploadModerationLabel('under_review')).toBe('Under review');
     expect(getUploadStatusLabel('ready', 'under_review')).toBe('Under review');
     expect(getUploadStatusCopy('ready', null, 'under_review')).toContain(
-      'shadowed',
+      'waits for review',
     );
   });
 

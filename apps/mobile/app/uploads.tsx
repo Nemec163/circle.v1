@@ -16,7 +16,7 @@ export default function UploadsScreen() {
     <ScreenShell
       eyebrow="Uploads"
       title="Find your upload status"
-      description="This recovery surface matters because users should never guess whether their upload vanished or is still under review."
+      description="Check whether your latest circle is uploading, under review, published, rejected, or failed."
       withBottomNav={false}
     >
       {uploadsQuery.isLoading ? (
@@ -41,8 +41,8 @@ export default function UploadsScreen() {
         <View style={styles.card}>
           <Text style={styles.title}>Showing last known local status</Text>
           <Text style={styles.body}>
-            The device kept your recent upload states so the recovery path stays
-            useful while the network reconnects.
+            This device kept your recent upload statuses while the network
+            reconnects.
           </Text>
         </View>
       ) : null}
@@ -50,8 +50,7 @@ export default function UploadsScreen() {
         <View style={styles.card}>
           <Text style={styles.title}>No uploads yet</Text>
           <Text style={styles.body}>
-            Once an upload slot is created, it stays visible here so the user
-            can recover what happened later.
+            Once you publish a draft, its status stays visible here.
           </Text>
         </View>
       ) : null}

@@ -52,13 +52,13 @@ export function getUploadStatusCopy(
     case 'failed':
       return failureMessage ?? 'The upload needs to be retried.';
     case 'processing':
-      return 'Server truth is catching up while Mux finishes processing.';
+      return 'Your circle is being prepared for review.';
     case 'ready':
       return getModerationAwareCopy(moderationStatus);
     case 'waiting_for_upload':
-      return 'The upload slot exists. Once transport finishes, this screen should keep telling the user what happened next.';
+      return 'Your draft is ready to send. Keep this screen open while publishing starts.';
     case 'uploading':
-      return 'The device is still sending bytes to the upload target.';
+      return 'This device is sending your circle now.';
     default:
       return 'We are recovering the latest known status now.';
   }
@@ -91,10 +91,10 @@ function getModerationAwareTitle(moderationStatus?: UploadModerationStatus) {
 function getModerationAwareCopy(moderationStatus?: UploadModerationStatus) {
   switch (moderationStatus) {
     case 'published':
-      return 'This circle is published. The uploader can still reopen it here even after it starts appearing in the public feed.';
+      return 'This circle is published. You can still reopen its status here.';
     case 'rejected':
       return 'This circle was rejected and stays out of the public feed.';
     default:
-      return 'The uploader can see this status immediately, even while the clip stays shadowed from the public feed.';
+      return 'You can see this status now while the circle waits for review.';
   }
 }

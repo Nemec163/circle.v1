@@ -39,7 +39,10 @@ export default function HomeScreen() {
     items,
     refresh,
     setViewedIndex,
-  } = useFeedQueue(hydrated && Boolean(sessionToken) && feedEnabled);
+  } = useFeedQueue(
+    hydrated && Boolean(sessionToken) && feedEnabled,
+    sessionToken,
+  );
 
   const onMomentumScrollEnd = useCallback(
     async (offsetY: number) => {
@@ -61,12 +64,8 @@ export default function HomeScreen() {
       return 'booting';
     }
 
-    if (!sessionToken && bootstrapSession.isPending) {
-      return 'booting';
-    }
-
-    if (!sessionToken && bootstrapSession.isError) {
-      return 'session-error';
+    if (!sessionToken) {
+      return bootstrapSession.isError ? 'session-error' : 'booting';
     }
 
     return 'ready';
@@ -112,8 +111,7 @@ export default function HomeScreen() {
         <View style={styles.emptyCircle}>
           <Text style={styles.emptyTitle}>No circles yet</Text>
           <Text style={styles.emptyCopy}>
-            Seed 30 to 50 clips before external testers so the feed feels alive
-            on first open.
+            Be the first to add a circle. New videos appear here after review.
           </Text>
         </View>
         <BottomNav />

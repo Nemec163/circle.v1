@@ -286,6 +286,10 @@ function createDatabaseInventoryLoader(
 }
 
 function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
+  if (env.NODE_ENV === 'test') {
+    return createInMemoryFeedCache();
+  }
+
   const redis = createRedisConnection(env.REDIS_URL);
   const memoryPool: FeedItem[] = [];
   const sessionStateBySessionId = new Map<string, FallbackSessionState>();
@@ -478,5 +482,109 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
         redis.disconnect();
       }
     },
+  };
+}
+
+function createInMemoryFeedCache(): FeedCacheAdapter {
+  const memoryPool: FeedItem[] = [];
+  const sessionStateBySessionId = new Map<string, FallbackSessionState>();
+  let memoryPoolPrimedAt = 0;
+
+  const clearMemoryPool = () => {
+    memoryPool.splice(0, memoryPool.length);
+    memoryPoolPrimedAt = 0;
+  };
+
+  const getFreshMemoryPool = () => {
+    if (
+      memoryPoolPrimedAt > 0 &&
+      Date.now() - memoryPoolPrimedAt >= FEED_POOL_TTL_MS
+    ) {
+      clearMemoryPool();
+    }
+
+    return [...memoryPool];
+  };
+
+  const pruneSessionState = (currentTime = Date.now()) => {
+    for (const [sessionId, state] of sessionStateBySessionId.entries()) {
+      if (state.expiresAt <= currentTime) {
+        sessionStateBySessionId.delete(sessionId);
+      }
+    }
+
+    while (sessionStateBySessionId.size > MAX_FALLBACK_SESSION_STATES) {
+      const oldestEntry = [...sessionStateBySessionId.entries()].reduce(
+        (oldest, entry) =>
+          oldest === null || entry[1].updatedAt < oldest[1].updatedAt
+            ? entry
+            : oldest,
+        null as [string, FallbackSessionState] | null,
+      );
+
+      if (!oldestEntry) {
+        break;
+      }
+
+      sessionStateBySessionId.delete(oldestEntry[0]);
+    }
+  };
+
+  const getSessionState = (sessionId: string) => {
+    const currentTime = Date.now();
+    pruneSessionState(currentTime);
+
+    const existingState = sessionStateBySessionId.get(sessionId);
+    if (existingState) {
+      existingState.updatedAt = currentTime;
+      existingState.expiresAt = currentTime + SESSION_STATE_TTL_MS;
+      return existingState;
+    }
+
+    const nextState = {
+      expiresAt: currentTime + SESSION_STATE_TTL_MS,
+      lastServedId: null,
+      seen: new Set<string>(),
+      updatedAt: currentTime,
+    };
+    sessionStateBySessionId.set(sessionId, nextState);
+    pruneSessionState(currentTime);
+    return nextState;
+  };
+
+  return {
+    async getPool() {
+      return getFreshMemoryPool();
+    },
+    async invalidatePool() {
+      clearMemoryPool();
+    },
+    async primePool(items) {
+      memoryPool.splice(0, memoryPool.length, ...items);
+      memoryPoolPrimedAt = Date.now();
+    },
+    async getSeen(sessionId) {
+      return new Set(getSessionState(sessionId).seen);
+    },
+    async getLastServedId(sessionId) {
+      return getSessionState(sessionId).lastServedId;
+    },
+    async markServed(sessionId, itemId) {
+      const sessionState = getSessionState(sessionId);
+      sessionState.seen.delete(itemId);
+      sessionState.seen.add(itemId);
+      sessionState.lastServedId = itemId;
+
+      while (sessionState.seen.size > MAX_FALLBACK_SEEN_ITEMS) {
+        const oldestSeenItem = sessionState.seen.values().next().value;
+
+        if (!oldestSeenItem) {
+          break;
+        }
+
+        sessionState.seen.delete(oldestSeenItem);
+      }
+    },
+    async close() {},
   };
 }

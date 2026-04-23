@@ -36,7 +36,7 @@ export async function requireSession(
       .send(
         createErrorEnvelope(
           'SESSION_REQUIRED',
-          'Anonymous session token is required.',
+          'Session token is required.',
           undefined,
           { requestId: getRequestId(request) },
         ),
@@ -52,7 +52,7 @@ export async function requireSession(
       .send(
         createErrorEnvelope(
           'SESSION_INVALID',
-          'Anonymous session token is invalid or expired.',
+          'Session token is invalid or expired.',
           undefined,
           { requestId: getRequestId(request) },
         ),
@@ -66,7 +66,7 @@ export async function requireSession(
       .send(
         createErrorEnvelope(
           'SESSION_BANNED',
-          'This anonymous session has been banned.',
+          'This session has been banned.',
           undefined,
           { requestId: getRequestId(request) },
         ),

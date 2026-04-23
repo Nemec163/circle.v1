@@ -13,7 +13,7 @@ import { retryRequest } from '../lib/request-retry';
 
 type FeedState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
-export function useFeedQueue(enabled: boolean) {
+export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
   const [feedState, setFeedState] = useState<FeedState>('idle');
   const [items, setItems] = useState<FeedItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -74,7 +74,7 @@ export function useFeedQueue(enabled: boolean) {
         error instanceof Error ? error.message : 'Could not load the feed.',
       );
     }
-  }, [enabled]);
+  }, [enabled, sessionKey]);
 
   const prefetch = useCallback(async () => {
     if (!enabled || prefetchInFlightRef.current) {
@@ -104,7 +104,7 @@ export function useFeedQueue(enabled: boolean) {
     } finally {
       prefetchInFlightRef.current = false;
     }
-  }, [enabled]);
+  }, [enabled, sessionKey]);
 
   useEffect(() => {
     if (!enabled) {

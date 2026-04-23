@@ -63,7 +63,10 @@ Not in v1 unless they become launch blockers:
 - `expo-haptics`
 - `expo-notifications`
 - `expo-secure-store`
+- `expo-apple-authentication`
+- `expo-crypto`
 - `expo-file-system`
+- `@react-native-google-signin/google-signin`
 - `React Native Testing Library`
 - `jest-expo`
 - `Maestro` for mobile smoke E2E
@@ -432,6 +435,9 @@ Anonymous session auth still needs production-grade token rules.
 
 - acts as the right-tab landing surface for the MVP
 - shows lightweight session-owned stats/history only; do not turn this into a social graph surface in v1
+- sign-in remains optional and lives here as a claim action, not as a first-launch gate
+- when auth is enabled, use official `Sign in with Apple` / `Continue with Google` controls inside this screen rather than inventing custom provider branding
+- local email/password auth belongs here too: keep it inside the same monochrome profile shell as a compact form, not a separate onboarding wall
 - links to uploads, notifications, and settings so the right-tab information architecture matches the Stitch MVP screens
 - keeps support/privacy/legal entry points one tap away through the settings drill-in
 
@@ -835,8 +841,11 @@ Inside that service, separate modules by domain:
 - `uploads`
 - `videos`
 - `notifications`
-- `reports`
 - `moderation`
+
+Deferred until the product has real storage and operator surfaces:
+
+- `reports`
 - `analytics`
 
 Do not split into microservices at launch.
@@ -851,8 +860,8 @@ Use Postgres for:
 - videos metadata
 - feed eligibility state
 - notifications
-- moderation reports
-- basic analytics events / aggregates
+- moderation evidence and audit state
+- reports and analytics only after their ingestion routes are implemented with retention rules
 
 Cost rule:
 
@@ -976,8 +985,10 @@ Minimum backend entities:
 
 | Entity                 | Purpose                                          |
 | ---------------------- | ------------------------------------------------ |
-| `device_session`       | anonymous mobile identity tied to install/device |
-| `user_profile`         | future-proof shell if auth is added later        |
+| `device_session`       | app session + anti-abuse identity tied to install/device |
+| `user_profile`         | canonical user shell once a session is claimed   |
+| `auth_identity`        | provider binding for `google` / `apple` / local password sign-in |
+| `auth_password_credential` | local password hash, lockout counters, and sign-in timestamps |
 | `upload_intent`        | record of requested upload and its lifecycle     |
 | `video_asset`          | canonical playable media item                    |
 | `video_visibility`     | feed eligibility, moderation, publish state      |
@@ -991,13 +1002,22 @@ Minimum backend entities:
 
 ### 12.1 Anonymous-to-Authenticated Migration Path
 
-Auth is deferred, but schema evolution for it is not.
+Auth is no longer deferred at the schema boundary.
+The mobile app still opens anonymously first, but the session can now be claimed through managed identity providers or upgraded into local email/password auth.
 
 - design ownership so session-owned records can later be re-parented to a `user_profile`
-- future claim flow shape: `POST /v1/session/claim`
-- on successful claim, owned entities such as videos, upload intents, notifications, push tokens, and profile-scoped preferences move under the claimed profile
-- invalidate the old anonymous session token after claim and issue a fresh authenticated session
-- keep `user_profile` and owning foreign-key relationships nullable/forward-compatible rather than forcing a destructive backfill later
+- implemented claim flow shape: `POST /v1/session/claim`
+- implemented local auth flow shape: `POST /v1/session/email/register` and `POST /v1/session/email/login`
+- `user_profile` remains the app-owned identity shell; provider-specific linkage lives in `auth_identity`, while local password material lives in `auth_password_credential`
+- bind external identities by provider subject (`provider + sub`); the local password provider uses normalized email as its provider subject
+- on successful claim, owned entities such as videos, upload intents, notifications, and push tokens move under the claimed profile while retaining session provenance
+- rotate the app bearer token immediately on claim: revoke the old `device_session`, issue a fresh one, and move active push tokens to the replacement session
+- keep `user_profile_id` on owned entities nullable so anonymous creation stays simple and forward-compatible
+- Google mobile flow: native sign-in returns an ID token; the backend verifies `iss`, `aud`, signature, and expiry before claiming
+- Apple mobile flow: native sign-in returns identity token + authorization code + nonce; the backend verifies `iss`, `aud`, signature, expiry, and nonce before claiming
+- local password flow: hash passwords with a versioned `scrypt` record, store only the derived hash + salt, return the same `401` for unknown email vs wrong password, and lock the credential temporarily after repeated failures
+- do not treat provider refresh tokens as MVP requirements; Circle owns the long-lived session after provider identity is verified
+- email verification and password reset remain separate flows; do not assume `email_verified_at` is present until an outbound verification channel exists
 
 States for `video_asset`:
 
@@ -1035,6 +1055,9 @@ Base path:
 Core endpoints:
 
 - `POST /v1/session/anonymous`
+- `POST /v1/session/claim`
+- `POST /v1/session/email/register`
+- `POST /v1/session/email/login`
 - `DELETE /v1/session`
 - `GET /v1/config`
 - `GET /v1/feed`
@@ -1043,22 +1066,27 @@ Core endpoints:
 - `GET /v1/uploads`
 - `GET /v1/uploads/:id`
 - `POST /v1/uploads/:id/client-complete`
-- `POST /v1/analytics/events`
 - `POST /v1/webhooks/mux`
 - `GET /v1/notifications`
 - `POST /v1/notifications/:id/read`
 - `POST /v1/push-tokens`
-- `POST /v1/reports`
 - `GET /health`
+
+Deferred public endpoints:
+
+- `POST /v1/reports`
+- `POST /v1/analytics/events`
+
+These stay unregistered until they have real persistence, abuse limits, retention rules, and non-placeholder admin/operator surfaces.
 
 Rules:
 
 - every write mutation accepts `Idempotency-Key`
 - every response returns stable machine-readable error codes
 - backend owns feed randomness and filtering
-- analytics events are batched; no one-request-per-playback-event design
+- analytics events are batched once the deferred analytics endpoint is implemented; no one-request-per-playback-event design
 - app never talks directly to the database or admin endpoints
-- session deletion must be an authenticated in-app flow, not a support-only manual process
+- session revocation/logout must be an authenticated in-app flow, not a support-only manual process
 - `POST /v1/uploads/:id/client-complete` is only an optimistic client hint that upload transport likely finished; it is never the source of truth and must not be required for asset readiness
 - server truth for upload completion remains the provider webhook plus later polling on `GET /v1/uploads/:id`
 
@@ -1216,10 +1244,10 @@ Use `Sentry` from day 1.
 
 Ingestion rules:
 
-- mobile batches analytics events locally and flushes every `10-20` events or every `2-5s`, whichever comes first
-- flush on app backgrounding and after playback completion milestones
-- API accepts batched payloads and writes them asynchronously
-- workers insert events in bulk and roll up counters instead of doing one insert per client event
+- mobile analytics batching remains deferred until the API accepts real persisted events
+- when implemented, flush on app backgrounding and after playback completion milestones
+- when implemented, API accepts batched payloads and writes them asynchronously
+- when implemented, workers insert events in bulk and roll up counters instead of doing one insert per client event
 - sample or drop low-value noisy events before they reach Postgres if volume spikes
 - keep analytics first-party and non-tracking in MVP unless product/legal explicitly approves a tracking posture change
 
@@ -1263,7 +1291,7 @@ Baseline rate-limit strategy:
 - `GET /v1/feed`: session-based rate limit plus stale cached response fallback
 - `GET /v1/feed/next`: compatibility-only session-based rate limit if kept enabled
 - `POST /v1/uploads`: stricter per-session and per-day caps than feed reads
-- `POST /v1/reports`: conservative abuse-prevention limits
+- `POST /v1/reports`: conservative abuse-prevention limits before the deferred route is registered
 - webhook endpoints use signature verification plus dedupe, not generic public rate limiting alone
 
 Webhook verification rules:
@@ -1290,7 +1318,7 @@ Transport and data-protection rules:
 
 - complete App Store Connect `App Privacy Details` before external TestFlight or App Review; include first-party collection plus third-party SDK behavior
 - publish a public `Privacy Policy` URL and `Terms of Service` URL before submission, and link both from Settings
-- because this app auto-creates an anonymous session, support in-app deletion with `DELETE /v1/session` and remove associated user data unless law requires retention
+- because this app auto-creates an anonymous session, support in-app session revocation with `DELETE /v1/session`; full account/data deletion should remain a separate explicit route
 - answer the App Store age-rating questionnaire conservatively; do not assume a low rating for an unscreened UGC feed
 - publish clear support/contact information both in the app and in App Store metadata
 - answer export-compliance questions in App Store Connect before TestFlight/App Review; standard platform encryption may be exempt from extra paperwork, but it still must be declared
@@ -1309,7 +1337,8 @@ Transport and data-protection rules:
 
 ### 19.3 Data Deletion and PII Inventory
 
-- `DELETE /v1/session` must explicitly define the deletion cascade: session, upload intents, video assets, Mux assets, impressions, playback events, notifications, push tokens, and other directly session-bound records
+- `DELETE /v1/session` is the current-session revocation/logout surface, not the account-deletion surface
+- define full account/data deletion separately before public launch: session rows, upload intents, video assets, Mux assets, impressions, playback events, notifications, push tokens, and other directly session-bound records
 - preserve reports and moderation audit logs only in anonymized or legally-required form
 - document the PII inventory for launch: IP-derived abuse signals, device/session identifiers, push tokens, uploaded media, and support communications
 - document where each data type is stored, its retention window, and who can access it
@@ -1352,7 +1381,7 @@ Testing should focus on the failure-prone paths, not vanity coverage.
 - analytics batch ingestion tests
 - idempotency tests
 - rate limiting tests
-- session deletion tests
+- session revocation tests
 - App Attest verification and fallback-path tests
 - Play Integrity verification and fallback-path tests
 - post-deploy smoke test against a real staging database branch

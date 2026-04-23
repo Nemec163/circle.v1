@@ -26,6 +26,7 @@ import {
   shouldProbeCameraAvailability,
 } from '../src/lib/recording-availability';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
+import { buildUploadIntentRequestWithPreflight } from '../src/lib/upload-preflight';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
 export default function RecordScreen() {
@@ -120,7 +121,7 @@ export default function RecordScreen() {
     <ScreenShell
       eyebrow="Record"
       title="Camera preview"
-      description="Ask for camera and microphone only after record intent. Record a short vertical draft first, then prepare the upload status flow once the clip exists."
+      description="Record a short circle, then publish when you are ready."
     >
       <View style={styles.preview}>
         {canShowCamera ? (
@@ -228,38 +229,25 @@ export default function RecordScreen() {
       </View>
       <View style={styles.controls}>
         <Text style={styles.controlLabel}>
-          Direct uploads stay short-lived. Prepare an upload slot only after a
-          local draft exists, so the user is not left with an expired grant.
+          Your recording stays on this device until you publish it.
         </Text>
         {recordingDraft ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Local draft saved</Text>
             <Text style={styles.controlLabel}>
-              The clip is stored in the app cache for now. The next step
-              prepares an upload status slot without pretending that transport
-              already finished.
+              Publish this draft to start upload and review. You can come back
+              to its status anytime.
             </Text>
             <Text style={styles.mono}>{recordingDraft.uri}</Text>
             <View style={styles.inlineActions}>
               <Pressable
-                accessibilityHint="Creates an upload slot for the saved draft, links the draft to it, and opens the upload status screen."
-                accessibilityLabel="Create upload slot"
+                accessibilityHint="Prepares this saved draft for publishing and opens its upload status screen."
+                accessibilityLabel="Publish draft"
                 accessibilityRole="button"
                 disabled={createUploadIntent.isPending}
-                onPress={() =>
-                  createUploadIntent.mutate(undefined, {
-                    onSuccess: async (uploadIntent) => {
-                      const linkedDraft = linkRecordingDraftToUpload(
-                        recordingDraft,
-                        uploadIntent.uploadId,
-                      );
-
-                      setRecordingDraft(linkedDraft);
-                      await recordingDraftStorage.setDraft(linkedDraft);
-                      router.push(`/upload/${uploadIntent.uploadId}`);
-                    },
-                  })
-                }
+                onPress={() => {
+                  void prepareUploadSlot();
+                }}
                 style={[
                   styles.primaryButton,
                   createUploadIntent.isPending && styles.primaryButtonDisabled,
@@ -267,8 +255,8 @@ export default function RecordScreen() {
               >
                 <Text style={styles.primaryButtonText}>
                   {createUploadIntent.isPending
-                    ? 'Creating upload slot…'
-                    : 'Create upload slot'}
+                    ? 'Preparing…'
+                    : 'Publish draft'}
                 </Text>
               </Pressable>
               <Pressable
@@ -335,6 +323,39 @@ export default function RecordScreen() {
         ),
       },
     });
+  }
+
+  async function prepareUploadSlot() {
+    if (!recordingDraft) {
+      return;
+    }
+
+    setRecordError(null);
+
+    try {
+      const requestBody = await buildUploadIntentRequestWithPreflight(
+        recordingDraft.uri,
+      );
+
+      createUploadIntent.mutate(requestBody, {
+        onSuccess: async (uploadIntent) => {
+          const linkedDraft = linkRecordingDraftToUpload(
+            recordingDraft,
+            uploadIntent.uploadId,
+          );
+
+          setRecordingDraft(linkedDraft);
+          await recordingDraftStorage.setDraft(linkedDraft);
+          router.push(`/upload/${uploadIntent.uploadId}`);
+        },
+      });
+    } catch (error) {
+      setRecordError(
+        error instanceof Error
+          ? error.message
+          : 'Circle could not prepare this upload draft.',
+      );
+    }
   }
 
   async function startRecording() {

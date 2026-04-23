@@ -136,6 +136,8 @@ Treat the following as rejected drafts and do not implement against them:
 - icon-only bottom nav structure
 - humane UI copy tone
 - visible upload-state and empty-state surfaces
+- when auth is enabled in the profile surface, official Apple/Google sign-in controls are allowed as a provider-compliance exception inside the monochrome shell
+- local email/password auth may appear in the profile surface as monochrome text inputs and pill actions under the same shell; do not break it into a separate onboarding funnel
 
 ### What is illustrative
 

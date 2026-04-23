@@ -1,5 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import type { UploadIntentCreateRequest } from '@circle/contracts';
+
 import { mobileApiClient } from '../lib/circle-api-client';
 import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
 import { useMobileShellStore } from '../store/mobile-shell-store';
@@ -13,7 +15,8 @@ export function useCreateUploadIntent() {
   );
 
   return useMutation({
-    mutationFn: () => mobileApiClient.createUploadIntent(),
+    mutationFn: (body?: UploadIntentCreateRequest) =>
+      mobileApiClient.createUploadIntent(body),
     onSuccess: async (uploadIntent) => {
       const persistedUploads = await uploadRecoveryStorage.persistIntent(
         sessionToken,
@@ -25,7 +28,7 @@ export function useCreateUploadIntent() {
       setLastUploadId(uploadIntent.uploadId);
       await queryClient.invalidateQueries({ queryKey: ['uploads'] });
       await queryClient.invalidateQueries({
-        queryKey: ['upload-status', uploadIntent.uploadId],
+        queryKey: ['upload-status'],
       });
     },
   });

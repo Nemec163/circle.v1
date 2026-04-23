@@ -15,6 +15,100 @@ const env = loadEnv({
 });
 
 describe('createPostgresUploadService', () => {
+  it('does not hold a database transaction while creating provider uploads', async () => {
+    const sequence: string[] = [];
+    const query = vi.fn<PoolClient['query']>(async (queryText: unknown) => {
+      sequence.push(String(queryText));
+
+      if (String(queryText).includes('count(*)::text as count')) {
+        return { rows: [{ count: '0' }] } as never;
+      }
+
+      return { rows: [] } as never;
+    });
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const provider = {
+      createUpload: vi.fn(async (uploadId: string) => {
+        sequence.push('provider.createUpload');
+
+        return {
+          provider: 'stub' as const,
+          providerUploadId: uploadId,
+          uploadUrl: `http://localhost:3001/v1/uploads/${uploadId}/stub-upload`,
+          expiresAt: '2026-04-09T00:05:00.000Z',
+        };
+      }),
+    };
+    const service = createPostgresUploadService(env, pool, { provider });
+
+    await service.createUpload({
+      sessionId: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      userProfileId: null,
+    });
+
+    expect(provider.createUpload).toHaveBeenCalledTimes(1);
+
+    const firstCommitIndex = sequence.indexOf('commit');
+    const providerCreateIndex = sequence.indexOf('provider.createUpload');
+    const secondBeginIndex = sequence.indexOf(
+      'begin',
+      sequence.indexOf('begin') + 1,
+    );
+
+    expect(firstCommitIndex).toBeGreaterThan(-1);
+    expect(providerCreateIndex).toBeGreaterThan(firstCommitIndex);
+    expect(secondBeginIndex).toBeGreaterThan(providerCreateIndex);
+  });
+
+  it('cancels provider uploads when local persistence fails', async () => {
+    const query = vi.fn<PoolClient['query']>(async (queryText: unknown) => {
+      const sql = String(queryText);
+
+      if (sql.includes('count(*)::text as count')) {
+        return { rows: [{ count: '0' }] } as never;
+      }
+
+      if (sql.includes('insert into upload_intent')) {
+        throw new Error('database insert failed');
+      }
+
+      return { rows: [] } as never;
+    });
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const provider = {
+      cancelUpload: vi.fn(async () => undefined),
+      createUpload: vi.fn(async () => ({
+        provider: 'mux' as const,
+        providerUploadId: 'mux-upload-123',
+        uploadUrl: 'https://storage.mux.test/upload',
+        expiresAt: '2026-04-09T00:05:00.000Z',
+      })),
+    };
+    const service = createPostgresUploadService(env, pool, { provider });
+
+    await expect(
+      service.createUpload({
+        sessionId: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+        userProfileId: null,
+      }),
+    ).rejects.toThrow('database insert failed');
+
+    expect(provider.cancelUpload).toHaveBeenCalledWith('mux-upload-123');
+    expect(query).toHaveBeenCalledWith('rollback');
+  });
+
   it('treats client-complete as a hint while exposing processing to the client', async () => {
     const row = {
       upload_id: '5d9db5e8-1880-4c3b-bd04-4ea38dfd8c0c',
@@ -61,7 +155,10 @@ describe('createPostgresUploadService', () => {
     const service = createPostgresUploadService(env, pool);
 
     const status = await service.markClientComplete(
-      '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      {
+        sessionId: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+        userProfileId: null,
+      },
       '5d9db5e8-1880-4c3b-bd04-4ea38dfd8c0c',
     );
 
@@ -292,5 +389,62 @@ describe('createPostgresUploadService', () => {
 
     expect(accepted).toBe(true);
     expect(query.mock.calls[1]?.[0]).toContain('where ui.id = $1::uuid');
+  });
+
+  it('triggers moderation enrichment after a ready webhook is accepted', async () => {
+    const row = {
+      upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      device_session_id: null,
+      user_profile_id: null,
+      mux_upload_id: 'mux-upload-123',
+      local_object_key: null,
+      upload_status: 'processing',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      upload_created_at: '2026-04-09T00:00:00.000Z',
+      upload_updated_at: '2026-04-09T00:00:00.000Z',
+      client_completed_at: '2026-04-09T00:00:05.000Z',
+      failure_code: null,
+      failure_message: null,
+      video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+      mux_asset_id: null,
+      mux_playback_id: null,
+      asset_status: 'processing',
+      ready_at: null,
+      visibility_state: 'shadow',
+    };
+    const query = vi
+      .fn<PoolClient['query']>()
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [row] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const onModerationTrigger = vi.fn().mockResolvedValue(undefined);
+    const service = createPostgresUploadService(env, pool, {
+      onModerationTrigger,
+    });
+
+    const accepted = await service.processMuxWebhook({
+      type: 'video.asset.ready',
+      data: {
+        id: 'asset-1',
+        upload_id: 'mux-upload-123',
+        passthrough: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+        playback_ids: [{ id: 'playback-1', policy: 'public' }],
+      },
+    });
+
+    expect(accepted).toBe(true);
+    expect(onModerationTrigger).toHaveBeenCalledWith({
+      reason: 'asset_ready',
+      uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+    });
   });
 });

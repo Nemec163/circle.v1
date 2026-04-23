@@ -7,6 +7,7 @@ import {
 
 import { requireSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
+import { toSessionViewer } from '../services/session-store.js';
 
 export async function registerPushTokenRoutes(app: FastifyInstance) {
   app.post('/', async (request, reply) => {
@@ -35,7 +36,10 @@ export async function registerPushTokenRoutes(app: FastifyInstance) {
       );
     }
 
-    await app.services.pushTokens.register(session.id, parsedBody.data);
+    await app.services.pushTokens.register(
+      toSessionViewer(session),
+      parsedBody.data,
+    );
 
     return reply
       .status(201)

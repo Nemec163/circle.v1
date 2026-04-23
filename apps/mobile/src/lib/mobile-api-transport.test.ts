@@ -2,6 +2,67 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { PushTokenRegistrationResponseSchema } from '@circle/contracts';
 
+type TestCurrentSession = {
+  createdAt: string;
+  expiresAt: string | null;
+  id: string;
+  user: null;
+} | null;
+const { clearLegacyUploads, clearToken, mobileShellState, setUploads } =
+  vi.hoisted(() => {
+    const state = {
+      currentSession: null as TestCurrentSession,
+      lastUploadId: 'upload-1' as string | null,
+      sessionToken: null as string | null,
+      uploadRecovery: [
+        {
+          uploadId: 'upload-1',
+          updatedAt: '2026-04-09T00:00:00.000Z',
+        },
+      ] as Array<{ uploadId: string; updatedAt: string }>,
+      setCurrentSession(session: TestCurrentSession) {
+        state.currentSession = session;
+      },
+      setLastUploadId(uploadId: string | null) {
+        state.lastUploadId = uploadId;
+      },
+      setSessionToken(token: string | null) {
+        state.sessionToken = token;
+      },
+      setUploadRecovery(
+        uploadRecovery: Array<{ uploadId: string; updatedAt: string }>,
+      ) {
+        state.uploadRecovery = uploadRecovery;
+      },
+    };
+
+    return {
+      clearLegacyUploads: vi.fn(async () => undefined),
+      clearToken: vi.fn(async () => undefined),
+      setUploads: vi.fn(async () => undefined),
+      mobileShellState: state,
+    };
+  });
+
+vi.mock('./session-storage', () => ({
+  sessionStorage: {
+    clearToken,
+  },
+}));
+
+vi.mock('./upload-recovery-storage', () => ({
+  uploadRecoveryStorage: {
+    clearLegacyUploads,
+    setUploads,
+  },
+}));
+
+vi.mock('../store/mobile-shell-store', () => ({
+  useMobileShellStore: {
+    getState: () => mobileShellState,
+  },
+}));
+
 import {
   createMobileApiTransport,
   parseResponsePayloadSafely,
@@ -65,7 +126,7 @@ describe('mobile api transport', () => {
       timeoutMs: 5,
     });
 
-    globalWithOptionalDomException.DOMException = undefined;
+    Reflect.deleteProperty(globalWithOptionalDomException, 'DOMException');
 
     try {
       await expect(
@@ -79,5 +140,46 @@ describe('mobile api transport', () => {
     } finally {
       globalWithOptionalDomException.DOMException = originalDomException;
     }
+  });
+
+  it('clears local auth state after session invalidation responses', async () => {
+    clearToken.mockClear();
+    mobileShellState.setSessionToken('token-123');
+    mobileShellState.setCurrentSession({
+      id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      createdAt: '2026-04-09T00:00:00.000Z',
+      expiresAt: '2026-05-09T00:00:00.000Z',
+      user: null,
+    });
+    const transport = createMobileApiTransport({
+      baseUrl: 'https://api.circle.test',
+      fetchImpl: vi.fn<typeof fetch>().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            error: {
+              code: 'SESSION_INVALID',
+              message: 'Session token is invalid or expired.',
+              retryable: false,
+            },
+          }),
+          { status: 401 },
+        ),
+      ),
+    });
+
+    await expect(
+      transport(
+        { path: '/v1/feed', method: 'GET' },
+        PushTokenRegistrationResponseSchema,
+      ),
+    ).rejects.toThrow('Session token is invalid or expired.');
+
+    expect(clearToken).toHaveBeenCalledTimes(1);
+    expect(clearLegacyUploads).toHaveBeenCalledTimes(1);
+    expect(setUploads).toHaveBeenCalledWith('token-123', []);
+    expect(mobileShellState.sessionToken).toBeNull();
+    expect(mobileShellState.currentSession).toBeNull();
+    expect(mobileShellState.uploadRecovery).toEqual([]);
+    expect(mobileShellState.lastUploadId).toBeNull();
   });
 });

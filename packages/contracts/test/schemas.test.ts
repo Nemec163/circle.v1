@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BroadcastNotificationResponseSchema,
+  FeedHealthSchema,
+  ModerationActionRequestSchema,
   FeedItemSchema,
   ModerationQueueSchema,
+  ModerationUploadDetailSchema,
   NotificationListSchema,
   PushTokenRegistrationResponseSchema,
   RuntimeConfigPatchSchema,
@@ -89,10 +92,101 @@ describe('schema modules', () => {
             latestReportReason: null,
             playbackUrl: null,
             posterUrl: null,
+            autoOutcome: null,
+            autoOutcomeUpdatedAt: null,
+            hasAutomatedEvidence: false,
+            policyVersion: null,
+            latestRunStatus: null,
+            riskReasons: [],
+            transcriptStatus: 'skipped',
+            visualLabels: [],
           },
         ],
       }),
     ).toBeTruthy();
+  });
+
+  it('parses moderation upload detail payloads', () => {
+    expect(
+      ModerationUploadDetailSchema.parse({
+        uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+        sessionId: '0ad0f991-16d5-4c1d-ae68-42d73db1b420',
+        status: 'ready',
+        moderationStatus: 'under_review',
+        visibilityState: 'shadow',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        lastReportAt: null,
+        reportCount: 0,
+        latestReportReason: null,
+        playbackUrl: 'https://example.com/video.m3u8',
+        posterUrl: 'https://example.com/poster.jpg',
+        autoOutcome: 'gray',
+        autoOutcomeUpdatedAt: new Date().toISOString(),
+        hasAutomatedEvidence: true,
+        policyVersion: '2026-04-22.phase1',
+        latestRunStatus: 'completed',
+        riskReasons: ['visual_review_required:sexual'],
+        transcriptStatus: 'pending',
+        visualLabels: [
+          {
+            flagged: true,
+            key: 'sexual',
+            score: 0.76,
+          },
+        ],
+        evidenceFrames: [
+          {
+            actualTimeSeconds: 1,
+            labels: [
+              {
+                flagged: true,
+                key: 'sexual',
+                score: 0.76,
+              },
+            ],
+            requestedTimeSeconds: 1,
+            thumbnailUrl: 'https://example.com/frame.jpg',
+          },
+        ],
+        lastModerationCompletedAt: new Date().toISOString(),
+        primaryVendor: 'openai',
+        transcriptFlags: [],
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses moderation feed health payloads', () => {
+    expect(
+      FeedHealthSchema.parse({
+        liveInventoryCount: 1,
+        liveInventory: [
+          {
+            id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+            playbackId: 'playback-1',
+            publishedAt: new Date().toISOString(),
+          },
+        ],
+        moderation: {
+          processingCount: 1,
+          queueCount: 2,
+          readyPublishedCount: 1,
+          readyRejectedCount: 0,
+          readyUnderReviewCount: 1,
+          readyWithoutPlaybackCount: 0,
+        },
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses moderation action requests', () => {
+    expect(
+      ModerationActionRequestSchema.parse({
+        action: 'approve',
+      }),
+    ).toEqual({
+      action: 'approve',
+    });
   });
 
   it('parses runtime config patch payloads', () => {

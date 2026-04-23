@@ -1,6 +1,7 @@
 export type UploadLifecycleRow = {
   upload_id: string;
   device_session_id: string | null;
+  user_profile_id: string | null;
   mux_upload_id: string | null;
   local_object_key: string | null;
   upload_status:
@@ -43,6 +44,7 @@ const uploadLifecycleRowSelect = `
   select
     ui.id as upload_id,
     ui.device_session_id,
+    ui.user_profile_id,
     ui.mux_upload_id,
     ui.local_object_key,
     ui.status as upload_status,
@@ -73,6 +75,11 @@ export type PgTransactionPool = {
   connect(): Promise<PgClient>;
 };
 
+export type UploadViewer = {
+  sessionId: string;
+  userProfileId: string | null;
+};
+
 export async function withTransaction<T>(
   pool: PgTransactionPool,
   callback: (client: PgClient) => Promise<T>,
@@ -95,17 +102,20 @@ export async function withTransaction<T>(
 export async function selectUploadLifecycleRow(
   client: PgClient,
   uploadId: string,
-  sessionId?: string,
+  viewer?: UploadViewer,
 ) {
   const result = await client.query<UploadLifecycleRow>(
     `
       ${uploadLifecycleRowSelect}
       where ui.id = $1
-        and ($2::uuid is null or ui.device_session_id = $2::uuid)
+        and (
+          ($2::uuid is not null and ui.user_profile_id = $2::uuid)
+          or ($2::uuid is null and ($3::uuid is null or ui.device_session_id = $3::uuid))
+        )
       limit 1
       for update of ui, va
     `,
-    [uploadId, sessionId ?? null],
+    [uploadId, viewer?.userProfileId ?? null, viewer?.sessionId ?? null],
   );
 
   return result.rows[0] ?? null;
@@ -113,16 +123,19 @@ export async function selectUploadLifecycleRow(
 
 export async function selectUploadLifecycleRowsBySession(
   client: PgClient,
-  sessionId: string,
+  viewer: UploadViewer,
 ) {
   const result = await client.query<UploadLifecycleRow>(
     `
       ${uploadLifecycleRowSelect}
-      where ui.device_session_id = $1
+      where (
+        ($1::uuid is not null and ui.user_profile_id = $1::uuid)
+        or ($1::uuid is null and ui.device_session_id = $2::uuid)
+      )
       order by ui.updated_at desc
       for update of ui, va
     `,
-    [sessionId],
+    [viewer.userProfileId ?? null, viewer.sessionId],
   );
 
   return result.rows;

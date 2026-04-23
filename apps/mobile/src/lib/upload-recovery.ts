@@ -94,7 +94,7 @@ export function persistedUploadToStatus(
       : upload.failureCode,
     failureMessage: expiredWaitingUpload
       ? (upload.failureMessage ??
-        'The upload slot expired before this device could confirm completion. Start a new upload.')
+        'The publishing link expired before this device could confirm completion. Start a new upload.')
       : upload.failureMessage,
     updatedAt: upload.updatedAt,
   };
