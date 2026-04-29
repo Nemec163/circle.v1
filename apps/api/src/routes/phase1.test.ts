@@ -22,19 +22,22 @@ describe('phase 1 API routes', () => {
     app = null;
   });
 
-  it('creates anonymous sessions with opaque tokens and hash-only server lookup', async () => {
+  it('creates authenticated sessions with opaque tokens and hash-only server lookup', async () => {
     app = await buildApp({ env: baseEnv });
 
-    const response = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
+    const response = await registerEmail(app, {
+      displayName: 'circle user',
+      email: 'circle@example.com',
     });
 
     expect(response.statusCode).toBe(201);
     const payload = response.json();
 
     expect(payload.token).toHaveLength(64);
-    expect(payload.session.user).toBeNull();
+    expect(payload.session.user).toMatchObject({
+      displayName: 'circle user',
+      authProviders: ['password'],
+    });
     const storedSession = await app.services.sessions.findByToken(
       payload.token,
     );
@@ -74,11 +77,7 @@ describe('phase 1 API routes', () => {
     });
     app = await buildApp({ env: baseEnv, services });
 
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const first = await app.inject({
       method: 'GET',
@@ -108,11 +107,7 @@ describe('phase 1 API routes', () => {
     });
     app = await buildApp({ env: baseEnv, services });
 
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const response = await app.inject({
       method: 'GET',
@@ -145,11 +140,7 @@ describe('phase 1 API routes', () => {
     });
     app = await buildApp({ env, services });
 
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const response = await app.inject({
       method: 'GET',
@@ -166,21 +157,12 @@ describe('phase 1 API routes', () => {
     });
   });
 
-  it('claims an anonymous session into a user-backed session', async () => {
+  it('creates a user-backed session from provider auth', async () => {
     app = await buildApp({ env: baseEnv });
-
-    const anonymousSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = anonymousSession.json();
 
     const response = await app.inject({
       method: 'POST',
       url: '/v1/session/claim',
-      headers: {
-        authorization: `Bearer ${token}`,
-      },
       payload: {
         provider: 'google',
         idToken: 'test-google:claim-subject-1',
@@ -204,7 +186,6 @@ describe('phase 1 API routes', () => {
     });
 
     const claimedToken = response.json().token as string;
-    await expect(app.services.sessions.findByToken(token)).resolves.toBeNull();
     await expect(
       app.services.sessions.findByToken(claimedToken),
     ).resolves.toMatchObject({
@@ -218,11 +199,7 @@ describe('phase 1 API routes', () => {
   it('revokes the current session on delete', async () => {
     app = await buildApp({ env: baseEnv });
 
-    const anonymousSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = anonymousSession.json();
+    const token = await createSessionToken(app);
 
     const response = await app.inject({
       method: 'DELETE',
@@ -236,21 +213,12 @@ describe('phase 1 API routes', () => {
     await expect(app.services.sessions.findByToken(token)).resolves.toBeNull();
   });
 
-  it('registers an email sign-in on top of the current anonymous session', async () => {
+  it('registers an email sign-in into an authenticated session', async () => {
     app = await buildApp({ env: baseEnv });
-
-    const anonymousSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = anonymousSession.json();
 
     const response = await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${token}`,
-      },
       payload: {
         displayName: 'circle user',
         email: 'circle@example.com',
@@ -273,21 +241,9 @@ describe('phase 1 API routes', () => {
   it('rejects duplicate email registration with a generic conflict', async () => {
     app = await buildApp({ env: baseEnv });
 
-    const firstSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const secondSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-
     await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${firstSession.json().token as string}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
@@ -297,9 +253,6 @@ describe('phase 1 API routes', () => {
     const duplicateResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${secondSession.json().token as string}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
@@ -315,21 +268,12 @@ describe('phase 1 API routes', () => {
     });
   });
 
-  it('signs into an existing email account from a fresh anonymous session', async () => {
+  it('signs into an existing email account without a pre-created session', async () => {
     app = await buildApp({ env: baseEnv });
-
-    const registrationSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const registrationToken = registrationSession.json().token as string;
 
     const registrationResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${registrationToken}`,
-      },
       payload: {
         displayName: 'circle user',
         email: 'circle@example.com',
@@ -337,18 +281,9 @@ describe('phase 1 API routes', () => {
       },
     });
 
-    const loginAnonymous = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const loginToken = loginAnonymous.json().token as string;
-
     const loginResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/email/login',
-      headers: {
-        authorization: `Bearer ${loginToken}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
@@ -370,36 +305,18 @@ describe('phase 1 API routes', () => {
   it('returns a generic auth error for invalid email credentials', async () => {
     app = await buildApp({ env: baseEnv });
 
-    const registrationSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const registrationToken = registrationSession.json().token as string;
-
     await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${registrationToken}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
       },
     });
 
-    const loginAnonymous = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const loginToken = loginAnonymous.json().token as string;
-
     const loginResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/email/login',
-      headers: {
-        authorization: `Bearer ${loginToken}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'wrong-password',
@@ -418,34 +335,18 @@ describe('phase 1 API routes', () => {
   it('rejects switching a claimed session into another email account', async () => {
     app = await buildApp({ env: baseEnv });
 
-    const emailAccountSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
     await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${emailAccountSession.json().token as string}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
       },
     });
 
-    const claimedSocialSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const socialToken = claimedSocialSession.json().token as string;
-
     const socialClaimResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/claim',
-      headers: {
-        authorization: `Bearer ${socialToken}`,
-      },
       payload: {
         provider: 'google',
         idToken: 'test-google:claim-subject-2',
@@ -477,6 +378,35 @@ describe('phase 1 API routes', () => {
     });
   });
 });
+
+let phaseSessionCounter = 0;
+
+async function createSessionToken(
+  app: Awaited<ReturnType<typeof buildApp>>,
+): Promise<string> {
+  phaseSessionCounter += 1;
+  const response = await registerEmail(app, {
+    displayName: `Phase User ${phaseSessionCounter}`,
+    email: `phase-${phaseSessionCounter}@example.com`,
+  });
+
+  return response.json().token;
+}
+
+function registerEmail(
+  app: Awaited<ReturnType<typeof buildApp>>,
+  input: { displayName?: string; email: string },
+) {
+  return app.inject({
+    method: 'POST',
+    url: '/v1/session/email/register',
+    payload: {
+      displayName: input.displayName,
+      email: input.email,
+      password: 'S3cure passphrase!!',
+    },
+  });
+}
 
 function createLiveInventory(count: number) {
   return Array.from({ length: count }, (_, index) => {

@@ -47,7 +47,7 @@ Use this runbook when any of the following is true:
 
 - roll back to the last known good deploy
 - verify `/health`
-- re-test `/v1/config`, `/v1/session/anonymous`, and `/v1/feed/next`
+- re-test `/v1/config`, signed-in session creation, and `/v1/feed/next`
 
 ### Postgres Failure
 
@@ -74,7 +74,7 @@ Do not reopen normal beta traffic until:
 
 - API health is green
 - feed returns playable content
-- new anonymous sessions can be created
+- a new signed-in session can be created
 - one upload can progress to a sane visible status
 - admin moderation shell is reachable
 

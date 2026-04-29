@@ -1,13 +1,22 @@
-import { useEffect } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import Constants from 'expo-constants';
-import { ImageBackground, StyleSheet, Text, View } from 'react-native';
+import {
+  Image,
+  ImageBackground,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
 
 import type { FeedItem } from '@circle/contracts';
-import { colors, shape } from '@circle/design-tokens';
+import { colors, motion, shape, spacing } from '@circle/design-tokens';
 
 import { supportsNativeFeedPlayback } from '../lib/video-runtime';
+import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
 
 type FeedCardProps = {
   item: FeedItem;
@@ -22,6 +31,8 @@ export function FeedCard({
   shouldMountPlayer,
   useFallbackPlayback,
 }: FeedCardProps) {
+  const [liked, setLiked] = useState(false);
+  const { height, width } = useWindowDimensions();
   const source = useFallbackPlayback
     ? (item.fallbackPlaybackUrl ?? item.playbackUrl)
     : item.playbackUrl;
@@ -29,49 +40,125 @@ export function FeedCard({
     appOwnership: Constants.appOwnership,
     source,
   });
+  const posterSource = item.posterUrl ? { uri: item.posterUrl } : undefined;
+  const publishedAgo = useMemo(
+    () => formatRelativeTime(item.publishedAt),
+    [item.publishedAt],
+  );
+  const frameSize = Math.min(width - 56, shape.mediaFrameMax, height * 0.42);
+  const railRight = Math.max(0, (width - frameSize) / 2 - 4);
+  const caption = item.caption?.trim();
+  const creatorName = item.creator.displayName ?? 'circle creator';
+  const avatarLabel = creatorName.trim().charAt(0).toLowerCase() || 'c';
+  const localLikes = liked ? 1 : 0;
 
   return (
-    <View style={styles.card}>
-      <Text style={styles.wordmark}>circle</Text>
-      <View style={styles.frame}>
-        {item.posterUrl ? (
-          <ImageBackground
-            source={{ uri: item.posterUrl }}
-            style={styles.video}
-            imageStyle={styles.videoMask}
-          >
-            {canUseNativePlayback && shouldMountPlayer ? (
+    <View style={styles.card} testID="feed.card">
+      {posterSource ? (
+        <ImageBackground
+          blurRadius={52}
+          imageStyle={styles.backdropImage}
+          source={posterSource}
+          style={styles.backdrop}
+        >
+          <View style={styles.backdropScrim} />
+        </ImageBackground>
+      ) : (
+        <View style={styles.backdropFallback} />
+      )}
+
+      <View style={styles.content}>
+        <View style={styles.headerRow}>
+          <View style={styles.metaRow}>
+            <View style={styles.avatar}>
+              {item.posterUrl ? (
+                <Image
+                  source={{ uri: item.posterUrl }}
+                  style={styles.avatarImage}
+                />
+              ) : (
+                <Text style={styles.avatarText}>{avatarLabel}</Text>
+              )}
+            </View>
+            <View style={styles.metaBlock}>
+              <Text numberOfLines={1} style={styles.creator}>
+                {creatorName}
+              </Text>
+              <Text style={styles.time}>{publishedAgo}</Text>
+            </View>
+          </View>
+          <View style={styles.morePill}>
+            <Icon name="more" />
+          </View>
+        </View>
+
+        <View style={styles.mediaWrap}>
+          <CircleMediaFrame size={frameSize}>
+            {item.posterUrl ? (
+              <ImageBackground
+                source={{ uri: item.posterUrl }}
+                style={styles.video}
+                imageStyle={{
+                  borderRadius: frameSize / 2,
+                }}
+              >
+                {canUseNativePlayback && shouldMountPlayer ? (
+                  <PlayableVideo shouldPlay={shouldPlay} source={source} />
+                ) : !canUseNativePlayback ? (
+                  <ExpoGoPlaybackNotice />
+                ) : (
+                  <PlaybackPlaceholder />
+                )}
+              </ImageBackground>
+            ) : canUseNativePlayback && shouldMountPlayer ? (
               <PlayableVideo shouldPlay={shouldPlay} source={source} />
             ) : !canUseNativePlayback ? (
               <ExpoGoPlaybackNotice />
             ) : (
               <PlaybackPlaceholder />
             )}
-          </ImageBackground>
+          </CircleMediaFrame>
+
+          <View style={[styles.actionRail, { right: railRight }]}>
+            <Pressable
+              accessibilityLabel={liked ? 'Unlike circle' : 'Like circle'}
+              accessibilityRole="button"
+              onPress={() => setLiked((current) => !current)}
+              style={({ pressed }) => [
+                styles.railButton,
+                liked && styles.railButtonActive,
+                pressed && styles.pressed,
+              ]}
+              testID="feed.like"
+            >
+              <Icon
+                color={liked ? colors.recording : colors.textPrimary}
+                filled={liked}
+                name="heart"
+              />
+              <Text style={styles.railLabel}>{localLikes}</Text>
+            </Pressable>
+            <View style={styles.railButton}>
+              <Icon name="watch" />
+              <Text style={styles.railLabel}>
+                {Math.max(1, Math.round(item.durationSeconds))}s
+              </Text>
+            </View>
+            <View style={styles.railButton}>
+              <Icon name="share" />
+            </View>
+          </View>
+        </View>
+
+        {caption ? (
+          <Text style={styles.caption}>{caption}</Text>
         ) : (
-          <>
-            {canUseNativePlayback && shouldMountPlayer ? (
-              <PlayableVideo shouldPlay={shouldPlay} source={source} />
-            ) : !canUseNativePlayback ? (
-              <ExpoGoPlaybackNotice />
-            ) : (
-              <PlaybackPlaceholder />
-            )}
-          </>
+          <GlassPill>
+            <Text style={styles.captionFallback}>
+              Swipe for the next circle
+            </Text>
+          </GlassPill>
         )}
-      </View>
-      <View style={styles.metaRow}>
-        <View style={styles.metaBlock}>
-          <Text style={styles.creator}>
-            {item.creator.displayName ?? 'circle creator'}
-          </Text>
-          <Text style={styles.caption}>{item.caption ?? 'Swipe for next'}</Text>
-        </View>
-        <View style={styles.statusPill}>
-          <Text style={styles.statusText}>
-            {shouldPlay ? 'Playing' : 'Ready next'}
-          </Text>
-        </View>
       </View>
     </View>
   );
@@ -116,7 +203,9 @@ function PlayableVideo({
 function PlaybackPlaceholder() {
   return (
     <View style={styles.posterFallback}>
-      <Text style={styles.posterFallbackText}>Video ready</Text>
+      <GlassPill>
+        <Text style={styles.posterFallbackText}>Video ready</Text>
+      </GlassPill>
     </View>
   );
 }
@@ -124,7 +213,9 @@ function PlaybackPlaceholder() {
 function ExpoGoPlaybackNotice() {
   return (
     <View style={styles.posterFallback}>
-      <Text style={styles.posterFallbackText}>Preview only in Expo Go</Text>
+      <GlassPill>
+        <Text style={styles.posterFallbackText}>Preview only in Expo Go</Text>
+      </GlassPill>
     </View>
   );
 }
@@ -132,78 +223,175 @@ function ExpoGoPlaybackNotice() {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: 24,
-    paddingTop: 24,
-    paddingBottom: 132,
-    gap: 20,
+    backgroundColor: colors.background,
+    overflow: 'hidden',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  backdropImage: {
+    opacity: 0.58,
+    transform: [{ scale: 1.12 }],
+  },
+  backdropFallback: {
+    ...StyleSheet.absoluteFillObject,
     backgroundColor: colors.background,
   },
-  wordmark: {
-    color: colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '600',
-    textTransform: 'lowercase',
-  },
-  frame: {
-    alignSelf: 'center',
-    width: 320,
-    height: 320,
-    borderRadius: 160,
-    overflow: 'hidden',
-    backgroundColor: colors.surface2,
-  },
-  video: {
+  backdropScrim: {
     flex: 1,
-    width: '100%',
-    height: '100%',
+    backgroundColor: colors.backdropScrim,
   },
-  videoMask: {
-    borderRadius: 160,
-  },
-  posterFallback: {
+  content: {
     flex: 1,
-    justifyContent: 'flex-end',
+    justifyContent: 'center',
+    paddingHorizontal: spacing.screenHorizontal,
+    paddingTop: 24,
+    paddingBottom: shape.tabBarHeight + 48,
+  },
+  headerRow: {
     alignItems: 'center',
-    padding: 20,
-    backgroundColor: 'rgba(0, 0, 0, 0.18)',
-  },
-  posterFallbackText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.8,
-  },
-  metaRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
+    marginBottom: 18,
+  },
+  metaRow: {
     alignItems: 'center',
+    flexDirection: 'row',
+    flex: 1,
+    gap: 12,
   },
   metaBlock: {
     flex: 1,
-    gap: 8,
+    gap: 2,
+  },
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorder,
+    borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  avatarText: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  avatarImage: {
+    height: '100%',
+    width: '100%',
   },
   creator: {
     color: colors.textPrimary,
     fontSize: 16,
     fontWeight: '600',
   },
-  caption: {
+  time: {
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  statusPill: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.surface1,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  statusText: {
-    color: colors.textPrimary,
     fontSize: 13,
+  },
+  morePill: {
+    alignItems: 'center',
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.pillRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
+  },
+  mediaWrap: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+  },
+  video: {
+    flex: 1,
+    width: '100%',
+    height: '100%',
+  },
+  posterFallback: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceOverlay,
+    flex: 1,
+    justifyContent: 'flex-end',
+    padding: 20,
+  },
+  posterFallbackText: {
+    color: colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  actionRail: {
+    gap: 18,
+    position: 'absolute',
+    bottom: 18,
+  },
+  railButton: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    justifyContent: 'center',
+    minHeight: 38,
+    minWidth: 42,
+    padding: 0,
+  },
+  railButtonActive: {
+    backgroundColor: 'transparent',
+  },
+  railLabel: {
+    color: colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '700',
+    marginTop: 3,
+    textShadowColor: 'rgba(0,0,0,0.8)',
+    textShadowOffset: { height: 1, width: 0 },
+    textShadowRadius: 3,
+  },
+  caption: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 20,
+    maxWidth: 320,
+    textAlign: 'center',
+  },
+  captionFallback: {
+    color: colors.textSecondary,
+    fontSize: 12,
     fontWeight: '600',
+    letterSpacing: 0.4,
+  },
+  pressed: {
+    opacity: 0.78,
+    transform: [{ scale: motion.pressScale }],
   },
 });
+
+function formatRelativeTime(value: string) {
+  const publishedAt = new Date(value).getTime();
+  const deltaSeconds = Math.max(
+    0,
+    Math.floor((Date.now() - publishedAt) / 1000),
+  );
+
+  if (deltaSeconds < 60) {
+    return `${deltaSeconds || 1}s ago`;
+  }
+
+  const deltaMinutes = Math.floor(deltaSeconds / 60);
+
+  if (deltaMinutes < 60) {
+    return `${deltaMinutes}m ago`;
+  }
+
+  const deltaHours = Math.floor(deltaMinutes / 60);
+
+  if (deltaHours < 24) {
+    return `${deltaHours}h ago`;
+  }
+
+  return `${Math.floor(deltaHours / 24)}d ago`;
+}

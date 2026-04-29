@@ -11,7 +11,7 @@ physical-device blockers before private beta.
 - deploy API, worker, and admin against staging secrets
 - run migrations against a fresh staging database branch
 - verify `/health`
-- create one anonymous session
+- create one signed-in session
 - fetch runtime config
 - fetch feed and confirm non-empty playable inventory
 - create one upload intent

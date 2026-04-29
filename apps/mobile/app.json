@@ -26,6 +26,9 @@
     "ios": {
       "bundleIdentifier": "com.nmc.circle",
       "buildNumber": "1"
+    },
+    "android": {
+      "package": "com.nmc.circle"
     }
   }
 }

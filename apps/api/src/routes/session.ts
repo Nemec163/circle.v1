@@ -6,18 +6,12 @@ import {
   RegisterEmailSessionRequestSchema,
 } from '@circle/contracts';
 
-import { requireSession } from '../lib/auth.js';
+import { requireSession, resolveOptionalSession } from '../lib/auth.js';
 import { createErrorEnvelope, getRequestId } from '../lib/error-envelope.js';
 import { IdentityVerifierError } from '../services/identity-verifier.js';
 import { SessionStoreError } from '../services/session-store.js';
 
 export async function registerSessionRoutes(app: FastifyInstance) {
-  app.post('/anonymous', async (_request, reply) => {
-    const response = await app.services.sessions.createAnonymousSession();
-
-    return reply.status(201).send(response);
-  });
-
   app.delete('/', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
 
@@ -30,9 +24,13 @@ export async function registerSessionRoutes(app: FastifyInstance) {
   });
 
   app.post('/email/register', async (request, reply) => {
-    const session = await requireSession(app.services, request, reply);
+    const sessionResult = await resolveOptionalSession(
+      app.services,
+      request,
+      reply,
+    );
 
-    if (!session) {
+    if (!sessionResult.ok) {
       return reply;
     }
 
@@ -57,7 +55,7 @@ export async function registerSessionRoutes(app: FastifyInstance) {
 
     try {
       const response = await app.services.sessions.registerEmailSession({
-        currentSession: session,
+        currentSession: sessionResult.session,
         ...parsedBody.data,
       });
 
@@ -72,9 +70,13 @@ export async function registerSessionRoutes(app: FastifyInstance) {
   });
 
   app.post('/email/login', async (request, reply) => {
-    const session = await requireSession(app.services, request, reply);
+    const sessionResult = await resolveOptionalSession(
+      app.services,
+      request,
+      reply,
+    );
 
-    if (!session) {
+    if (!sessionResult.ok) {
       return reply;
     }
 
@@ -99,7 +101,7 @@ export async function registerSessionRoutes(app: FastifyInstance) {
 
     try {
       const response = await app.services.sessions.loginEmailSession({
-        currentSession: session,
+        currentSession: sessionResult.session,
         ...parsedBody.data,
       });
 
@@ -114,9 +116,13 @@ export async function registerSessionRoutes(app: FastifyInstance) {
   });
 
   app.post('/claim', async (request, reply) => {
-    const session = await requireSession(app.services, request, reply);
+    const sessionResult = await resolveOptionalSession(
+      app.services,
+      request,
+      reply,
+    );
 
-    if (!session) {
+    if (!sessionResult.ok) {
       return reply;
     }
 
@@ -142,7 +148,7 @@ export async function registerSessionRoutes(app: FastifyInstance) {
         parsedBody.data,
       );
       const response = await app.services.sessions.claimSession({
-        currentSession: session,
+        currentSession: sessionResult.session,
         identity,
         profile: parsedBody.data.profile,
       });

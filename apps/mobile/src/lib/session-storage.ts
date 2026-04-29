@@ -4,6 +4,7 @@ import { asyncKeyValueStorage } from './async-key-value-storage';
 
 const SESSION_SNAPSHOT_KEY = 'circle.session-snapshot';
 const SESSION_TOKEN_KEY = 'circle.session-token';
+const ONBOARDING_COMPLETED_KEY = 'circle.onboarding-completed';
 
 export const sessionStorage = {
   clearToken: async () => {
@@ -12,6 +13,8 @@ export const sessionStorage = {
       asyncKeyValueStorage.deleteItem(SESSION_SNAPSHOT_KEY),
     ]);
   },
+  getOnboardingCompleted: async () =>
+    (await asyncKeyValueStorage.getItem(ONBOARDING_COMPLETED_KEY)) === 'true',
   getSession: async () => {
     const raw = await asyncKeyValueStorage.getItem(SESSION_SNAPSHOT_KEY);
 
@@ -36,6 +39,11 @@ export const sessionStorage = {
       ),
     ]);
   },
+  setOnboardingCompleted: async (completed: boolean) =>
+    asyncKeyValueStorage.setItem(
+      ONBOARDING_COMPLETED_KEY,
+      completed ? 'true' : 'false',
+    ),
   setSession: async (session: Session) =>
     asyncKeyValueStorage.setItem(SESSION_SNAPSHOT_KEY, JSON.stringify(session)),
   setToken: async (token: string) =>

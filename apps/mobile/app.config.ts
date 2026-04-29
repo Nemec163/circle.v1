@@ -24,6 +24,7 @@ const baseAppName = baseConfig.expo.name ?? 'circle';
 const baseScheme = baseConfig.expo.scheme ?? 'circle';
 const baseBundleIdentifier =
   baseConfig.expo.ios?.bundleIdentifier ?? 'com.nmc.circle';
+const baseAndroidPackage = baseConfig.expo.android?.package ?? 'com.nmc.circle';
 
 assertRequiredReleaseConfig({
   appVariant,
@@ -65,6 +66,10 @@ export default {
         baseBundleIdentifier,
         appVariant,
       ),
+    },
+    android: {
+      ...baseConfig.expo.android,
+      package: resolveAndroidPackage(baseAndroidPackage, appVariant),
     },
     plugins,
   },
@@ -145,6 +150,17 @@ function resolveBundleIdentifier(
       return baseBundleIdentifier;
     default:
       return `${baseBundleIdentifier}.dev`;
+  }
+}
+
+function resolveAndroidPackage(basePackage: string, variant: AppVariant) {
+  switch (variant) {
+    case 'qa':
+      return `${basePackage}.qa`;
+    case 'production':
+      return basePackage;
+    default:
+      return `${basePackage}.dev`;
   }
 }
 

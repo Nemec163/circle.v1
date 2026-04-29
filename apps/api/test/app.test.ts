@@ -52,7 +52,7 @@ const baseEnv = {
 };
 
 describe('circle api', () => {
-  it('creates anonymous sessions and returns health/config payloads', async () => {
+  it('creates authenticated sessions and returns health/config payloads', async () => {
     const app = await buildApp({ env: baseEnv });
 
     const health = await app.inject({ method: 'GET', url: '/health' });
@@ -64,7 +64,12 @@ describe('circle api', () => {
 
     const sessionResponse = await app.inject({
       method: 'POST',
-      url: '/v1/session/anonymous',
+      url: '/v1/session/email/register',
+      payload: {
+        displayName: 'circle user',
+        email: 'circle@example.com',
+        password: 'S3cure passphrase!!',
+      },
     });
 
     expect(sessionResponse.statusCode).toBe(201);
@@ -72,6 +77,9 @@ describe('circle api', () => {
       token: expect.any(String),
       session: {
         id: expect.any(String),
+        user: {
+          authProviders: ['password'],
+        },
       },
     });
 
@@ -122,7 +130,7 @@ describe('circle api', () => {
 
     const preflight = await app.inject({
       method: 'OPTIONS',
-      url: '/v1/session/anonymous',
+      url: '/v1/session/email/register',
       headers: {
         origin: 'http://localhost:8081',
       },
@@ -141,13 +149,17 @@ describe('circle api', () => {
     await app.close();
   });
 
-  it('limits anonymous session creation bursts per client ip', async () => {
+  it('limits email registration bursts per client ip', async () => {
     const app = await buildApp({ env: baseEnv });
 
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       const response = await app.inject({
         method: 'POST',
-        url: '/v1/session/anonymous',
+        url: '/v1/session/email/register',
+        payload: {
+          email: `burst-${attempt}@example.com`,
+          password: 'S3cure passphrase!!',
+        },
       });
 
       expect(response.statusCode).toBe(201);
@@ -155,7 +167,11 @@ describe('circle api', () => {
 
     const blocked = await app.inject({
       method: 'POST',
-      url: '/v1/session/anonymous',
+      url: '/v1/session/email/register',
+      payload: {
+        email: 'burst-blocked@example.com',
+        password: 'S3cure passphrase!!',
+      },
     });
 
     expect(blocked.statusCode).toBe(429);
@@ -173,12 +189,16 @@ describe('circle api', () => {
   it('does not trust spoofed x-forwarded-for headers for rate limiting', async () => {
     const app = await buildApp({ env: baseEnv });
 
-    for (let attempt = 0; attempt < 20; attempt += 1) {
+    for (let attempt = 0; attempt < 10; attempt += 1) {
       const response = await app.inject({
         method: 'POST',
-        url: '/v1/session/anonymous',
+        url: '/v1/session/email/register',
         headers: {
           'x-forwarded-for': `203.0.113.${attempt + 1}`,
+        },
+        payload: {
+          email: `spoof-${attempt}@example.com`,
+          password: 'S3cure passphrase!!',
         },
       });
 
@@ -187,9 +207,13 @@ describe('circle api', () => {
 
     const blocked = await app.inject({
       method: 'POST',
-      url: '/v1/session/anonymous',
+      url: '/v1/session/email/register',
       headers: {
         'x-forwarded-for': '198.51.100.99',
+      },
+      payload: {
+        email: 'spoof-blocked@example.com',
+        password: 'S3cure passphrase!!',
       },
     });
 
@@ -212,33 +236,18 @@ describe('circle api', () => {
     });
     expect(configResponse.headers['x-ratelimit-limit']).toBe('240');
 
-    const registrationSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-
     await app.inject({
       method: 'POST',
       url: '/v1/session/email/register',
-      headers: {
-        authorization: `Bearer ${registrationSession.json().token as string}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'S3cure passphrase!!',
       },
     });
 
-    const loginSession = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
     const loginResponse = await app.inject({
       method: 'POST',
       url: '/v1/session/email/login',
-      headers: {
-        authorization: `Bearer ${loginSession.json().token as string}`,
-      },
       payload: {
         email: 'circle@example.com',
         password: 'wrong-password',
@@ -303,11 +312,7 @@ describe('circle api', () => {
       loadDatabaseInventory: async () => createLiveInventory(3),
     });
     const app = await buildApp({ env: baseEnv, services });
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const first = await app.inject({
       method: 'GET',
@@ -334,11 +339,7 @@ describe('circle api', () => {
       loadDatabaseInventory: async () => createLiveInventory(4),
     });
     const app = await buildApp({ env: baseEnv, services });
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const feed = await app.inject({
       method: 'GET',
@@ -369,11 +370,7 @@ describe('circle api', () => {
       loadDatabaseInventory: async () => [],
     });
     const app = await buildApp({ env, services });
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
-    const { token } = sessionResponse.json();
+    const token = await createSessionToken(app);
 
     const feed = await app.inject({
       method: 'GET',
@@ -390,6 +387,25 @@ describe('circle api', () => {
     await app.close();
   });
 });
+
+let appSessionCounter = 0;
+
+async function createSessionToken(
+  app: Awaited<ReturnType<typeof buildApp>>,
+): Promise<string> {
+  appSessionCounter += 1;
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/session/email/register',
+    payload: {
+      displayName: `Feed User ${appSessionCounter}`,
+      email: `feed-${appSessionCounter}@example.com`,
+      password: 'S3cure passphrase!!',
+    },
+  });
+
+  return response.json().token;
+}
 
 function createIsolatedFeedCache() {
   const pool: Awaited<

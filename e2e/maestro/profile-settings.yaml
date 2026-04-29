@@ -1,0 +1,45 @@
+appId: ${APP_ID}
+name: Profile and settings smoke
+tags:
+  - smoke
+  - profile
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: 'screen.onboarding'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- assertVisible:
+    id: 'screen.auth'
+- tapOn:
+    id: 'auth.display-name'
+- inputText: '${E2E_DISPLAY_NAME} Profile'
+- tapOn:
+    id: 'auth.email'
+- inputText: '${E2E_PROFILE_EMAIL}'
+- tapOn:
+    id: 'auth.password'
+- inputText: '${E2E_PASSWORD}'
+- tapOn:
+    id: 'auth.email-submit'
+- assertVisible:
+    id: 'screen.feed'
+- tapOn:
+    id: 'tab.profile'
+- assertVisible:
+    id: 'screen.profile'
+- takeScreenshot: 'profile'
+- tapOn:
+    id: 'profile.open-settings'
+- assertVisible:
+    id: 'screen.settings'
+- takeScreenshot: 'settings'
+- tapOn:
+    id: 'settings.back'
+- assertVisible:
+    id: 'screen.profile'

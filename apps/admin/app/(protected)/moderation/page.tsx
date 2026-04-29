@@ -76,7 +76,7 @@ export default async function ModerationPage() {
   }
 
   return (
-    <section className="page">
+    <section className="page" data-testid="admin.moderation.page">
       <div className="page__heading">
         <div>
           <div className="page__eyebrow">Moderation queue</div>
@@ -91,36 +91,51 @@ export default async function ModerationPage() {
         </div>
       </div>
       <div className="grid">
-        <article className="metric">
+        <article className="metric" data-testid="admin.moderation.metric.queue">
           <div className="metric__label">Open queue items</div>
           <div className="metric__value">{queue.items.length}</div>
         </article>
-        <article className="metric">
+        <article
+          className="metric"
+          data-testid="admin.moderation.metric.reports"
+        >
           <div className="metric__label">Uploads with reports</div>
           <div className="metric__value">{flaggedCount}</div>
         </article>
-        <article className="metric">
+        <article
+          className="metric"
+          data-testid="admin.moderation.metric.published"
+        >
           <div className="metric__label">Already published</div>
           <div className="metric__value">{publishedCount}</div>
         </article>
-        <article className="metric">
+        <article
+          className="metric"
+          data-testid="admin.moderation.metric.live-inventory"
+        >
           <div className="metric__label">Live published uploads</div>
           <div className="metric__value">{feedHealth.liveInventoryCount}</div>
         </article>
-        <article className="metric">
+        <article
+          className="metric"
+          data-testid="admin.moderation.metric.ready-review"
+        >
           <div className="metric__label">Ready under review</div>
           <div className="metric__value">
             {feedHealth.moderation.readyUnderReviewCount}
           </div>
         </article>
-        <article className="metric">
+        <article
+          className="metric"
+          data-testid="admin.moderation.metric.missing-playback"
+        >
           <div className="metric__label">Ready missing playback</div>
           <div className="metric__value">
             {feedHealth.moderation.readyWithoutPlaybackCount}
           </div>
         </article>
       </div>
-      <article className="card">
+      <article className="card" data-testid="admin.moderation.feed-health">
         <strong>Feed health</strong>
         <p className="page__description">
           The feed now stays honest: only live published uploads count toward
@@ -146,9 +161,9 @@ export default async function ModerationPage() {
           )}
         </div>
       </article>
-      <section className="table">
+      <section className="table" data-testid="admin.moderation.queue">
         {queue.items.length === 0 ? (
-          <article className="card">
+          <article className="card" data-testid="admin.moderation.empty">
             <strong>No uploads need action right now.</strong>
             <p className="page__description">
               Newly ready uploads and fresh reports will appear here in reverse
@@ -157,7 +172,11 @@ export default async function ModerationPage() {
           </article>
         ) : (
           queue.items.map((item) => (
-            <article className="card moderationCard" key={item.uploadId}>
+            <article
+              className="card moderationCard"
+              data-testid={`admin.moderation.upload.${item.uploadId}`}
+              key={item.uploadId}
+            >
               <div className="moderationCard__header">
                 <div>
                   <div className="page__eyebrow">Upload</div>

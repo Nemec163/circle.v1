@@ -1,0 +1,45 @@
+appId: ${APP_ID}
+name: Feed smoke
+tags:
+  - smoke
+  - feed
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: 'screen.onboarding'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- assertVisible:
+    id: 'screen.auth'
+- tapOn:
+    id: 'auth.display-name'
+- inputText: '${E2E_DISPLAY_NAME} Feed'
+- tapOn:
+    id: 'auth.email'
+- inputText: '${E2E_FEED_EMAIL}'
+- tapOn:
+    id: 'auth.password'
+- inputText: '${E2E_PASSWORD}'
+- tapOn:
+    id: 'auth.email-submit'
+- assertVisible:
+    id: 'screen.feed'
+- takeScreenshot: '01-feed'
+- assertVisible:
+    id: 'tab.record'
+- assertVisible:
+    id: 'tab.profile'
+- tapOn:
+    id: 'tab.record'
+- assertVisible:
+    id: 'screen.record'
+- takeScreenshot: '02-record-tab'
+- tapOn:
+    id: 'record.close'
+- assertVisible:
+    id: 'screen.feed'

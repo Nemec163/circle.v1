@@ -14,6 +14,8 @@ export async function clearLocalSessionState() {
 
   store.setCurrentSession(null);
   store.setSessionToken(null);
+  store.setFeedSnapshot([]);
   store.setUploadRecovery([]);
   store.setLastUploadId(null);
+  store.bumpSessionResetVersion();
 }

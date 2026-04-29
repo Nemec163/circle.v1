@@ -3,6 +3,8 @@ import type {
   UploadModerationStatus,
 } from '@circle/contracts';
 
+export type UploadStatusTone = 'default' | 'success' | 'danger';
+
 export function getUploadStatusTitle(
   status?: UploadLifecycleStatus,
   moderationStatus?: UploadModerationStatus,
@@ -52,7 +54,7 @@ export function getUploadStatusCopy(
     case 'failed':
       return failureMessage ?? 'The upload needs to be retried.';
     case 'processing':
-      return 'Your circle is being prepared for review.';
+      return 'Playback and moderation assets are being prepared now.';
     case 'ready':
       return getModerationAwareCopy(moderationStatus);
     case 'waiting_for_upload':
@@ -62,6 +64,21 @@ export function getUploadStatusCopy(
     default:
       return 'We are recovering the latest known status now.';
   }
+}
+
+export function getUploadStatusTone(
+  status?: UploadLifecycleStatus,
+  moderationStatus?: UploadModerationStatus,
+): UploadStatusTone {
+  if (status === 'failed' || moderationStatus === 'rejected') {
+    return 'danger';
+  }
+
+  if (moderationStatus === 'published') {
+    return 'success';
+  }
+
+  return 'default';
 }
 
 export function getUploadModerationLabel(
@@ -95,6 +112,6 @@ function getModerationAwareCopy(moderationStatus?: UploadModerationStatus) {
     case 'rejected':
       return 'This circle was rejected and stays out of the public feed.';
     default:
-      return 'You can see this status now while the circle waits for review.';
+      return 'Under review. You can still see it here while it stays out of the public feed.';
   }
 }

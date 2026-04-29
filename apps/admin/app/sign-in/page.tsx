@@ -19,8 +19,8 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
   const hasSecureSecret = hasSafeAdminSessionSecret();
 
   return (
-    <main className="auth">
-      <section className="auth__card">
+    <main className="auth" data-testid="admin.sign-in.page">
+      <section className="auth__card" data-testid="admin.sign-in.card">
         <div>
           <div className="page__eyebrow">Circle Admin</div>
           <h1 className="page__title">Protected moderator access</h1>
@@ -29,18 +29,28 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
             manage runtime safety controls.
           </p>
         </div>
-        <form action="/api/auth/stub" className="auth__form" method="post">
+        <form
+          action="/api/auth/stub"
+          className="auth__form"
+          data-testid="admin.sign-in.form"
+          method="post"
+        >
           <label htmlFor="email">Moderator email</label>
           <input
             className="auth__input"
             defaultValue="moderator@circle.test"
+            data-testid="admin.sign-in.email"
             id="email"
             name="email"
             placeholder="moderator@circle.test"
             type="email"
           />
           <input name="next" type="hidden" value={redirectTarget} />
-          <button className="button button--primary" type="submit">
+          <button
+            className="button button--primary"
+            data-testid="admin.sign-in.submit"
+            type="submit"
+          >
             {stubAuth ? 'Continue' : 'Moderator sign-in unavailable'}
           </button>
         </form>

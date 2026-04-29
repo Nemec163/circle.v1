@@ -21,22 +21,35 @@ export default async function ProtectedLayout({
   }
 
   return (
-    <div className="shell">
+    <div className="shell" data-testid="admin.shell">
       <header className="shell__header">
-        <div className="shell__brand">
+        <div className="shell__brand" data-testid="admin.shell.brand">
           <span className="shell__title">Circle Admin</span>
           <span className="shell__subtitle">Moderator: {session.email}</span>
         </div>
         <form action="/api/auth/sign-out" method="post">
-          <button className="button button--ghost" type="submit">
+          <button
+            className="button button--ghost"
+            data-testid="admin.sign-out"
+            type="submit"
+          >
             Sign out
           </button>
         </form>
       </header>
       <div className="shell__body">
-        <nav className="shell__nav" aria-label="Admin sections">
+        <nav
+          className="shell__nav"
+          aria-label="Admin sections"
+          data-testid="admin.nav"
+        >
           {navItems.map((item) => (
-            <Link className="shell__navLink" href={item.href} key={item.href}>
+            <Link
+              className="shell__navLink"
+              data-testid={`admin.nav.${item.href.slice(1)}`}
+              href={item.href}
+              key={item.href}
+            >
               {item.label}
             </Link>
           ))}

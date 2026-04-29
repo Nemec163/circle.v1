@@ -8,50 +8,64 @@ import {
 } from './session-store.js';
 
 describe('createPostgresSessionStore', () => {
-  it('creates and looks up anonymous sessions through the database pool', async () => {
-    const query = vi
-      .fn<Pool['query']>()
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: 'a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1',
-            created_at: '2026-04-09T00:00:00.000Z',
-            expires_at: '2026-05-09T00:00:00.000Z',
-          },
-        ],
-      } as never)
-      .mockResolvedValueOnce({
-        rows: [
-          {
-            id: 'a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1',
-            install_id: 'install-1',
-            user_profile_id: null,
-            created_at: '2026-04-09T00:00:00.000Z',
-            expires_at: '2026-05-09T00:00:00.000Z',
-            banned_at: null,
-            revoked_at: null,
-            display_name: null,
-            avatar_url: null,
-            auth_providers: [],
-          },
-        ],
-      } as never);
+  it('looks up authenticated sessions through the database pool', async () => {
+    const token = 'x'.repeat(64);
+    const query = vi.fn<Pool['query']>().mockResolvedValue({
+      rows: [
+        {
+          id: 'a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1',
+          install_id: 'install-1',
+          user_profile_id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+          created_at: '2026-04-09T00:00:00.000Z',
+          expires_at: '2026-05-09T00:00:00.000Z',
+          banned_at: null,
+          revoked_at: null,
+          display_name: 'circle user',
+          avatar_url: null,
+          auth_providers: '{password}',
+        },
+      ],
+    } as never);
     const pool = { query } as unknown as Pool;
     const store = createPostgresSessionStore(pool);
 
-    const created = await store.createAnonymousSession();
-    const found = await store.findByToken(created.token);
+    const found = await store.findByToken(token);
 
-    expect(query).toHaveBeenCalledTimes(2);
-    expect(created.session.id).toBe('a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1');
-    expect(created.session.expiresAt).toBe('2026-05-09T00:00:00.000Z');
-    expect(created.session.user).toBeNull();
+    expect(query).toHaveBeenCalledTimes(1);
     expect(found).toMatchObject({
       id: 'a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1',
       expiresAt: '2026-05-09T00:00:00.000Z',
-      tokenHash: hashToken(created.token),
+      tokenHash: hashToken(token),
+      user: {
+        authProviders: ['password'],
+      },
     });
-    expect(query.mock.calls[1]?.[0]).toContain('expires_at > now()');
+    expect(query.mock.calls[0]?.[0]).toContain('expires_at > now()');
+  });
+
+  it('maps auth providers when pg returns a postgres array literal', async () => {
+    const query = vi.fn<Pool['query']>().mockResolvedValue({
+      rows: [
+        {
+          id: 'a0f8b1a1-fdb6-45c8-9509-1bb988fef3b1',
+          install_id: 'install-1',
+          user_profile_id: 'profile-1',
+          created_at: '2026-04-09T00:00:00.000Z',
+          expires_at: '2026-05-09T00:00:00.000Z',
+          banned_at: null,
+          revoked_at: null,
+          display_name: 'circle user',
+          avatar_url: null,
+          auth_providers: '{google,password}',
+        },
+      ],
+    } as never);
+    const pool = { query } as unknown as Pool;
+    const store = createPostgresSessionStore(pool);
+
+    const found = await store.findByToken('x'.repeat(64));
+
+    expect(found?.user?.authProviders).toEqual(['google', 'password']);
   });
 
   it('pages active session ids through a bounded query', async () => {
@@ -188,7 +202,12 @@ describe('createInMemorySessionStore', () => {
       sessionTtlMs: 1_000,
     });
 
-    const created = await store.createAnonymousSession();
+    const created = await store.registerEmailSession({
+      currentSession: null,
+      displayName: 'circle user',
+      email: 'circle@example.com',
+      password: 'S3cure passphrase!!',
+    });
 
     currentTime += 1_500;
 
@@ -196,19 +215,13 @@ describe('createInMemorySessionStore', () => {
     await expect(store.listActiveSessionIds()).resolves.toEqual([]);
   });
 
-  it('claims an anonymous session into a durable user-backed session', async () => {
+  it('creates a durable user-backed session from provider auth', async () => {
     const store = createInMemorySessionStore({
       now: () => new Date('2026-04-09T00:00:00.000Z'),
     });
-    const created = await store.createAnonymousSession();
-    const currentSession = await store.findByToken(created.token);
-
-    if (!currentSession) {
-      throw new Error('expected an anonymous session');
-    }
 
     const claimed = await store.claimSession({
-      currentSession,
+      currentSession: null,
       identity: {
         provider: 'google',
         subject: 'google-subject-1',
@@ -222,33 +235,24 @@ describe('createInMemorySessionStore', () => {
       },
     });
 
-    expect(claimed.token).not.toBe(created.token);
     expect(claimed.session.user).toEqual({
       id: expect.any(String),
       displayName: 'circle user',
       avatarUrl: 'https://example.com/avatar.jpg',
       authProviders: ['google'],
     });
-    await expect(store.findByToken(created.token)).resolves.toBeNull();
     await expect(store.findByToken(claimed.token)).resolves.toMatchObject({
       user: claimed.session.user,
       userProfileId: claimed.session.user?.id,
     });
   });
 
-  it('registers an email sign-in on top of an anonymous session', async () => {
+  it('registers an email sign-in into a user-backed session', async () => {
     const store = createInMemorySessionStore({
       now: () => new Date('2026-04-09T00:00:00.000Z'),
     });
-    const created = await store.createAnonymousSession();
-    const currentSession = await store.findByToken(created.token);
-
-    if (!currentSession) {
-      throw new Error('expected an anonymous session');
-    }
-
     const registered = await store.registerEmailSession({
-      currentSession,
+      currentSession: null,
       displayName: 'circle user',
       email: 'circle@example.com',
       password: 'S3cure passphrase!!',
@@ -260,75 +264,45 @@ describe('createInMemorySessionStore', () => {
       avatarUrl: null,
       authProviders: ['password'],
     });
-    await expect(store.findByToken(created.token)).resolves.toBeNull();
+    await expect(store.findByToken(registered.token)).resolves.toMatchObject({
+      user: registered.session.user,
+    });
   });
 
-  it('signs into an existing email account from a new anonymous session', async () => {
+  it('signs into an existing email account without a pre-created session', async () => {
     const store = createInMemorySessionStore({
       now: () => new Date('2026-04-09T00:00:00.000Z'),
     });
-    const registeredAnonymous = await store.createAnonymousSession();
-    const registrationSession = await store.findByToken(
-      registeredAnonymous.token,
-    );
-
-    if (!registrationSession) {
-      throw new Error('expected a registration session');
-    }
-
     const registered = await store.registerEmailSession({
-      currentSession: registrationSession,
+      currentSession: null,
       displayName: 'circle user',
       email: 'circle@example.com',
       password: 'S3cure passphrase!!',
     });
-    const nextAnonymous = await store.createAnonymousSession();
-    const loginSession = await store.findByToken(nextAnonymous.token);
-
-    if (!loginSession) {
-      throw new Error('expected a login session');
-    }
 
     const loggedIn = await store.loginEmailSession({
-      currentSession: loginSession,
+      currentSession: null,
       email: 'circle@example.com',
       password: 'S3cure passphrase!!',
     });
 
     expect(loggedIn.session.user).toEqual(registered.session.user);
-    await expect(store.findByToken(nextAnonymous.token)).resolves.toBeNull();
   });
 
   it('locks email sign-in after repeated invalid passwords', async () => {
     const store = createInMemorySessionStore({
       now: () => new Date('2026-04-09T00:00:00.000Z'),
     });
-    const registeredAnonymous = await store.createAnonymousSession();
-    const registrationSession = await store.findByToken(
-      registeredAnonymous.token,
-    );
-
-    if (!registrationSession) {
-      throw new Error('expected a registration session');
-    }
-
     await store.registerEmailSession({
-      currentSession: registrationSession,
+      currentSession: null,
       email: 'circle@example.com',
       password: 'S3cure passphrase!!',
     });
 
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      const nextAnonymous = await store.createAnonymousSession();
-      const loginSession = await store.findByToken(nextAnonymous.token);
-
-      if (!loginSession) {
-        throw new Error('expected a login session');
-      }
-
       await expect(
         store.loginEmailSession({
-          currentSession: loginSession,
+          currentSession: null,
           email: 'circle@example.com',
           password: 'wrong-password',
         }),
@@ -337,16 +311,9 @@ describe('createInMemorySessionStore', () => {
       });
     }
 
-    const finalAnonymous = await store.createAnonymousSession();
-    const finalLoginSession = await store.findByToken(finalAnonymous.token);
-
-    if (!finalLoginSession) {
-      throw new Error('expected a final login session');
-    }
-
     await expect(
       store.loginEmailSession({
-        currentSession: finalLoginSession,
+        currentSession: null,
         email: 'circle@example.com',
         password: 'wrong-password',
       }),

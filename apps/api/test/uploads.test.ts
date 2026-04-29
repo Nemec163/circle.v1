@@ -307,12 +307,20 @@ describe('upload routes', () => {
   });
 });
 
+let sessionCounter = 0;
+
 async function createSessionToken(
   app: Awaited<ReturnType<typeof buildApp>>,
 ): Promise<string> {
+  sessionCounter += 1;
   const session = await app.inject({
     method: 'POST',
-    url: '/v1/session/anonymous',
+    url: '/v1/session/email/register',
+    payload: {
+      displayName: `Upload User ${sessionCounter}`,
+      email: `upload-${sessionCounter}@example.com`,
+      password: 'S3cure passphrase!!',
+    },
   });
 
   return session.json().token;

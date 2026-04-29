@@ -278,10 +278,7 @@ describe('private beta admin controls', () => {
 
   it('bans a session and blocks future authenticated requests', async () => {
     app = await buildApp({ env });
-    const sessionResponse = await app.inject({
-      method: 'POST',
-      url: '/v1/session/anonymous',
-    });
+    const sessionResponse = await createSession(app);
     const bannedSessionId = sessionResponse.json().session.id as string;
     const bannedToken = sessionResponse.json().token as string;
 
@@ -352,13 +349,25 @@ function createIsolatedFeedCache() {
   };
 }
 
+let sessionCounter = 0;
+
+async function createSession(app: Awaited<ReturnType<typeof buildApp>>) {
+  sessionCounter += 1;
+  return app.inject({
+    method: 'POST',
+    url: '/v1/session/email/register',
+    payload: {
+      displayName: `Admin User ${sessionCounter}`,
+      email: `admin-user-${sessionCounter}@example.com`,
+      password: 'S3cure passphrase!!',
+    },
+  });
+}
+
 async function createSessionToken(
   app: Awaited<ReturnType<typeof buildApp>>,
 ): Promise<string> {
-  const session = await app.inject({
-    method: 'POST',
-    url: '/v1/session/anonymous',
-  });
+  const session = await createSession(app);
 
   return session.json().token;
 }

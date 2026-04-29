@@ -1,15 +1,17 @@
 import { Platform } from 'react-native';
 import * as AppleAuthentication from 'expo-apple-authentication';
 import * as Crypto from 'expo-crypto';
-import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import type {
   LoginEmailSessionRequest,
   RegisterEmailSessionRequest,
 } from '@circle/contracts';
 
 import { mobileApiClient } from './circle-api-client';
+import { getGoogleSessionClaimAvailability } from './session-claim-availability';
 
 let googleConfigured = false;
+type GoogleSigninModule =
+  typeof import('@react-native-google-signin/google-signin');
 
 export type SessionClaimProvider = 'apple' | 'google';
 
@@ -79,13 +81,17 @@ async function claimSessionWithApple() {
 }
 
 async function claimSessionWithGoogle() {
-  if (Platform.OS === 'web') {
+  const availability = getGoogleSessionClaimAvailability(Platform.OS);
+
+  if (!availability.available) {
     throw new Error(
-      'Google sign-in is available only in iOS and Android builds.',
+      availability.reason ?? 'Google sign-in is unavailable in this build.',
     );
   }
 
-  configureGoogleSignIn();
+  const { GoogleSignin } = await loadGoogleSignin();
+
+  configureGoogleSignIn(GoogleSignin);
 
   if (Platform.OS === 'android') {
     await GoogleSignin.hasPlayServices({
@@ -124,19 +130,34 @@ export async function registerEmailSession(
   return mobileApiClient.registerEmailSession(payload);
 }
 
-function configureGoogleSignIn() {
+async function loadGoogleSignin(): Promise<GoogleSigninModule> {
+  try {
+    return await import('@react-native-google-signin/google-signin');
+  } catch (error) {
+    throw new Error(
+      error instanceof Error
+        ? `Google sign-in is unavailable in this build: ${error.message}`
+        : 'Google sign-in is unavailable in this build.',
+    );
+  }
+}
+
+function configureGoogleSignIn(
+  GoogleSignin: GoogleSigninModule['GoogleSignin'],
+) {
   if (googleConfigured) {
     return;
   }
 
   const iosClientId = process.env.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID?.trim();
   const webClientId = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID?.trim();
+  const iosUrlScheme = process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim();
 
   if (!webClientId) {
     throw new Error('Google sign-in is not configured for this build yet.');
   }
 
-  if (Platform.OS === 'ios' && !iosClientId) {
+  if (Platform.OS === 'ios' && (!iosClientId || !iosUrlScheme)) {
     throw new Error('Google iOS sign-in is not configured for this build yet.');
   }
 

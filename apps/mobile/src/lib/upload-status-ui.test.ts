@@ -4,6 +4,7 @@ import {
   getUploadModerationLabel,
   getUploadStatusCopy,
   getUploadStatusLabel,
+  getUploadStatusTone,
   getUploadStatusTitle,
 } from './upload-status-ui';
 
@@ -22,7 +23,7 @@ describe('upload status UI helpers', () => {
     expect(getUploadModerationLabel('under_review')).toBe('Under review');
     expect(getUploadStatusLabel('ready', 'under_review')).toBe('Under review');
     expect(getUploadStatusCopy('ready', null, 'under_review')).toContain(
-      'waits for review',
+      'Under review',
     );
   });
 
@@ -33,5 +34,11 @@ describe('upload status UI helpers', () => {
     expect(getUploadStatusLabel('waiting_for_upload', 'rejected')).toBe(
       'Waiting for upload',
     );
+  });
+
+  it('exposes a tone for published and rejected states', () => {
+    expect(getUploadStatusTone('ready', 'published')).toBe('success');
+    expect(getUploadStatusTone('failed', 'under_review')).toBe('danger');
+    expect(getUploadStatusTone('processing', 'under_review')).toBe('default');
   });
 });

@@ -13,7 +13,7 @@ help or deletion.
 
 Circle may process:
 
-- anonymous session identifiers and token hashes
+- account/session identifiers and token hashes
 - device and app information needed to operate the service
 - uploaded videos, thumbnails, and related moderation state
 - push notification tokens
@@ -42,7 +42,7 @@ Providers should receive only the data required to perform the service.
 
 ## 5. Retention
 
-- anonymous session data is retained only as long as needed for service operation, abuse prevention, and legal obligations
+- account/session data is retained only as long as needed for service operation, abuse prevention, and legal obligations
 - uploaded videos and related metadata may be retained while needed for the product, moderation, dispute handling, or lawful requests
 - rejected, failed, hidden, or stale data should be cleaned up according to product retention rules and legal needs
 - audit logs and abuse-prevention records may be kept longer when required for safety or compliance

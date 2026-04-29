@@ -43,7 +43,7 @@ export type SessionViewer = {
 };
 
 export type ClaimSessionParams = {
-  currentSession: StoredSession;
+  currentSession: StoredSession | null;
   identity: VerifiedIdentity;
   profile?: ClaimSessionProfile | undefined;
 };
@@ -54,13 +54,13 @@ export type ListActiveSessionIdsOptions = {
 };
 
 export type LoginEmailSessionParams = {
-  currentSession: StoredSession;
+  currentSession: StoredSession | null;
   email: string;
   password: string;
 };
 
 export type RegisterEmailSessionParams = {
-  currentSession: StoredSession;
+  currentSession: StoredSession | null;
   displayName?: string | null;
   email: string;
   password: string;
@@ -69,7 +69,6 @@ export type RegisterEmailSessionParams = {
 export interface SessionStore {
   banSession(sessionId: string, reason: string): Promise<boolean>;
   claimSession(params: ClaimSessionParams): Promise<SessionTokenResponse>;
-  createAnonymousSession(): Promise<SessionTokenResponse>;
   findByToken(token: string): Promise<StoredSession | null>;
   loginEmailSession(
     params: LoginEmailSessionParams,
@@ -122,7 +121,7 @@ type SessionStoreOptions = {
 };
 
 type SessionRow = {
-  auth_providers: string[] | null;
+  auth_providers: unknown;
   avatar_url: string | null;
   banned_at: string | null;
   created_at: string;
@@ -194,24 +193,18 @@ export function createInMemorySessionStore(
       return false;
     },
     async claimSession(params) {
-      const currentSession = sessionsByHash.get(
-        params.currentSession.tokenHash,
+      const currentSession = getCurrentInMemorySession(
+        sessionsByHash,
+        params.currentSession,
+        now(),
       );
-
-      if (!currentSession || isRevokedOrExpiredSession(currentSession, now())) {
-        throw new SessionStoreError(
-          'SESSION_INVALID',
-          'Session token is invalid or expired.',
-          401,
-        );
-      }
 
       const identityKey = getIdentityKey(
         params.identity.provider,
         params.identity.subject,
       );
       const existingIdentity = identitiesByKey.get(identityKey) ?? null;
-      const currentUserId = currentSession.userProfileId;
+      const currentUserId = currentSession?.userProfileId ?? null;
       const existingUserId = existingIdentity?.userProfileId ?? null;
 
       if (currentUserId && existingUserId && currentUserId !== existingUserId) {
@@ -238,49 +231,25 @@ export function createInMemorySessionStore(
         userProfileId: targetUserId,
       });
 
-      const token = randomBytes(32).toString('hex');
-      const tokenHash = hashToken(token);
       const createdAt = now();
-      currentSession.userProfileId = targetUserId;
-      currentSession.user = toSessionUser(nextUser);
-      currentSession.revokedAt = createdAt.toISOString();
-      currentSession.expiresAt = createdAt.toISOString();
 
-      const nextSession: StoredSession = {
-        id: randomUUID(),
-        createdAt: createdAt.toISOString(),
-        expiresAt: getSessionExpiresAt(createdAt, sessionTtlMs),
-        bannedAt: null,
-        installId: currentSession.installId,
-        revokedAt: null,
-        tokenHash,
-        user: toSessionUser(nextUser),
-        userProfileId: targetUserId,
-      };
+      if (currentSession) {
+        return rotateInMemorySession({
+          currentSession,
+          createdAt,
+          sessionTtlMs,
+          sessionsByHash,
+          user: nextUser,
+        });
+      }
 
-      sessionsByHash.set(tokenHash, nextSession);
-
-      return buildSessionTokenResponse(token, nextSession);
-    },
-    async createAnonymousSession() {
-      const token = randomBytes(32).toString('hex');
-      const tokenHash = hashToken(token);
-      const createdAt = now();
-      const session: StoredSession = {
-        id: randomUUID(),
-        createdAt: createdAt.toISOString(),
-        expiresAt: getSessionExpiresAt(createdAt, sessionTtlMs),
-        bannedAt: null,
+      return createInMemoryUserSession({
+        createdAt,
         installId: randomUUID(),
-        revokedAt: null,
-        tokenHash,
-        user: null,
-        userProfileId: null,
-      };
-
-      sessionsByHash.set(tokenHash, session);
-
-      return buildSessionTokenResponse(token, session);
+        sessionTtlMs,
+        sessionsByHash,
+        user: nextUser,
+      });
     },
     async findByToken(token) {
       const session = sessionsByHash.get(hashToken(token)) ?? null;
@@ -301,17 +270,11 @@ export function createInMemorySessionStore(
       return session;
     },
     async loginEmailSession(params) {
-      const currentSession = sessionsByHash.get(
-        params.currentSession.tokenHash,
+      const currentSession = getCurrentInMemorySession(
+        sessionsByHash,
+        params.currentSession,
+        now(),
       );
-
-      if (!currentSession || isRevokedOrExpiredSession(currentSession, now())) {
-        throw new SessionStoreError(
-          'SESSION_INVALID',
-          'Session token is invalid or expired.',
-          401,
-        );
-      }
 
       const normalizedEmail = normalizeEmailAddress(params.email);
       const identityKey = getIdentityKey('password', normalizedEmail);
@@ -333,7 +296,7 @@ export function createInMemorySessionStore(
       }
 
       if (
-        currentSession.userProfileId &&
+        currentSession?.userProfileId &&
         currentSession.userProfileId !== targetUserId
       ) {
         throw new SessionStoreError(
@@ -393,9 +356,21 @@ export function createInMemorySessionStore(
         );
       }
 
-      return rotateInMemorySession({
-        currentSession,
-        createdAt: now(),
+      const createdAt = now();
+
+      if (currentSession) {
+        return rotateInMemorySession({
+          currentSession,
+          createdAt,
+          sessionTtlMs,
+          sessionsByHash,
+          user: nextUser,
+        });
+      }
+
+      return createInMemoryUserSession({
+        createdAt,
+        installId: randomUUID(),
         sessionTtlMs,
         sessionsByHash,
         user: nextUser,
@@ -422,17 +397,11 @@ export function createInMemorySessionStore(
         .slice(0, limit);
     },
     async registerEmailSession(params) {
-      const currentSession = sessionsByHash.get(
-        params.currentSession.tokenHash,
+      const currentSession = getCurrentInMemorySession(
+        sessionsByHash,
+        params.currentSession,
+        now(),
       );
-
-      if (!currentSession || isRevokedOrExpiredSession(currentSession, now())) {
-        throw new SessionStoreError(
-          'SESSION_INVALID',
-          'Session token is invalid or expired.',
-          401,
-        );
-      }
 
       const normalizedEmail = normalizeEmailAddress(params.email);
       const identityKey = getIdentityKey('password', normalizedEmail);
@@ -445,7 +414,7 @@ export function createInMemorySessionStore(
         );
       }
 
-      const targetUserId = currentSession.userProfileId ?? randomUUID();
+      const targetUserId = currentSession?.userProfileId ?? randomUUID();
       const existingUser = usersById.get(targetUserId) ?? null;
       const nextUser = upsertInMemoryUserProfile(
         existingUser,
@@ -467,9 +436,21 @@ export function createInMemorySessionStore(
         userProfileId: targetUserId,
       });
 
-      return rotateInMemorySession({
-        currentSession,
-        createdAt: now(),
+      const createdAt = now();
+
+      if (currentSession) {
+        return rotateInMemorySession({
+          currentSession,
+          createdAt,
+          sessionTtlMs,
+          sessionsByHash,
+          user: nextUser,
+        });
+      }
+
+      return createInMemoryUserSession({
+        createdAt,
+        installId: randomUUID(),
         sessionTtlMs,
         sessionsByHash,
         user: nextUser,
@@ -524,25 +505,17 @@ export function createPostgresSessionStore(
       const nextSessionId = randomUUID();
 
       return withTransaction(pool, async (client) => {
-        const lockedSession = await lockSessionForClaim(
+        const lockedSession = await lockOptionalSessionForClaim(
           client,
-          params.currentSession.id,
+          params.currentSession,
         );
-
-        if (!lockedSession) {
-          throw new SessionStoreError(
-            'SESSION_INVALID',
-            'Session token is invalid or expired.',
-            401,
-          );
-        }
 
         const existingIdentity = await selectIdentityByProviderSubject(
           client,
           params.identity.provider,
           params.identity.subject,
         );
-        const currentUserId = lockedSession.user_profile_id;
+        const currentUserId = lockedSession?.user_profile_id ?? null;
         const existingUserId = existingIdentity?.user_profile_id ?? null;
 
         if (
@@ -719,50 +692,29 @@ export function createPostgresSessionStore(
           }
         }
 
-        const nextSession = await finalizeUserSessionReplacement({
-          client,
-          currentSessionId: params.currentSession.id,
-          expiresAt,
-          installId: lockedSession.install_id,
-          nextSessionId,
-          targetUserId,
-          timestamp,
-          tokenHash,
-        });
+        const nextSession = lockedSession
+          ? await finalizeUserSessionReplacement({
+              client,
+              currentSessionId: lockedSession.id,
+              expiresAt,
+              installId: lockedSession.install_id,
+              nextSessionId,
+              targetUserId,
+              timestamp,
+              tokenHash,
+            })
+          : await createPostgresUserSession({
+              client,
+              expiresAt,
+              installId: randomUUID(),
+              nextSessionId,
+              targetUserId,
+              timestamp,
+              tokenHash,
+            });
 
         return buildSessionTokenResponse(token, nextSession);
       });
-    },
-    async createAnonymousSession() {
-      const token = randomBytes(32).toString('hex');
-      const tokenHash = hashToken(token);
-      const sessionId = randomUUID();
-      const installId = randomUUID();
-      const createdAt = now();
-      const expiresAt = getSessionExpiresAt(createdAt, sessionTtlMs);
-      const result = await pool.query<{
-        created_at: string;
-        expires_at: string;
-        id: string;
-      }>(
-        `
-          insert into device_session (id, token_hash, install_id, expires_at)
-          values ($1, $2, $3, $4::timestamptz)
-          returning id, created_at, expires_at
-        `,
-        [sessionId, tokenHash, installId, expiresAt],
-      );
-      const session = result.rows[0];
-
-      return {
-        token,
-        session: {
-          id: session.id,
-          createdAt: session.created_at,
-          expiresAt: session.expires_at,
-          user: null,
-        },
-      };
     },
     async findByToken(token) {
       const tokenHash = hashToken(token);
@@ -815,18 +767,10 @@ export function createPostgresSessionStore(
           sessionTtlMs,
         );
         const nextSessionId = randomUUID();
-        const lockedSession = await lockSessionForClaim(
+        const lockedSession = await lockOptionalSessionForClaim(
           client,
-          params.currentSession.id,
+          params.currentSession,
         );
-
-        if (!lockedSession) {
-          throw new SessionStoreError(
-            'SESSION_INVALID',
-            'Session token is invalid or expired.',
-            401,
-          );
-        }
 
         const passwordCredential = await selectPasswordCredentialByEmail(
           client,
@@ -893,7 +837,7 @@ export function createPostgresSessionStore(
         }
 
         if (
-          lockedSession.user_profile_id &&
+          lockedSession?.user_profile_id &&
           lockedSession.user_profile_id !== passwordCredential.user_profile_id
         ) {
           throw new SessionStoreError(
@@ -926,16 +870,26 @@ export function createPostgresSessionStore(
           [passwordCredential.auth_identity_id, timestamp],
         );
 
-        const nextSession = await finalizeUserSessionReplacement({
-          client,
-          currentSessionId: params.currentSession.id,
-          expiresAt,
-          installId: lockedSession.install_id,
-          nextSessionId,
-          targetUserId: passwordCredential.user_profile_id,
-          timestamp,
-          tokenHash,
-        });
+        const nextSession = lockedSession
+          ? await finalizeUserSessionReplacement({
+              client,
+              currentSessionId: lockedSession.id,
+              expiresAt,
+              installId: lockedSession.install_id,
+              nextSessionId,
+              targetUserId: passwordCredential.user_profile_id,
+              timestamp,
+              tokenHash,
+            })
+          : await createPostgresUserSession({
+              client,
+              expiresAt,
+              installId: randomUUID(),
+              nextSessionId,
+              targetUserId: passwordCredential.user_profile_id,
+              timestamp,
+              tokenHash,
+            });
 
         return buildSessionTokenResponse(token, nextSession);
       });
@@ -975,18 +929,10 @@ export function createPostgresSessionStore(
           sessionTtlMs,
         );
         const nextSessionId = randomUUID();
-        const lockedSession = await lockSessionForClaim(
+        const lockedSession = await lockOptionalSessionForClaim(
           client,
-          params.currentSession.id,
+          params.currentSession,
         );
-
-        if (!lockedSession) {
-          throw new SessionStoreError(
-            'SESSION_INVALID',
-            'Session token is invalid or expired.',
-            401,
-          );
-        }
 
         const existingIdentity = await selectIdentityByProviderSubject(
           client,
@@ -1002,7 +948,7 @@ export function createPostgresSessionStore(
           );
         }
 
-        const currentUserId = lockedSession.user_profile_id;
+        const currentUserId = lockedSession?.user_profile_id ?? null;
         const targetUserId = currentUserId ?? randomUUID();
         const currentProfile = await selectUserProfile(client, targetUserId);
         const targetDisplayName = resolveDisplayName({
@@ -1136,16 +1082,26 @@ export function createPostgresSessionStore(
           [authIdentityId, passwordHash, timestamp],
         );
 
-        const nextSession = await finalizeUserSessionReplacement({
-          client,
-          currentSessionId: params.currentSession.id,
-          expiresAt,
-          installId: lockedSession.install_id,
-          nextSessionId,
-          targetUserId,
-          timestamp,
-          tokenHash,
-        });
+        const nextSession = lockedSession
+          ? await finalizeUserSessionReplacement({
+              client,
+              currentSessionId: lockedSession.id,
+              expiresAt,
+              installId: lockedSession.install_id,
+              nextSessionId,
+              targetUserId,
+              timestamp,
+              tokenHash,
+            })
+          : await createPostgresUserSession({
+              client,
+              expiresAt,
+              installId: randomUUID(),
+              nextSessionId,
+              targetUserId,
+              timestamp,
+              tokenHash,
+            });
 
         return buildSessionTokenResponse(token, nextSession);
       });
@@ -1230,8 +1186,33 @@ function isLockoutActive(
   return typeof lockedUntil === 'string' && new Date(lockedUntil) > nowTime;
 }
 
-function mapAuthProviders(value: string[] | null | undefined) {
-  return (value ?? [])
+function parsePostgresArrayLiteral(value: string) {
+  const trimmed = value.trim();
+
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) {
+    return [];
+  }
+
+  const content = trimmed.slice(1, -1);
+
+  if (!content) {
+    return [];
+  }
+
+  return content
+    .split(',')
+    .map((item) => item.trim().replace(/^"(.*)"$/, '$1'))
+    .filter(Boolean);
+}
+
+function mapAuthProviders(value: unknown) {
+  const providers = Array.isArray(value)
+    ? value
+    : typeof value === 'string'
+      ? parsePostgresArrayLiteral(value)
+      : [];
+
+  return providers
     .filter(
       (provider): provider is SessionAuthProvider =>
         provider === 'apple' ||
@@ -1364,6 +1345,54 @@ function upsertInMemoryUserProfile(
   };
 }
 
+function getCurrentInMemorySession(
+  sessionsByHash: Map<string, StoredSession>,
+  currentSession: StoredSession | null,
+  nowTime: Date,
+) {
+  if (!currentSession) {
+    return null;
+  }
+
+  const storedSession = sessionsByHash.get(currentSession.tokenHash);
+
+  if (!storedSession || isRevokedOrExpiredSession(storedSession, nowTime)) {
+    throw new SessionStoreError(
+      'SESSION_INVALID',
+      'Session token is invalid or expired.',
+      401,
+    );
+  }
+
+  return storedSession;
+}
+
+function createInMemoryUserSession(params: {
+  createdAt: Date;
+  installId: string;
+  sessionTtlMs: number;
+  sessionsByHash: Map<string, StoredSession>;
+  user: StoredUserProfile;
+}) {
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  const nextSession: StoredSession = {
+    id: randomUUID(),
+    createdAt: params.createdAt.toISOString(),
+    expiresAt: getSessionExpiresAt(params.createdAt, params.sessionTtlMs),
+    bannedAt: null,
+    installId: params.installId,
+    revokedAt: null,
+    tokenHash,
+    user: toSessionUser(params.user),
+    userProfileId: params.user.id,
+  };
+
+  params.sessionsByHash.set(tokenHash, nextSession);
+
+  return buildSessionTokenResponse(token, nextSession);
+}
+
 function rotateInMemorySession(params: {
   createdAt: Date;
   currentSession: StoredSession;
@@ -1413,6 +1442,27 @@ async function lockSessionForClaim(client: PoolClient, sessionId: string) {
   );
 
   return result.rows[0] ?? null;
+}
+
+async function lockOptionalSessionForClaim(
+  client: PoolClient,
+  currentSession: StoredSession | null,
+) {
+  if (!currentSession) {
+    return null;
+  }
+
+  const lockedSession = await lockSessionForClaim(client, currentSession.id);
+
+  if (!lockedSession) {
+    throw new SessionStoreError(
+      'SESSION_INVALID',
+      'Session token is invalid or expired.',
+      401,
+    );
+  }
+
+  return lockedSession;
 }
 
 async function finalizeUserSessionReplacement(params: {
@@ -1485,6 +1535,54 @@ async function finalizeUserSessionReplacement(params: {
     throw new SessionStoreError(
       'SESSION_CREATE_FAILED',
       'Could not finalize the claimed session.',
+      500,
+    );
+  }
+
+  return nextSession;
+}
+
+async function createPostgresUserSession(params: {
+  client: PoolClient;
+  expiresAt: string;
+  installId: string;
+  nextSessionId: string;
+  targetUserId: string;
+  timestamp: string;
+  tokenHash: string;
+}) {
+  await params.client.query(
+    `
+      insert into device_session (
+        id,
+        token_hash,
+        install_id,
+        user_profile_id,
+        expires_at,
+        created_at,
+        updated_at
+      )
+      values ($1, $2, $3, $4, $5::timestamptz, $6::timestamptz, $6::timestamptz)
+    `,
+    [
+      params.nextSessionId,
+      params.tokenHash,
+      params.installId,
+      params.targetUserId,
+      params.expiresAt,
+      params.timestamp,
+    ],
+  );
+
+  const nextSession = await selectStoredSessionById(
+    params.client,
+    params.nextSessionId,
+  );
+
+  if (!nextSession) {
+    throw new SessionStoreError(
+      'SESSION_CREATE_FAILED',
+      'Could not create the signed-in session.',
       500,
     );
   }

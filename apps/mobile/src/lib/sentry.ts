@@ -1,5 +1,6 @@
 import Constants from 'expo-constants';
 import * as Sentry from '@sentry/react-native';
+import type { ComponentType } from 'react';
 
 import { resolveMobileSentryEnvironment } from './mobile-app-config';
 
@@ -23,7 +24,13 @@ export function initializeMobileSentry() {
   initialized = true;
 }
 
-export const withMobileSentry = Sentry.wrap;
+export function withMobileSentry(component: ComponentType): ComponentType {
+  if (!initialized) {
+    return component;
+  }
+
+  return Sentry.wrap(component);
+}
 
 function resolveSentryEnvironment() {
   return resolveMobileSentryEnvironment(

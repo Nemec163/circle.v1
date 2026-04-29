@@ -211,13 +211,6 @@ function applySecurityHeaders(
 function createRateLimiter(env: AppEnv): RateLimiter {
   const rules: RateLimitRule[] = [
     {
-      name: 'session-anonymous',
-      methods: ['POST'],
-      path: /^\/v1\/session\/anonymous$/,
-      limit: 20,
-      windowMs: 60_000,
-    },
-    {
       name: 'session-claim',
       methods: ['POST'],
       path: /^\/v1\/session\/claim$/,

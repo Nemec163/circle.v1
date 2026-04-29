@@ -25,8 +25,6 @@ export const SessionTokenResponseSchema = z.object({
   session: SessionSchema,
 });
 
-export const AnonymousSessionResponseSchema = SessionTokenResponseSchema;
-
 export const ClaimSessionProfileSchema = z.object({
   avatarUrl: z.url().nullable().optional(),
   displayName: z.string().trim().min(1).max(80).nullable().optional(),
@@ -67,9 +65,6 @@ export type Session = z.infer<typeof SessionSchema>;
 export type SessionAuthProvider = z.infer<typeof SessionAuthProviderSchema>;
 export type SessionUser = z.infer<typeof SessionUserSchema>;
 export type SessionTokenResponse = z.infer<typeof SessionTokenResponseSchema>;
-export type AnonymousSessionResponse = z.infer<
-  typeof AnonymousSessionResponseSchema
->;
 export type ClaimSessionProfile = z.infer<typeof ClaimSessionProfileSchema>;
 export type ClaimSessionRequest = z.infer<typeof ClaimSessionRequestSchema>;
 export type RegisterEmailSessionRequest = z.infer<

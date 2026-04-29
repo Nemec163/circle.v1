@@ -23,7 +23,7 @@ Date: 2026-04-09
 ## Signoff Evidence
 
 - admin queue confirms clips are approved or otherwise in the intended visible state
-- feed returns non-empty playable inventory for a clean anonymous session
+- feed returns non-empty playable inventory for a clean signed-in session
 - at least one recent device smoke run confirms seeded content renders as expected
 
 ## Related Docs

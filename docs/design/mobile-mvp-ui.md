@@ -1,15 +1,16 @@
 # Mobile MVP UI System
 
-Status: active  
-Date: 2026-04-09  
-Primary source: Stitch project `Circular Video Stream` (`projects/17243725574182802067`)  
-Selected design system: `Circle — Monochrome` (`assets/13523277071771386849`, version `3`)
+Status: active
+Date: 2026-04-24
+Primary source: Stitch project `Circular Video Stream` (`projects/17243725574182802067`)
+Selected design system: `Circle — Mobile 2026` local prototype (`mobile_2026/`) promoted from the monochrome direction
 
 ## Purpose
 
-This document turns the chosen Stitch design system into a repo-local implementation contract.
+This document turns the chosen mobile design system into a repo-local implementation contract.
 
 Stitch remains the editable design workspace.
+`mobile_2026/` is the current implementation prototype for this task.
 This repo document is the engineering source of truth for:
 
 - which design system is active
@@ -19,14 +20,17 @@ This repo document is the engineering source of truth for:
 
 ## Design Decision
 
-We are standardizing the mobile MVP on `Circle — Monochrome`.
+We are promoting `mobile_2026` as the current mobile MVP implementation reference.
+It supersedes the earlier 8-screen Stitch-only implementation set for this refactor while preserving the core monochrome product identity.
 
 This means:
 
-- the UI is monochrome by default
+- the UI is still monochrome by default
 - video/photo content inside circles is the main visual color source
-- no green, violet, coral, or other accent-system variants should be used in product UI
-- all future screen work should align to this system unless the design decision changes in docs and Stitch together
+- glass chrome, circular media, and gesture-first feed treatment are now part of the mobile shell
+- a 5-slot Mobile 2026 tab bar is allowed: feed, search, record, notifications, profile
+- AI accent treatment is allowed only for AI-specific affordances and local creative controls
+- all future screen work should align to this system unless the design decision changes in docs and prototype exports together
 
 ## Core Visual Rules
 
@@ -50,10 +54,12 @@ Rules:
 - no visible section dividers by default
 - destructive red is allowed only for destructive/error states
 - recording red is allowed only during active recording
+- Mobile 2026 may use softer near-black/off-white token values from `mobile_2026/tokens.css`; the visual contract remains monochrome-first
+- AI gradient/accent is an exception only for AI labels, prompt affordances, or filter controls
 
 ### Typography
 
-- Family: `Inter` everywhere
+- Family: `Inter` in production UI; `mobile_2026` prototype may reference `Geist` for display, but Expo implementation should not add a font dependency unless explicitly requested
 - Wordmark: `circle` lowercase, `Inter Semibold`
 - Headlines: `Inter Semibold`
 - Body: `Inter Regular`
@@ -70,13 +76,15 @@ Rules:
 
 ### Navigation
 
-Bottom tab bar must remain consistent across main screens:
+Bottom tab bar must remain consistent across main Mobile 2026 screens:
 
-- 3 items, icon-only
-- left: home
-- center: record button, larger white circular action
-- right: profile
-- right tab lands on `Profile`; `Settings` is a drill-in surface from that profile screen, not a separate tab
+- 5 items, icon-first
+- feed
+- search
+- center record button, larger white action
+- notifications
+- profile
+- `Settings` remains a drill-in surface from profile/settings links, not a separate tab
 - active icon: white
 - inactive icon: gray
 
@@ -88,13 +96,30 @@ Examples:
 
 - `Preparing your circle...`
 - `Swipe for next`
-- `maya watched your circle`
+- `your circle is now published`
 
 Avoid internal-system language or backend status codes in user-facing strings.
 
 ## Canonical MVP Screens
 
-These are the exported reference screens engineers should use during implementation.
+These are the current reference surfaces engineers should use during implementation.
+
+### Mobile 2026 Prototype Screens
+
+| Surface       | Local source                         | Implementation note |
+| ------------- | ------------------------------------ | ------------------- |
+| Feed          | `mobile_2026/FeedScreen.jsx`         | Preserve real feed queue/playback data. Local like/share affordances must not invent backend state. |
+| Record        | `mobile_2026/RecordScreen.jsx`       | Preserve real `expo-camera`, local draft persistence, and upload intent flow. |
+| Upload status | `mobile_2026/UploadStatusScreen.jsx` | Preserve webhook-source-of-truth status and retry/recovery behavior. |
+| Profile       | `mobile_2026/ProfileScreen.jsx`      | Use real signed-in profile and uploads data. Auth is required before this surface. |
+| Notifications | `mobile_2026/ProfileScreen.jsx`      | Preserve mark-read and deep-link behavior. |
+| Search        | `mobile_2026/ProfileScreen.jsx`      | MVP-safe local search only unless backend search is explicitly added. |
+| Onboarding    | `mobile_2026/Onboarding.jsx`         | Required first-run route before auth and app access. |
+| Primitives    | `mobile_2026/Primitives.jsx`         | Translate to React Native components, not DOM/CSS shims. |
+
+### Previous Stitch Monochrome Screens
+
+The previous Stitch exports remain useful for historical comparison and the base monochrome palette, but are no longer the only implementation references for this refactor.
 
 | Surface          | Stitch screen                                                            | Local screenshot                                            | Local HTML                                                |
 | ---------------- | ------------------------------------------------------------------------ | ----------------------------------------------------------- | --------------------------------------------------------- |
@@ -109,7 +134,7 @@ These are the exported reference screens engineers should use during implementat
 
 ## Screen Inventory Policy
 
-Keep only these 8 screens as the final MVP set:
+Previous policy kept only these 8 screens as the final MVP set:
 
 1. `Feed — Palette A: Monochrome`
 2. `Feed: Empty State`
@@ -120,7 +145,7 @@ Keep only these 8 screens as the final MVP set:
 7. `Settings Mono`
 8. `Profile Mono`
 
-Treat the following as rejected drafts and do not implement against them:
+Treat the following as rejected drafts and do not implement against them unless explicitly promoted:
 
 - old brutalist / raw archive screens
 - green-accent screens
@@ -133,11 +158,15 @@ Treat the following as rejected drafts and do not implement against them:
 
 - color palette and monochrome rule
 - circular media framing
-- icon-only bottom nav structure
+- Mobile 2026 tab/chrome structure
 - humane UI copy tone
 - visible upload-state and empty-state surfaces
-- when auth is enabled in the profile surface, official Apple/Google sign-in controls are allowed as a provider-compliance exception inside the monochrome shell
-- local email/password auth may appear in the profile surface as monochrome text inputs and pill actions under the same shell; do not break it into a separate onboarding funnel
+- first app open must complete the Mobile 2026 onboarding reference before app access
+- official Apple/Google sign-in controls are allowed as a provider-compliance exception inside the monochrome shell
+- local email/password auth appears as monochrome text inputs and pill actions in the required auth surface
+- after onboarding, sign-in is mandatory before feed, record, uploads, notifications, or profile access
+- search must stay MVP-safe unless backed by real API support
+- AI/filter controls are local UI metadata unless media-processing support is explicitly introduced
 
 ### What is illustrative
 
@@ -150,9 +179,10 @@ Treat the following as rejected drafts and do not implement against them:
 
 When implementing, prefer:
 
-- design tokens from `docs/design/stitch/system/circle-monochrome.tokens.json`
-- the generated code-facing mirror in `packages/design-tokens`
-- the canonical screen exports in `docs/design/stitch/`
+- the `mobile_2026` source files for this refactor
+- Mobile 2026 tokens from `mobile_2026/tokens.css`
+- the code-facing mirror in `packages/design-tokens`
+- the Stitch exports in `docs/design/stitch/` only as historical/base-monochrome references
 - architecture and UX constraints in `docs/mobile-mvp-architecture.md`
 
 Do not implement against:
@@ -165,6 +195,6 @@ Do not implement against:
 If the design changes:
 
 1. update the selected design system or canonical screens in Stitch
-2. refresh exported artifacts in `docs/design/stitch/`
+2. refresh exported artifacts in `docs/design/stitch/` or the promoted local prototype directory
 3. update this document in the same change
 4. if implementation constraints changed, update `docs/mobile-mvp-architecture.md` too

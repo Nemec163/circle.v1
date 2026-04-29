@@ -249,14 +249,15 @@ flowchart LR
 
 Core flow:
 
-1. Mobile app gets anonymous session and runtime config from API.
-2. App requests a random playable video from API.
-3. API returns a feed item with playback data for one item and metadata for the next one.
-4. App preloads the next item while the current one is playing.
-5. On record, app asks API for an upload grant.
-6. App uploads directly to Mux.
-7. Mux sends webhook to API when asset is ready.
-8. API marks asset publishable and can trigger a notification if needed.
+1. Mobile app completes the required onboarding gate.
+2. User signs in with Apple, Google, or email/password; the API issues an opaque bearer session token only after successful authentication.
+3. App loads runtime config and requests a random playable video from API.
+4. API returns a feed item with playback data for one item and metadata for the next one.
+5. App preloads the next item while the current one is playing.
+6. On record, app asks API for an upload grant.
+7. App uploads directly to Mux.
+8. Mux sends webhook to API when asset is ready.
+9. API marks asset publishable and can trigger a notification if needed.
 
 Operational hardening for this flow:
 
@@ -320,9 +321,12 @@ Contract tooling strategy:
 Routes:
 
 - `/` feed
+- `/search` MVP-safe local discovery surface
 - `/record` capture flow
 - `/notifications`
 - `/profile`
+- `/auth` required sign-in and account recovery surface
+- `/onboarding` required first-run tour before auth/app access
 - `/uploads` session-scoped upload list
 - `/settings` settings detail pushed from profile
 - `/permissions`
@@ -333,7 +337,9 @@ Navigation:
 - `Expo Router`
 - single root stack
 - modal presentation for record and permission recovery flows
-- bottom tabs map to `/`, `/record`, and `/profile`; `Settings` stays a pushed detail route, not a fourth tab
+- Mobile 2026 bottom tabs map to `/`, `/search`, `/record`, `/notifications`, and `/profile`
+- `Settings` stays a pushed detail route, not a bottom-tab destination
+- `/onboarding` and `/auth` are explicit launch blockers before the tab shell
 
 State model:
 
@@ -344,32 +350,37 @@ State model:
 
 ### 9.1.1 Visual System Source of Truth
 
-The current mobile MVP visual system is locked to the Stitch project `Circular Video Stream` and the design system `Circle — Monochrome`.
+The current mobile MVP visual system is the Mobile 2026 direction promoted from `mobile_2026/`, with the earlier Stitch `Circle — Monochrome` system retained as the base palette/history.
 
 Repo-local implementation sources:
 
 - `docs/design/mobile-mvp-ui.md`
-- `docs/design/stitch/system/circle-monochrome.tokens.json`
-- `docs/design/stitch/manifest.json`
-- `packages/design-tokens` generated from those checked-in Stitch exports for app/admin consumption
+- `mobile_2026/`
+- `mobile_2026/tokens.css`
+- `docs/design/stitch/system/circle-monochrome.tokens.json` as a historical/base-monochrome reference
+- `docs/design/stitch/manifest.json` as a historical Stitch export index
+- `packages/design-tokens` mirrors the promoted Mobile 2026 design values for app/admin consumption
 
 Binding design rules for MVP:
 
 - monochrome UI by default; media content provides the main color
 - no accent-color system for standard UI controls
 - circular media framing is the signature visual constraint
-- tab navigation stays icon-only with a dominant center record action
+- Mobile 2026 tab navigation stays icon-first with a dominant center record action
 - humane copy only; never expose internal processing jargon directly in UI
+- search remains local/MVP-safe unless a real backend search API is explicitly introduced
+- onboarding is required before sign-in; sign-in is required before feed access
+- AI/filter controls are local metadata/preview affordances unless media-processing support is added
 
-If design direction changes, update Stitch exports and the repo docs in the same change.
+If design direction changes, update the promoted prototype or Stitch exports and the repo docs in the same change.
 
 ### 9.2 Session Token Requirements
 
-Anonymous session auth still needs production-grade token rules.
+Authenticated app sessions need production-grade token rules.
 
 - session tokens must be cryptographically random opaque secrets with at least `256 bits` of entropy
 - generate tokens with a CSPRNG such as `crypto.randomBytes(32)`
-- use opaque bearer tokens for anonymous sessions, not JWTs
+- use opaque bearer tokens for app sessions, not JWTs
 - store only a `SHA-256` token hash server-side; never persist the plaintext token in the database
 - send tokens only via `Authorization: Bearer <token>` headers
 - never place session tokens in query params, deep links, logs, analytics payloads, or push payloads
@@ -431,15 +442,34 @@ Anonymous session auth still needs production-grade token rules.
 - deep links back into the relevant video or action
 - use lightweight skeleton states while loading
 
+#### Search screen
+
+- exists to support the Mobile 2026 five-tab shell
+- for MVP, search is local over current feed and session upload data only
+- do not imply people search, global discovery, ranking, or follow graph behavior without backend/API support
+- route links must resolve to existing MVP surfaces such as feed, uploads, or upload detail
+
 #### Profile screen
 
 - acts as the right-tab landing surface for the MVP
 - shows lightweight session-owned stats/history only; do not turn this into a social graph surface in v1
-- sign-in remains optional and lives here as a claim action, not as a first-launch gate
-- when auth is enabled, use official `Sign in with Apple` / `Continue with Google` controls inside this screen rather than inventing custom provider branding
-- local email/password auth belongs here too: keep it inside the same monochrome profile shell as a compact form, not a separate onboarding wall
+- sign-in is mandatory before this screen is reachable; profile only manages linked providers/recovery methods afterward
+- when auth is enabled, use official `Sign in with Apple` / `Continue with Google` controls on the profile/auth surface rather than inventing custom provider branding
+- local email/password auth belongs in the same monochrome sign-in/recovery flow as a compact fallback
 - links to uploads, notifications, and settings so the right-tab information architecture matches the Stitch MVP screens
 - keeps support/privacy/legal entry points one tap away through the settings drill-in
+
+#### Auth screen
+
+- required route after onboarding and before app access
+- creates or opens a user-backed Circle profile with Apple, Google, or email/password
+- handles web/device provider availability honestly
+
+#### Onboarding screen
+
+- required first-run tour based on the promoted `mobile_2026/` reference
+- completion is stored locally; sign-in follows immediately when no valid token exists
+- copy must match implemented MVP behavior and avoid unsupported social graph or AI-processing claims
 
 #### Settings screen
 
@@ -450,7 +480,7 @@ Anonymous session auth still needs production-grade token rules.
 - privacy policy
 - terms of service
 - privacy / rules / community guidelines
-- delete my data / delete anonymous session
+- sign out / delete my data
 - debug tools hidden behind internal gesture in non-production
 
 ### 9.4 Data Flow Rules
@@ -480,7 +510,8 @@ Anonymous session auth still needs production-grade token rules.
 
 ### 9.7 Minimal Onboarding Flow
 
-- first app open should land in the feed, not a heavy onboarding funnel
+- first app open must show the short Mobile 2026 onboarding, then the required sign-in surface
+- keep onboarding lightweight: no multi-screen preference capture, contacts import, or social graph prompts
 - ask for camera and microphone only when the user explicitly tries to record
 - ask for notifications only after a clear value moment such as "we can tell you when your video is live"
 - if the user denies permissions, the app still needs a usable read path plus a clear recovery route
@@ -930,7 +961,7 @@ Rules:
 #### Public edge shield
 
 - public launch baseline includes an edge/WAF layer such as `Cloudflare` in front of Railway for DDoS protection, bot filtering, and coarse rate limiting before traffic reaches the app
-- use short-TTL caching of `/v1/config`, static policy pages, and anonymous fallback feed fragments at the edge
+- use short-TTL caching of `/v1/config` and static policy pages at the edge
 - do not blindly edge-cache personalized or session-scoped `GET /v1/feed` or `GET /v1/feed/next` responses
 
 ### 11.4 Background Jobs
@@ -1000,19 +1031,19 @@ Minimum backend entities:
 | `moderation_audit_log` | append-only admin action history                 |
 | `push_token`           | notification delivery token bound to a session   |
 
-### 12.1 Anonymous-to-Authenticated Migration Path
+### 12.1 Authenticated Session Model
 
-Auth is no longer deferred at the schema boundary.
-The mobile app still opens anonymously first, but the session can now be claimed through managed identity providers or upgraded into local email/password auth.
+Auth is no longer deferred at the product or schema boundary.
+The mobile app requires onboarding and sign-in before feed access. Managed identity providers and local email/password auth create user-backed app sessions directly; existing authenticated sessions may still link additional providers.
 
 - design ownership so session-owned records can later be re-parented to a `user_profile`
 - implemented claim flow shape: `POST /v1/session/claim`
 - implemented local auth flow shape: `POST /v1/session/email/register` and `POST /v1/session/email/login`
 - `user_profile` remains the app-owned identity shell; provider-specific linkage lives in `auth_identity`, while local password material lives in `auth_password_credential`
 - bind external identities by provider subject (`provider + sub`); the local password provider uses normalized email as its provider subject
-- on successful claim, owned entities such as videos, upload intents, notifications, and push tokens move under the claimed profile while retaining session provenance
-- rotate the app bearer token immediately on claim: revoke the old `device_session`, issue a fresh one, and move active push tokens to the replacement session
-- keep `user_profile_id` on owned entities nullable so anonymous creation stays simple and forward-compatible
+- on successful auth/link, owned entities such as videos, upload intents, notifications, and push tokens stay under the user profile while retaining session provenance
+- rotate the app bearer token immediately when linking from an existing session: revoke the old `device_session`, issue a fresh one, and move active push tokens to the replacement session
+- keep `user_profile_id` nullable only for legacy rows and operational backfills; new mobile-created records should be user-backed
 - Google mobile flow: native sign-in returns an ID token; the backend verifies `iss`, `aud`, signature, and expiry before claiming
 - Apple mobile flow: native sign-in returns identity token + authorization code + nonce; the backend verifies `iss`, `aud`, signature, expiry, and nonce before claiming
 - local password flow: hash passwords with a versioned `scrypt` record, store only the derived hash + salt, return the same `401` for unknown email vs wrong password, and lock the credential temporarily after repeated failures
@@ -1054,7 +1085,6 @@ Base path:
 
 Core endpoints:
 
-- `POST /v1/session/anonymous`
 - `POST /v1/session/claim`
 - `POST /v1/session/email/register`
 - `POST /v1/session/email/login`
@@ -1287,7 +1317,7 @@ Baseline rate-limit strategy:
 
 - key limits by a combination of IP prefix, device/session identifier, and idempotency key where relevant
 - do not depend on raw IP alone because mobile carrier NATs will create false positives
-- `POST /v1/session/anonymous`: strict burst limit
+- `POST /v1/session/claim` and email auth routes: strict burst limits
 - `GET /v1/feed`: session-based rate limit plus stale cached response fallback
 - `GET /v1/feed/next`: compatibility-only session-based rate limit if kept enabled
 - `POST /v1/uploads`: stricter per-session and per-day caps than feed reads
@@ -1303,8 +1333,8 @@ Webhook verification rules:
 
 Privacy posture for launch:
 
-- anonymous by default
-- collect minimum identity needed for abuse control and notifications
+- authenticated by default
+- collect only the identity needed for account access, abuse control, and notifications
 - explicit consent for notifications
 
 Transport and data-protection rules:
@@ -1318,7 +1348,7 @@ Transport and data-protection rules:
 
 - complete App Store Connect `App Privacy Details` before external TestFlight or App Review; include first-party collection plus third-party SDK behavior
 - publish a public `Privacy Policy` URL and `Terms of Service` URL before submission, and link both from Settings
-- because this app auto-creates an anonymous session, support in-app session revocation with `DELETE /v1/session`; full account/data deletion should remain a separate explicit route
+- because this app requires sign-in, support in-app session revocation with `DELETE /v1/session`; full account/data deletion should remain a separate explicit route
 - answer the App Store age-rating questionnaire conservatively; do not assume a low rating for an unscreened UGC feed
 - publish clear support/contact information both in the app and in App Store metadata
 - answer export-compliance questions in App Store Connect before TestFlight/App Review; standard platform encryption may be exempt from extra paperwork, but it still must be declared
@@ -1331,7 +1361,7 @@ Transport and data-protection rules:
 - use `DeviceCheck` as an additional risk signal for repeat-abuse devices
 - roll attestation out gradually and treat failures as risk signals or fallback paths, not as a universal hard block on day 1
 - use `Play Integrity` on Android for the same abuse-sensitive endpoints
-- gate brand-new anonymous sessions with progressive trust, for example feed access first and upload privileges after a short trust window or clean reputation signals
+- gate brand-new authenticated sessions with progressive trust, for example read access first and upload privileges after a short trust window or clean reputation signals
 - private beta may rely on rate limits, manual moderation, and smaller cohort controls before full attestation rollout
 - public launch should enable the stronger attestation and reputation path
 
@@ -1362,7 +1392,7 @@ Testing should focus on the failure-prone paths, not vanity coverage.
 - accessibility checks for VoiceOver/TalkBack critical flows
 - Maestro smoke flows on real builds:
   - open app
-  - get anonymous session
+  - complete onboarding and sign in
   - watch first video
   - swipe to next video
   - record short video
@@ -1500,7 +1530,7 @@ Rules for OTA updates:
 
 ## Phase 1: read path first
 
-- anonymous session
+- authenticated session
 - runtime config
 - feed endpoint
 - Redis-backed feed hot pool
@@ -1591,7 +1621,7 @@ Planning floor before optional observability upgrades and extra replicas:
 
 Do not decide these until the product proves demand:
 
-- account system beyond anonymous session
+- expanded account system beyond the required MVP sign-in surface
 - comments
 - social graph
 - creator profiles

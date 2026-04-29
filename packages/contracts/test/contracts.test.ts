@@ -1,23 +1,28 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  AnonymousSessionResponseSchema,
   ConfigSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
   RegisterEmailSessionRequestSchema,
+  SessionTokenResponseSchema,
   UploadListSchema,
 } from '../src/index.js';
 
 describe('contracts', () => {
-  it('parses the anonymous session payload', () => {
-    const session = AnonymousSessionResponseSchema.parse({
+  it('parses the authenticated session token payload', () => {
+    const session = SessionTokenResponseSchema.parse({
       token: 'x'.repeat(64),
       session: {
         id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
         createdAt: '2026-04-09T00:00:00.000Z',
         expiresAt: null,
-        user: null,
+        user: {
+          id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+          displayName: 'circle user',
+          avatarUrl: null,
+          authProviders: ['password'],
+        },
       },
     });
 

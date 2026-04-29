@@ -10,6 +10,7 @@ export default [
       '**/node_modules/**',
       '**/.next/**',
       '**/.expo/**',
+      'mobile_2026/mobile_2026.bundle.js',
       '.next/**',
       '.omx/**',
       '**/.omx/**',

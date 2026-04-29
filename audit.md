@@ -7,7 +7,7 @@ This playbook turns the current application audit into an execution plan for ref
 
 ## Current State Summary
 
-The app has a real MVP foundation: shared contracts, typed API client, anonymous session handling, upload status/recovery, Mux webhook handling, moderation queue/actions, runtime config, and a useful test suite.
+The app has a real MVP foundation: shared contracts, typed API client, authenticated session handling, upload status/recovery, Mux webhook handling, moderation queue/actions, runtime config, and a useful test suite.
 
 It is not yet best-practice or launch-ready. The current blockers are:
 

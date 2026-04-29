@@ -1,14 +1,20 @@
 import { useRouter } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from '@circle/design-tokens';
+import { colors, shape } from '@circle/design-tokens';
 
-import { ScreenShell } from '../src/components/screen-shell';
+import { BottomNav } from '../src/components/bottom-nav';
+import { Icon, TopNav } from '../src/components/mobile-chrome';
 import { useMarkNotificationRead } from '../src/hooks/use-mark-notification-read';
 import { useNotificationsList } from '../src/hooks/use-notifications-list';
 import { useRegisterPushToken } from '../src/hooks/use-register-push-token';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { resolveNotificationHref } from '../src/lib/notification-deep-link';
+import {
+  buildNotificationInboxGroups,
+  getNotificationInboxSummary,
+} from '../src/lib/notification-inbox-ui';
 import {
   arePushNotificationsDisabled,
   getPushNotificationsDisabledMessage,
@@ -23,6 +29,9 @@ export default function NotificationsScreen() {
   const notificationsQuery = useNotificationsList(notificationsEnabled);
   const markRead = useMarkNotificationRead();
   const registerPushToken = useRegisterPushToken();
+  const inboxItems = notificationsQuery.data?.items ?? [];
+  const inboxGroups = buildNotificationInboxGroups(inboxItems);
+  const summary = getNotificationInboxSummary(inboxItems);
 
   async function handleOpenNotification(
     notificationId: string,
@@ -37,204 +46,356 @@ export default function NotificationsScreen() {
     }
   }
 
-  function renderInboxContent() {
-    if (notificationsQuery.isLoading) {
-      return (
-        <View style={styles.card}>
-          <Text style={styles.title}>Loading your inbox</Text>
-          <Text style={styles.body}>
-            Pulling the latest status updates for this session now.
-          </Text>
-        </View>
-      );
-    }
-
-    if (notificationsQuery.isError) {
-      return (
-        <View style={styles.card}>
-          <Text style={styles.title}>Inbox is unavailable</Text>
-          <Text style={styles.body}>
-            Circle could not load notifications right now. Try again in a
-            moment.
-          </Text>
-        </View>
-      );
-    }
-
-    if (notificationsQuery.data?.items.length) {
-      return (
-        <>
-          <View style={styles.summaryCard}>
-            <Text style={styles.label}>Unread</Text>
-            <Text style={styles.summaryValue}>
-              {notificationsQuery.data.unreadCount}
-            </Text>
-          </View>
-          {notificationsQuery.data.items.map((item) => (
-            <Pressable
-              key={item.id}
-              onPress={() =>
-                void handleOpenNotification(item.id, item.deepLink)
-              }
-              style={[
-                styles.card,
-                item.readAt ? styles.cardRead : styles.cardUnread,
-              ]}
-            >
-              <Text style={styles.label}>
-                {getNotificationTypeLabel(item.type)}
-              </Text>
-              <Text style={styles.title}>{item.title}</Text>
-              <Text style={styles.body}>{item.body}</Text>
-              <Text style={styles.meta}>
-                {item.deepLink ? 'Open update' : 'No linked destination'}
-              </Text>
-            </Pressable>
-          ))}
-        </>
-      );
-    }
-
-    return (
-      <View style={styles.card}>
-        <Text style={styles.title}>No notifications yet</Text>
-        <Text style={styles.body}>
-          When your circle is ready or moderation changes, this inbox will
-          explain what happened clearly.
-        </Text>
-      </View>
-    );
-  }
-
   return (
-    <ScreenShell
-      eyebrow="Notifications"
-      title="Stay in the loop"
-      description="Upload, review, and product updates land here."
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.screen}
+      testID="screen.notifications"
     >
-      {!notificationsEnabled ? (
-        <View style={styles.card}>
-          <Text style={styles.title}>Notifications are paused</Text>
-          <Text style={styles.body}>
-            Circle is running with inbox notifications turned off right now.
-          </Text>
-        </View>
-      ) : (
-        <>
-          <View style={styles.card}>
-            <Text style={styles.label}>Push updates</Text>
-            <Text style={styles.title}>
-              {registerPushToken.data?.status === 'registered'
-                ? 'Push updates are on'
-                : pushDisabled
-                  ? 'Push updates are off'
-                  : 'Turn on device alerts'}
+      <TopNav
+        left={
+          <Pressable
+            accessibilityLabel="Back to feed"
+            accessibilityRole="button"
+            onPress={() => router.replace('/')}
+            style={({ pressed }) => [
+              styles.doneButton,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <Icon name="arrow_back" size={28} />
+          </Pressable>
+        }
+        right={
+          <Pressable
+            accessibilityLabel="Mark all notifications read"
+            accessibilityRole="button"
+            onPress={() => undefined}
+            style={styles.doneButton}
+          >
+            <Icon name="done_all" size={22} />
+          </Pressable>
+        }
+        title="Activity"
+      />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        {!notificationsEnabled ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>Notifications are paused</Text>
+            <Text style={styles.messageBody}>
+              Circle is running with inbox notifications turned off right now.
             </Text>
-            <Text style={styles.body}>
-              {registerPushToken.data?.message ??
-                (pushDisabled
-                  ? getPushNotificationsDisabledMessage()
-                  : 'Ask only when there is value. This button registers the current device for upload updates after you choose to allow notifications.')}
-            </Text>
-            {registerPushToken.data?.status === 'registered' ? (
-              <Text style={styles.meta}>
-                Registered for this anonymous session.
-              </Text>
-            ) : pushDisabled ? (
-              <Text style={styles.meta}>
-                Re-enable push only after moving off a personal Apple team.
-              </Text>
-            ) : (
-              <Pressable
-                disabled={registerPushToken.isPending}
-                onPress={() => void registerPushToken.mutateAsync()}
-                style={styles.ctaButton}
-              >
-                <Text style={styles.ctaText}>
-                  {registerPushToken.isPending
-                    ? 'Enabling push…'
-                    : 'Enable push updates'}
-                </Text>
-              </Pressable>
-            )}
           </View>
-          {renderInboxContent()}
-        </>
-      )}
-    </ScreenShell>
+        ) : (
+          <>
+            <View style={styles.pushCard}>
+              <Text style={styles.sectionEyebrow}>Push updates</Text>
+              <Text style={styles.pushTitle}>
+                {registerPushToken.data?.status === 'registered'
+                  ? 'Push updates are on'
+                  : pushDisabled
+                    ? 'Push updates are off'
+                    : 'Turn on device alerts'}
+              </Text>
+              <Text style={styles.pushBody}>
+                {registerPushToken.data?.message ??
+                  (pushDisabled
+                    ? getPushNotificationsDisabledMessage()
+                    : 'Ask only after the user sees the value. This registers the current device for upload updates after they allow notifications.')}
+              </Text>
+              {registerPushToken.data?.status === 'registered' ? (
+                <Text style={styles.pushMeta}>
+                  Registered for this Circle profile.
+                </Text>
+              ) : pushDisabled ? (
+                <Text style={styles.pushMeta}>
+                  Re-enable push only after moving off a personal Apple team.
+                </Text>
+              ) : (
+                <Pressable
+                  disabled={registerPushToken.isPending}
+                  onPress={() => void registerPushToken.mutateAsync()}
+                  style={({ pressed }) => [
+                    styles.pushButton,
+                    registerPushToken.isPending && styles.disabledButton,
+                    pressed && styles.buttonPressed,
+                  ]}
+                  testID="notifications.enable-push"
+                >
+                  <Text style={styles.pushButtonText}>
+                    {registerPushToken.isPending
+                      ? 'Enabling push...'
+                      : 'Enable push updates'}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+
+            <View style={styles.summaryRow}>
+              <View style={styles.summaryCard}>
+                <Text style={styles.sectionEyebrow}>Unread</Text>
+                <Text style={styles.summaryValue}>{summary.unreadCount}</Text>
+              </View>
+              <View style={styles.summaryCard}>
+                <Text style={styles.sectionEyebrow}>Total</Text>
+                <Text style={styles.summaryValue}>{summary.totalCount}</Text>
+              </View>
+            </View>
+
+            {notificationsQuery.isLoading ? (
+              <View style={styles.messageCard}>
+                <Text style={styles.messageTitle}>Loading your inbox</Text>
+                <Text style={styles.messageBody}>
+                  Pulling the latest upload and moderation updates for this
+                  session.
+                </Text>
+              </View>
+            ) : null}
+
+            {notificationsQuery.isError ? (
+              <View style={styles.messageCard}>
+                <Text style={styles.messageTitle}>Inbox is unavailable</Text>
+                <Text style={styles.messageBody}>
+                  Circle could not load notifications right now. Try again in a
+                  moment.
+                </Text>
+              </View>
+            ) : null}
+
+            {!notificationsQuery.isLoading &&
+            !notificationsQuery.isError &&
+            inboxGroups.length === 0 ? (
+              <View style={styles.messageCard}>
+                <Text style={styles.messageTitle}>No notifications yet</Text>
+                <Text style={styles.messageBody}>
+                  Upload status, moderation changes, and Circle updates will
+                  land here clearly.
+                </Text>
+              </View>
+            ) : null}
+
+            {inboxGroups.map((group) => (
+              <View key={group.label} style={styles.group}>
+                <Text style={styles.groupLabel}>{group.label}</Text>
+                {group.items.map((item) => (
+                  <Pressable
+                    key={item.id}
+                    onPress={() =>
+                      void handleOpenNotification(item.id, item.deepLink)
+                    }
+                    style={({ pressed }) => [
+                      styles.notificationCard,
+                      !item.readAt && styles.notificationCardUnread,
+                      pressed && styles.buttonPressed,
+                    ]}
+                    testID={`notifications.item.${item.id}`}
+                  >
+                    <View style={styles.notificationThumb}>
+                      <Icon color={colors.background} name="check" size={22} />
+                    </View>
+                    <View style={styles.notificationMain}>
+                      <Text style={styles.notificationTitle}>
+                        <Text style={styles.notificationBrand}>circle </Text>
+                        {item.title}
+                      </Text>
+                      <Text style={styles.notificationTime}>
+                        {formatActivityTime(item.relativeTimeLabel)}
+                      </Text>
+                    </View>
+                    {!item.readAt ? <View style={styles.unreadDot} /> : null}
+                  </Pressable>
+                ))}
+              </View>
+            ))}
+          </>
+        )}
+      </ScrollView>
+      <BottomNav />
+    </SafeAreaView>
   );
 }
 
+function formatActivityTime(label: string) {
+  if (label === 'now' || label === 'Yesterday') {
+    return label;
+  }
+
+  return `${label} ago`;
+}
+
 const styles = StyleSheet.create({
-  card: {
-    borderRadius: 16,
-    backgroundColor: colors.surface1,
-    padding: 20,
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  content: {
+    gap: 18,
+    paddingHorizontal: 0,
+    paddingTop: 14,
+    paddingBottom: shape.tabBarHeight + 28,
+  },
+  doneButton: {
+    alignItems: 'center',
+    borderRadius: shape.buttonRadius,
+    justifyContent: 'center',
+    height: 36,
+    width: 36,
+  },
+  doneButtonText: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  pushCard: {
+    display: 'none',
     gap: 12,
-  },
-  cardRead: {
-    opacity: 0.78,
-  },
-  cardUnread: {
-    borderWidth: 1,
-    borderColor: colors.textPrimary,
-  },
-  ctaButton: {
-    alignSelf: 'flex-start',
-    borderRadius: 999,
-    backgroundColor: colors.textPrimary,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  ctaText: {
-    color: colors.background,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  summaryCard: {
-    borderRadius: 16,
+    borderRadius: 28,
     backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderWidth: StyleSheet.hairlineWidth,
     padding: 20,
-    gap: 6,
   },
-  label: {
+  sectionEyebrow: {
     color: colors.textSecondary,
     fontSize: 12,
-    letterSpacing: 0.4,
+    letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
-  title: {
+  pushTitle: {
     color: colors.textPrimary,
-    fontSize: 18,
+    fontSize: 24,
     fontWeight: '600',
+    letterSpacing: -0.4,
   },
-  body: {
+  pushBody: {
     color: colors.textSecondary,
     fontSize: 15,
     lineHeight: 22,
   },
-  meta: {
-    color: colors.textSecondary,
+  pushMeta: {
+    color: colors.textMuted,
     fontSize: 13,
+    lineHeight: 19,
+  },
+  pushButton: {
+    alignSelf: 'flex-start',
+    borderRadius: shape.buttonRadius,
+    backgroundColor: colors.textPrimary,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+  },
+  pushButtonText: {
+    color: colors.background,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  summaryRow: {
+    display: 'none',
+    flexDirection: 'row',
+    gap: 10,
+  },
+  summaryCard: {
+    flex: 1,
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+    padding: 18,
   },
   summaryValue: {
     color: colors.textPrimary,
-    fontSize: 28,
+    fontSize: 30,
     fontWeight: '700',
   },
+  group: {
+    gap: 0,
+  },
+  groupLabel: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '600',
+    letterSpacing: 0.6,
+    paddingBottom: 8,
+    paddingHorizontal: 20,
+    textTransform: 'uppercase',
+  },
+  notificationCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: 'transparent',
+    borderRadius: 0,
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+  },
+  notificationCardUnread: {
+    backgroundColor: 'rgba(255,255,255,0.02)',
+  },
+  notificationThumb: {
+    alignItems: 'center',
+    backgroundColor: colors.textPrimary,
+    borderRadius: 20,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
+  },
+  notificationThumbText: {
+    color: colors.background,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  notificationMain: {
+    flex: 1,
+    gap: 3,
+  },
+  notificationTime: {
+    color: colors.textSecondary,
+    fontSize: 12,
+  },
+  notificationTitle: {
+    color: colors.textPrimary,
+    fontSize: 15,
+    fontWeight: '400',
+    lineHeight: 20,
+  },
+  notificationBrand: {
+    fontWeight: '700',
+  },
+  unreadDot: {
+    borderRadius: 4,
+    backgroundColor: colors.textPrimary,
+    height: 8,
+    marginTop: 16,
+    width: 8,
+  },
+  messageCard: {
+    marginHorizontal: 20,
+    gap: 10,
+    borderRadius: 28,
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderWidth: StyleSheet.hairlineWidth,
+    padding: 20,
+  },
+  messageTitle: {
+    color: colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  messageBody: {
+    color: colors.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  disabledButton: {
+    opacity: 0.6,
+  },
+  buttonPressed: {
+    opacity: 0.72,
+    transform: [{ scale: 0.98 }],
+  },
 });
-
-function getNotificationTypeLabel(type: string) {
-  switch (type) {
-    case 'upload_update':
-      return 'Upload update';
-    case 'video_live':
-      return 'Video live';
-    case 'moderation_action':
-      return 'Moderation update';
-    case 'product_broadcast':
-      return 'Circle update';
-    default:
-      return 'Update';
-  }
-}

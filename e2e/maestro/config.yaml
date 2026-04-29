@@ -1,0 +1,10 @@
+flows:
+  - 'feed-smoke.yaml'
+  - 'record-surface.yaml'
+  - 'profile-settings.yaml'
+testOutputDir: '../../test-results/maestro'
+executionOrder:
+  continueOnFailure: false
+platform:
+  ios:
+    snapshotKeyHonorModalViews: true

@@ -13,6 +13,12 @@ const { clearLegacyUploads, clearToken, mobileShellState, setUploads } =
     const state = {
       currentSession: null as TestCurrentSession,
       lastUploadId: 'upload-1' as string | null,
+      feedSnapshot: [
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+        },
+      ] as Array<{ id: string }>,
+      sessionResetVersion: 0,
       sessionToken: null as string | null,
       uploadRecovery: [
         {
@@ -22,6 +28,12 @@ const { clearLegacyUploads, clearToken, mobileShellState, setUploads } =
       ] as Array<{ uploadId: string; updatedAt: string }>,
       setCurrentSession(session: TestCurrentSession) {
         state.currentSession = session;
+      },
+      bumpSessionResetVersion() {
+        state.sessionResetVersion += 1;
+      },
+      setFeedSnapshot(feedSnapshot: Array<{ id: string }>) {
+        state.feedSnapshot = feedSnapshot;
       },
       setLastUploadId(uploadId: string | null) {
         state.lastUploadId = uploadId;
@@ -144,6 +156,12 @@ describe('mobile api transport', () => {
 
   it('clears local auth state after session invalidation responses', async () => {
     clearToken.mockClear();
+    mobileShellState.sessionResetVersion = 0;
+    mobileShellState.feedSnapshot = [
+      {
+        id: '22222222-2222-4222-8222-222222222222',
+      },
+    ];
     mobileShellState.setSessionToken('token-123');
     mobileShellState.setCurrentSession({
       id: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
@@ -179,7 +197,9 @@ describe('mobile api transport', () => {
     expect(setUploads).toHaveBeenCalledWith('token-123', []);
     expect(mobileShellState.sessionToken).toBeNull();
     expect(mobileShellState.currentSession).toBeNull();
+    expect(mobileShellState.feedSnapshot).toEqual([]);
     expect(mobileShellState.uploadRecovery).toEqual([]);
     expect(mobileShellState.lastUploadId).toBeNull();
+    expect(mobileShellState.sessionResetVersion).toBe(1);
   });
 });

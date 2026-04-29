@@ -17,7 +17,7 @@ export function resolveNotificationHref(
       params: {
         id: deepLink.slice('/upload/'.length),
       },
-    };
+    } as unknown as Href;
   }
 
   try {
@@ -37,7 +37,7 @@ export function resolveNotificationHref(
         params: {
           id: url.pathname.slice(1),
         },
-      };
+      } as unknown as Href;
     }
   } catch {
     return null;

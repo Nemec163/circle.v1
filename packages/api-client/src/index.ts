@@ -1,5 +1,4 @@
 import {
-  AnonymousSessionResponseSchema,
   ClaimSessionRequestSchema,
   ConfigSchema,
   ErrorEnvelopeSchema,
@@ -10,13 +9,13 @@ import {
   NotificationSchema,
   PushTokenRegistrationResponseSchema,
   RegisterEmailSessionRequestSchema,
+  SessionTokenResponseSchema,
   UploadIntentSchema,
   UploadIntentCreateRequestSchema,
   UploadListSchema,
   UploadPreflightRequestSchema,
   UploadPreflightResultSchema,
   UploadStatusSchema,
-  type AnonymousSessionResponse,
   type ClaimSessionRequest,
   type Config,
   type ErrorEnvelope,
@@ -93,12 +92,6 @@ export function createApiClient(options: CircleApiClientOptions) {
   const getFeed = () => request(FeedListResponseSchema, { path: '/v1/feed' });
 
   return {
-    createAnonymousSession(): Promise<AnonymousSessionResponse> {
-      return request(AnonymousSessionResponseSchema, {
-        path: '/v1/session/anonymous',
-        method: 'POST',
-      });
-    },
     deleteSession(): Promise<null> {
       return request(z.null(), {
         path: '/v1/session',
@@ -106,7 +99,7 @@ export function createApiClient(options: CircleApiClientOptions) {
       });
     },
     claimSession(body: ClaimSessionRequest): Promise<SessionTokenResponse> {
-      return request(AnonymousSessionResponseSchema, {
+      return request(SessionTokenResponseSchema, {
         path: '/v1/session/claim',
         method: 'POST',
         body: ClaimSessionRequestSchema.parse(body),
@@ -115,7 +108,7 @@ export function createApiClient(options: CircleApiClientOptions) {
     loginEmailSession(
       body: LoginEmailSessionRequest,
     ): Promise<SessionTokenResponse> {
-      return request(AnonymousSessionResponseSchema, {
+      return request(SessionTokenResponseSchema, {
         path: '/v1/session/email/login',
         method: 'POST',
         body: LoginEmailSessionRequestSchema.parse(body),
@@ -124,7 +117,7 @@ export function createApiClient(options: CircleApiClientOptions) {
     registerEmailSession(
       body: RegisterEmailSessionRequest,
     ): Promise<SessionTokenResponse> {
-      return request(AnonymousSessionResponseSchema, {
+      return request(SessionTokenResponseSchema, {
         path: '/v1/session/email/register',
         method: 'POST',
         body: RegisterEmailSessionRequestSchema.parse(body),

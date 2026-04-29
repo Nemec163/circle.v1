@@ -9,9 +9,10 @@ import {
   useQueryClient,
 } from '@tanstack/react-query';
 import * as Network from 'expo-network';
-import { useRouter } from 'expo-router';
+import { usePathname, useRouter } from 'expo-router';
 import * as Notifications from 'expo-notifications';
 import { AppState, Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { mobileApiClient } from '../lib/circle-api-client';
 import { resolveNotificationHref } from '../lib/notification-deep-link';
@@ -59,6 +60,9 @@ function ShellBootstrap({ children }: PropsWithChildren) {
   const setRecordingDraft = useMobileShellStore(
     (state) => state.setRecordingDraft,
   );
+  const setOnboardingCompleted = useMobileShellStore(
+    (state) => state.setOnboardingCompleted,
+  );
   const setSessionToken = useMobileShellStore((state) => state.setSessionToken);
   const setUploadRecovery = useMobileShellStore(
     (state) => state.setUploadRecovery,
@@ -78,12 +82,14 @@ function ShellBootstrap({ children }: PropsWithChildren) {
       let recordingDraft: ReturnType<
         typeof useMobileShellStore.getState
       >['recordingDraft'] = null;
+      let onboardingCompleted = false;
 
       try {
         token = await sessionStorage.getToken();
         session = await sessionStorage.getSession();
         uploads = await uploadRecoveryStorage.getUploads(token);
         recordingDraft = await recordingDraftStorage.getDraft();
+        onboardingCompleted = await sessionStorage.getOnboardingCompleted();
       } catch (error) {
         console.warn('[shell-bootstrap]', {
           message:
@@ -102,6 +108,7 @@ function ShellBootstrap({ children }: PropsWithChildren) {
       setUploadRecovery(uploads);
       setLastUploadId(uploads[0]?.uploadId ?? null);
       setRecordingDraft(recordingDraft);
+      setOnboardingCompleted(onboardingCompleted);
       setHydrated(true);
     };
 
@@ -114,12 +121,45 @@ function ShellBootstrap({ children }: PropsWithChildren) {
     setHydrated,
     setCurrentSession,
     setLastUploadId,
+    setOnboardingCompleted,
     setRecordingDraft,
     setSessionToken,
     setUploadRecovery,
   ]);
 
   return children;
+}
+
+function RequiredEntryGate() {
+  const hydrated = useMobileShellStore((state) => state.hydrated);
+  const onboardingCompleted = useMobileShellStore(
+    (state) => state.onboardingCompleted,
+  );
+  const sessionToken = useMobileShellStore((state) => state.sessionToken);
+  const pathname = usePathname();
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!hydrated) {
+      return;
+    }
+
+    if (!onboardingCompleted && pathname !== '/onboarding') {
+      router.replace('/onboarding');
+      return;
+    }
+
+    if (
+      onboardingCompleted &&
+      !sessionToken &&
+      pathname !== '/auth' &&
+      pathname !== '/onboarding'
+    ) {
+      router.replace('/auth');
+    }
+  }, [hydrated, onboardingCompleted, pathname, router, sessionToken]);
+
+  return null;
 }
 
 function QueryRuntimeBridge() {
@@ -226,12 +266,15 @@ function NotificationBridge() {
 
 export function AppProviders({ children }: PropsWithChildren) {
   return (
-    <QueryClientProvider client={queryClient}>
-      <ShellBootstrap>
-        <QueryRuntimeBridge />
-        <NotificationBridge />
-        {children}
-      </ShellBootstrap>
-    </QueryClientProvider>
+    <SafeAreaProvider>
+      <QueryClientProvider client={queryClient}>
+        <ShellBootstrap>
+          <RequiredEntryGate />
+          <QueryRuntimeBridge />
+          <NotificationBridge />
+          {children}
+        </ShellBootstrap>
+      </QueryClientProvider>
+    </SafeAreaProvider>
   );
 }

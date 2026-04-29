@@ -70,7 +70,6 @@ export {
   PushTokenRegistrationResponseSchema as pushTokenRegistrationResponseSchema,
 } from './push-token.js';
 export {
-  AnonymousSessionResponseSchema,
   ClaimSessionRequestSchema,
   ClaimSessionProfileSchema,
   LoginEmailSessionRequestSchema,
@@ -79,7 +78,6 @@ export {
   SessionAuthProviderSchema,
   SessionTokenResponseSchema,
   SessionUserSchema,
-  type AnonymousSessionResponse,
   type ClaimSessionProfile,
   type ClaimSessionRequest,
   type LoginEmailSessionRequest,
@@ -90,7 +88,6 @@ export {
   type SessionUser,
 } from './session.js';
 export {
-  AnonymousSessionResponseSchema as anonymousSessionResponseSchema,
   ClaimSessionRequestSchema as claimSessionRequestSchema,
   LoginEmailSessionRequestSchema as loginEmailSessionRequestSchema,
   RegisterEmailSessionRequestSchema as registerEmailSessionRequestSchema,

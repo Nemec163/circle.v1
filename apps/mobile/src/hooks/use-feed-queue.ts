@@ -10,6 +10,7 @@ import {
   shouldPrefetchFeed,
 } from '../lib/feed-queue';
 import { retryRequest } from '../lib/request-retry';
+import { useMobileShellStore } from '../store/mobile-shell-store';
 
 type FeedState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
@@ -33,6 +34,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     setFeedState('loading');
     setItems([]);
     itemsRef.current = [];
+    useMobileShellStore.getState().setFeedSnapshot([]);
     setActiveIndex(0);
     setErrorMessage(null);
     recentItemIdsRef.current = [];
@@ -57,6 +59,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
 
       setItems(nextItems);
       itemsRef.current = nextItems;
+      useMobileShellStore.getState().setFeedSnapshot(nextItems);
       recentItemIdsRef.current = rememberFeedItem([], nextItems[0]?.id);
       setFeedState(
         nextItems.length === 0 && response.emptyReason === 'inventory_empty'
@@ -99,6 +102,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
 
       setItems(nextItems);
       itemsRef.current = nextItems;
+      useMobileShellStore.getState().setFeedSnapshot(nextItems);
     } catch {
       return;
     } finally {
@@ -111,6 +115,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
       setFeedState('idle');
       setItems([]);
       itemsRef.current = [];
+      useMobileShellStore.getState().setFeedSnapshot([]);
       setActiveIndex(0);
       setErrorMessage(null);
       recentItemIdsRef.current = [];

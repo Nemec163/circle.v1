@@ -1,0 +1,45 @@
+appId: ${APP_ID}
+name: Record surface smoke
+tags:
+  - smoke
+  - record
+---
+- launchApp:
+    clearState: true
+- assertVisible:
+    id: 'screen.onboarding'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- tapOn:
+    id: 'onboarding.primary-action'
+- assertVisible:
+    id: 'screen.auth'
+- tapOn:
+    id: 'auth.display-name'
+- inputText: '${E2E_DISPLAY_NAME} Record'
+- tapOn:
+    id: 'auth.email'
+- inputText: '${E2E_RECORD_EMAIL}'
+- tapOn:
+    id: 'auth.password'
+- inputText: '${E2E_PASSWORD}'
+- tapOn:
+    id: 'auth.email-submit'
+- assertVisible:
+    id: 'screen.feed'
+- tapOn:
+    id: 'tab.record'
+- assertVisible:
+    id: 'screen.record'
+- assertVisible:
+    id: 'record.open-uploads'
+- assertVisible:
+    id: 'record.shutter'
+- takeScreenshot: 'record-surface'
+- tapOn:
+    id: 'record.open-uploads'
+- assertVisible:
+    id: 'screen.uploads'
+- takeScreenshot: 'upload-recovery'

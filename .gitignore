@@ -26,6 +26,7 @@ pnpm-debug.log*
 dist/
 build/
 coverage/
+test-results/
 .next/
 out/
 *.tsbuildinfo

@@ -226,9 +226,9 @@ Done when:
 
 Goal: a seeded user can open the app and watch videos smoothly.
 
-### 1.1 Anonymous Session
+### 1.1 Authenticated Session
 
-- [x] Implement `POST /v1/session/anonymous`
+- [x] Implement signed-in session issuance through `POST /v1/session/claim`, `POST /v1/session/email/register`, and `POST /v1/session/email/login`
 - [x] Generate opaque high-entropy token
 - [x] Store hashed token only
 - [x] Persist token in SecureStore on mobile

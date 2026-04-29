@@ -4,6 +4,7 @@ AGENTS.md
 apps/admin/next-env.d.ts
 apps/mobile/expo-env.d.ts
 apps/mobile/ios/**
+mobile_2026/mobile_2026.bundle.js
 docs/**
 IMPLEMENTATION_CHECKLIST.md
 pnpm-lock.yaml

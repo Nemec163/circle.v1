@@ -1,10 +1,26 @@
 # Stitch Screen Triage
 
-Status: active  
-Date: 2026-04-09  
+Status: active
+Date: 2026-04-24
 Project: `Circular Video Stream` (`projects/17243725574182802067`)
 
-## Final MVP Screens To Keep
+## Current Implementation Reference
+
+`mobile_2026/` is promoted as the current mobile implementation reference for the Mobile 2026 refactor.
+The previous Stitch monochrome screens remain historical/base-palette references, but code review should not block Mobile 2026 surfaces solely because they are absent from the old 8-screen table.
+
+Promoted local sources:
+
+1. `mobile_2026/FeedScreen.jsx`
+2. `mobile_2026/RecordScreen.jsx`
+3. `mobile_2026/UploadStatusScreen.jsx`
+4. `mobile_2026/ProfileScreen.jsx`
+5. `mobile_2026/Onboarding.jsx`
+6. `mobile_2026/Primitives.jsx`
+7. `mobile_2026/tokens.css`
+8. `mobile_2026/mobile.css`
+
+## Previous Final MVP Screens
 
 1. `Feed — Palette A: Monochrome`
 2. `Feed: Empty State`
@@ -66,4 +82,5 @@ Reason:
 
 ## Implementation Rule
 
-Only the 8 retained screens above may be used as implementation references in repo docs, exports, or code review discussions unless this file and `docs/design/mobile-mvp-ui.md` are updated together.
+Use `mobile_2026/` for the active Mobile 2026 port.
+Do not reintroduce rejected green/violet/coral/brutalist drafts unless this file and `docs/design/mobile-mvp-ui.md` are updated together.

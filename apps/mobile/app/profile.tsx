@@ -1,453 +1,703 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'expo-router';
+import { useState } from 'react';
+import { type Href, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
-  Platform,
+  Image,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
-import * as AppleAuthentication from 'expo-apple-authentication';
-import { GoogleSigninButton } from '@react-native-google-signin/google-signin';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { ScreenShell } from '../src/components/screen-shell';
-import { useClaimSession } from '../src/hooks/use-claim-session';
+import { BottomNav } from '../src/components/bottom-nav';
+import { Icon, TopNav } from '../src/components/mobile-chrome';
+import { useUploadsList } from '../src/hooks/use-uploads-list';
 import {
-  useEmailSessionAuth,
-  type EmailSessionAuthMode,
-} from '../src/hooks/use-email-session-auth';
-import {
-  isAppleSessionClaimAvailable,
-  SessionClaimCancelledError,
-} from '../src/lib/session-claim';
+  formatProfileHandle,
+  formatProfileJoinedLabel,
+  getProfileBio,
+  getProfileDisplayName,
+  getProfileEmptyState,
+  getProfilePrimaryActionLabel,
+  getProfileStats,
+  getProfileTileTone,
+  getProfileUploadsForTab,
+  type ProfileTab,
+} from '../src/lib/profile-presentation';
+import { getUploadStatusLabel } from '../src/lib/upload-status-ui';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
+const PROFILE_TABS: ReadonlyArray<{
+  icon: string;
+  key: ProfileTab;
+  label: string;
+}> = [
+  { key: 'circles', label: 'Circles', icon: 'grid_view' },
+  { key: 'pending', label: 'Pending', icon: 'hourglass_empty' },
+  { key: 'published', label: 'Published', icon: 'check_circle' },
+];
+
 export default function ProfileScreen() {
+  const router = useRouter();
+  const { width } = useWindowDimensions();
   const currentSession = useMobileShellStore((state) => state.currentSession);
-  const claimSession = useClaimSession();
-  const emailSessionAuth = useEmailSessionAuth();
-  const [appleAvailable, setAppleAvailable] = useState(false);
-  const [emailMode, setEmailMode] = useState<EmailSessionAuthMode>('register');
-  const [displayName, setDisplayName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-
-  useEffect(() => {
-    let mounted = true;
-
-    void isAppleSessionClaimAvailable().then((available) => {
-      if (mounted) {
-        setAppleAvailable(available);
-      }
-    });
-
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  const uploadsQuery = useUploadsList();
+  const [tab, setTab] = useState<ProfileTab>('circles');
 
   const sessionUser = currentSession?.user ?? null;
-  const hasPasswordProvider =
-    sessionUser?.authProviders.includes('password') ?? false;
-  const profileMark =
-    sessionUser?.displayName.trim().charAt(0).toUpperCase() || '◉';
-  const showDeviceOnlyHint = Platform.OS === 'web';
-  const mutationError =
-    claimSession.error instanceof SessionClaimCancelledError
-      ? null
-      : claimSession.error instanceof Error
-        ? claimSession.error.message
-        : null;
-  const emailAuthError =
-    emailSessionAuth.error instanceof Error
-      ? emailSessionAuth.error.message
-      : null;
-  const pendingProvider = claimSession.variables;
-  const emailPendingMode = emailSessionAuth.variables?.mode;
-  const showEmailAuthForm = !hasPasswordProvider;
-  const emailTitle = sessionUser
-    ? 'Add email sign-in'
-    : emailMode === 'register'
-      ? 'Create account with email'
-      : 'Sign in with email';
-  const emailCopy = sessionUser
-    ? 'Add a password-backed email sign-in to this Circle profile so you can recover it without Apple or Google.'
-    : emailMode === 'register'
-      ? 'Create a durable Circle sign-in on top of the current anonymous session.'
-      : 'Sign into an existing Circle profile from this anonymous session.';
-  const emailActionLabel = sessionUser
-    ? 'Add email sign-in'
-    : emailMode === 'register'
-      ? 'Create account'
-      : 'Sign in';
+  const uploads = uploadsQuery.data?.items ?? [];
+  const visibleUploads = getProfileUploadsForTab(uploads, tab);
+  const stats = getProfileStats(uploads);
+  const isShowingLocalRecovery = uploadsQuery.isError && uploads.length > 0;
+  const tileSize = Math.max(96, Math.floor((width - 60) / 3));
+  const displayName = getProfileDisplayName(currentSession);
+  const handle = formatProfileHandle(sessionUser?.displayName);
+  const joinedLabel = formatProfileJoinedLabel(currentSession?.createdAt);
+  const heroMark = displayName.trim().charAt(0).toUpperCase() || 'C';
+  const emptyState = getProfileEmptyState(tab, currentSession);
+  const primaryHref = (sessionUser ? '/record' : '/auth') as Href;
 
   return (
-    <ScreenShell
-      eyebrow="Profile"
-      title={sessionUser ? sessionUser.displayName : 'Your circles'}
-      description={
-        sessionUser
-          ? 'Your uploads and notifications now follow your Circle identity across devices.'
-          : 'You can keep watching anonymously. Claim this session with Apple or Google when you want uploads and notifications to follow you across devices.'
-      }
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.screen}
+      testID="screen.profile"
     >
-      <View style={styles.avatar}>
-        <Text style={styles.avatarText}>{profileMark}</Text>
-      </View>
-
-      {sessionUser ? (
-        <View style={styles.identityCard}>
-          <Text style={styles.identityLabel}>Connected sign-ins</Text>
-          <View style={styles.providerRow}>
-            {sessionUser.authProviders.map((provider) => (
-              <View key={provider} style={styles.providerChip}>
-                <Text style={styles.providerChipText}>
-                  {getProviderLabel(provider)}
-                </Text>
+      <TopNav
+        left={
+          <Pressable
+            accessibilityLabel="Back to feed"
+            accessibilityRole="button"
+            onPress={() => router.replace('/')}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+          >
+            <Icon name="arrow_back" size={28} />
+          </Pressable>
+        }
+        right={
+          <Pressable
+            accessibilityLabel="Open settings"
+            accessibilityRole="button"
+            onPress={() => router.push('/settings')}
+            style={({ pressed }) => [
+              styles.iconButton,
+              pressed && styles.iconButtonPressed,
+            ]}
+            testID="profile.open-settings"
+          >
+            <Icon name="settings" size={26} />
+          </Pressable>
+        }
+        title="you"
+      />
+      <ScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.hero}>
+          <View style={styles.avatarOuterRing}>
+            <View style={styles.avatarMiddleRing}>
+              <View style={styles.avatarShell}>
+                {sessionUser?.avatarUrl ? (
+                  <Image
+                    source={{ uri: sessionUser.avatarUrl }}
+                    style={styles.avatarImage}
+                  />
+                ) : (
+                  <Text style={styles.avatarText}>{heroMark}</Text>
+                )}
               </View>
-            ))}
-          </View>
-        </View>
-      ) : (
-        <View style={styles.identityCard}>
-          <Text style={styles.identityLabel}>Claim this session</Text>
-          <Text style={styles.identityCopy}>
-            The feed still works anonymously. Claim only when you want durable
-            ownership for uploads, notifications, and future recovery.
-          </Text>
-        </View>
-      )}
-
-      {!sessionUser ? (
-        <View style={styles.authActions}>
-          {showDeviceOnlyHint ? (
-            <Text style={styles.helperText}>
-              Apple and Google sign-in are available in iOS and Android device
-              builds.
-            </Text>
-          ) : null}
-
-          {!showDeviceOnlyHint ? (
-            <GoogleSigninButton
-              color={GoogleSigninButton.Color.Dark}
-              disabled={claimSession.isPending || emailSessionAuth.isPending}
-              onPress={() => claimSession.mutate('google')}
-              size={GoogleSigninButton.Size.Wide}
-              style={styles.googleButton}
-            />
-          ) : null}
-
-          {!showDeviceOnlyHint && appleAvailable ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonStyle={
-                AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-              }
-              buttonType={
-                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
-              }
-              cornerRadius={shape.buttonRadius}
-              onPress={() => {
-                if (!claimSession.isPending && !emailSessionAuth.isPending) {
-                  claimSession.mutate('apple');
-                }
-              }}
-              style={[
-                styles.appleButton,
-                (claimSession.isPending || emailSessionAuth.isPending) &&
-                  styles.actionButtonDisabled,
-              ]}
-            />
-          ) : null}
-
-          {claimSession.isPending ? (
-            <View style={styles.pendingRow}>
-              <ActivityIndicator color={colors.textPrimary} />
-              <Text style={styles.helperText}>
-                {pendingProvider === 'apple'
-                  ? 'Linking Apple sign-in now.'
-                  : 'Linking Google sign-in now.'}
-              </Text>
             </View>
-          ) : null}
+          </View>
+          <View style={styles.heroCopy}>
+            <Text style={styles.heroName}>{displayName}</Text>
+            <Text style={styles.heroHandle}>
+              {sessionUser ? `${handle} . ${joinedLabel}` : 'sign-in required'}
+            </Text>
+          </View>
+          <Text style={styles.heroBio}>{getProfileBio(currentSession)}</Text>
+        </View>
 
-          {mutationError ? (
-            <Text style={styles.errorText}>{mutationError}</Text>
+        <View style={styles.statsRow}>
+          {stats.map((stat) => (
+            <View key={stat.label} style={styles.statCard}>
+              <Text style={styles.statValue}>{stat.value}</Text>
+              <Text style={styles.statLabel}>{stat.label}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.actionRow}>
+          <Pressable
+            onPress={() => router.push(primaryHref)}
+            style={({ pressed }) => [
+              styles.primaryButton,
+              pressed && styles.buttonPressed,
+            ]}
+            testID="profile.primary-action"
+          >
+            <Text style={styles.primaryButtonText}>
+              {getProfilePrimaryActionLabel(currentSession)}
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/record')}
+            style={({ pressed }) => [
+              styles.ghostButton,
+              pressed && styles.buttonPressed,
+            ]}
+            testID="profile.new-circle"
+          >
+            <Text style={styles.ghostButtonText}>New</Text>
+          </Pressable>
+        </View>
+
+        <View style={styles.linkRow}>
+          <QuickLink
+            label="Notifications"
+            onPress={() => router.push('/notifications')}
+          />
+          <QuickLink label="Search" onPress={() => router.push('/search')} />
+          <QuickLink
+            label="Settings"
+            onPress={() => router.push('/settings')}
+          />
+          {!sessionUser ? (
+            <QuickLink label="Auth" onPress={() => router.push('/auth')} />
           ) : null}
         </View>
-      ) : null}
 
-      {showEmailAuthForm ? (
-        <View style={styles.identityCard}>
-          <Text style={styles.identityLabel}>{emailTitle}</Text>
-          <Text style={styles.identityCopy}>{emailCopy}</Text>
+        {isShowingLocalRecovery ? (
+          <View style={styles.noticeCard}>
+            <Text style={styles.noticeTitle}>
+              Showing last known local status
+            </Text>
+            <Text style={styles.noticeCopy}>
+              This device kept your latest upload states while the network
+              reconnects.
+            </Text>
+          </View>
+        ) : null}
 
-          <View style={styles.emailForm}>
-            {emailMode === 'register' || sessionUser ? (
-              <TextInput
-                autoCapitalize="words"
-                autoCorrect={false}
-                editable={!emailSessionAuth.isPending}
-                onChangeText={setDisplayName}
-                placeholder="Display name"
-                placeholderTextColor={colors.textSecondary}
-                style={styles.input}
-                value={displayName}
-              />
-            ) : null}
+        <View style={styles.tabs}>
+          {PROFILE_TABS.map((item) => {
+            const active = item.key === tab;
 
-            <TextInput
-              autoCapitalize="none"
-              autoComplete="email"
-              autoCorrect={false}
-              editable={!emailSessionAuth.isPending}
-              keyboardType="email-address"
-              onChangeText={setEmail}
-              placeholder="Email"
-              placeholderTextColor={colors.textSecondary}
-              style={styles.input}
-              value={email}
-            />
-
-            <TextInput
-              autoCapitalize="none"
-              autoComplete={
-                emailMode === 'register' ? 'new-password' : 'password'
-              }
-              autoCorrect={false}
-              editable={!emailSessionAuth.isPending}
-              onChangeText={setPassword}
-              placeholder="Password"
-              placeholderTextColor={colors.textSecondary}
-              secureTextEntry
-              style={styles.input}
-              value={password}
-            />
-
-            <View style={styles.emailActionRow}>
-              {!sessionUser ? (
-                <Pressable
-                  disabled={emailSessionAuth.isPending}
-                  onPress={() =>
-                    setEmailMode((currentMode) =>
-                      currentMode === 'register' ? 'login' : 'register',
-                    )
-                  }
-                  style={[
-                    styles.secondaryActionButton,
-                    emailSessionAuth.isPending && styles.actionButtonDisabled,
-                  ]}
-                >
-                  <Text style={styles.secondaryActionButtonText}>
-                    {emailMode === 'register'
-                      ? 'Use existing account'
-                      : 'Create new account'}
-                  </Text>
-                </Pressable>
-              ) : null}
-
+            return (
               <Pressable
-                disabled={emailSessionAuth.isPending}
-                onPress={() =>
-                  emailSessionAuth.mutate({
-                    displayName: displayName.trim() || undefined,
-                    email,
-                    mode: sessionUser ? 'register' : emailMode,
-                    password,
-                  })
-                }
-                style={[
-                  styles.primaryActionButton,
-                  emailSessionAuth.isPending && styles.actionButtonDisabled,
-                ]}
+                key={item.key}
+                onPress={() => setTab(item.key)}
+                style={[styles.tabButton, active && styles.tabButtonActive]}
+                testID={`profile.tab.${item.key}`}
               >
-                <Text style={styles.primaryActionButtonText}>
-                  {emailActionLabel}
+                <Icon
+                  color={active ? colors.textPrimary : colors.textSecondary}
+                  name={item.icon}
+                  size={17}
+                />
+                <Text style={[styles.tabText, active && styles.tabTextActive]}>
+                  {item.label}
                 </Text>
               </Pressable>
-            </View>
-
-            {emailSessionAuth.isPending ? (
-              <View style={styles.pendingRow}>
-                <ActivityIndicator color={colors.textPrimary} />
-                <Text style={styles.helperText}>
-                  {sessionUser || emailPendingMode === 'register'
-                    ? 'Securing email sign-in now.'
-                    : 'Signing into your Circle profile now.'}
-                </Text>
-              </View>
-            ) : null}
-
-            {emailAuthError ? (
-              <Text style={styles.errorText}>{emailAuthError}</Text>
-            ) : null}
-          </View>
+            );
+          })}
         </View>
-      ) : null}
 
-      <View style={styles.actions}>
-        <Link href="/uploads" style={styles.linkChip}>
-          Upload history
-        </Link>
-        <Link href="/settings" style={styles.linkChip}>
-          Settings
-        </Link>
-        <Link href="/notifications" style={styles.linkChip}>
-          Notifications
-        </Link>
-      </View>
-    </ScreenShell>
+        {uploadsQuery.isLoading && uploads.length === 0 ? (
+          <View style={styles.messageCard}>
+            <ActivityIndicator color={colors.textPrimary} />
+            <Text style={styles.messageTitle}>Loading your circles</Text>
+            <Text style={styles.messageBody}>
+              Pulling the latest upload and moderation states for this session.
+            </Text>
+          </View>
+        ) : null}
+
+        {uploadsQuery.isError && uploads.length === 0 ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>Could not load uploads</Text>
+            <Text style={styles.messageBody}>
+              {uploadsQuery.error instanceof Error
+                ? uploadsQuery.error.message
+                : 'Please retry in a moment.'}
+            </Text>
+          </View>
+        ) : null}
+
+        {!uploadsQuery.isLoading && visibleUploads.length === 0 ? (
+          <View style={styles.emptyState}>
+            <View style={styles.emptyVisual}>
+              <View style={styles.emptyVisualRing} />
+              <View style={styles.emptyVisualCore}>
+                <Text style={styles.emptyVisualText}>◎</Text>
+              </View>
+            </View>
+            <Text style={styles.emptyTitle}>{emptyState.title}</Text>
+            <Text style={styles.emptyCopy}>{emptyState.body}</Text>
+          </View>
+        ) : null}
+
+        {visibleUploads.length > 0 ? (
+          <View style={styles.grid}>
+            {visibleUploads.map((upload) => {
+              const tone = getProfileTileTone(upload);
+
+              return (
+                <Pressable
+                  key={upload.uploadId}
+                  onPress={() =>
+                    router.push(`/upload/${upload.uploadId}` as Href)
+                  }
+                  style={[
+                    styles.gridTile,
+                    { height: tileSize, width: tileSize },
+                    tone === 'danger' && styles.gridTileDanger,
+                  ]}
+                  testID={`profile.upload.${upload.uploadId}`}
+                >
+                  {upload.posterUrl ? (
+                    <Image
+                      source={{ uri: upload.posterUrl }}
+                      style={styles.gridImage}
+                    />
+                  ) : (
+                    <View style={styles.gridFallback}>
+                      <Text style={styles.gridFallbackText}>
+                        {getUploadStatusLabel(
+                          upload.status,
+                          upload.moderationStatus,
+                        )}
+                      </Text>
+                    </View>
+                  )}
+                  <View style={styles.tileOverlay}>
+                    <View
+                      style={[
+                        styles.tileDot,
+                        tone === 'default' && styles.tileDotDefault,
+                        tone === 'muted' && styles.tileDotMuted,
+                        tone === 'danger' && styles.tileDotDanger,
+                      ]}
+                    />
+                    <Text
+                      style={[
+                        styles.tileLabel,
+                        tone === 'muted' && styles.tileLabelMuted,
+                        tone === 'danger' && styles.tileLabelDanger,
+                      ]}
+                    >
+                      {getUploadStatusLabel(
+                        upload.status,
+                        upload.moderationStatus,
+                      )}
+                    </Text>
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        ) : null}
+      </ScrollView>
+      <BottomNav />
+    </SafeAreaView>
+  );
+}
+
+function QuickLink({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.quickLink,
+        pressed && styles.buttonPressed,
+      ]}
+      testID={`profile.quick-link.${label.toLowerCase().replaceAll(' ', '-')}`}
+    >
+      <Text style={styles.quickLinkText}>{label}</Text>
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+  screen: {
+    flex: 1,
+    backgroundColor: colors.background,
   },
-  appleButton: {
-    height: 52,
-    width: '100%',
+  content: {
+    gap: 16,
+    paddingHorizontal: 20,
+    paddingTop: 20,
+    paddingBottom: shape.tabBarHeight + 28,
   },
-  actionButtonDisabled: {
-    opacity: 0.6,
-  },
-  authActions: {
-    gap: 12,
-  },
-  avatar: {
+  iconButton: {
     alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: colors.surface1,
-    borderRadius: 64,
-    height: 128,
+    borderRadius: shape.pillRadius,
+    height: 36,
     justifyContent: 'center',
-    width: 128,
+    width: 36,
+  },
+  iconButtonPressed: {
+    opacity: 0.7,
+    transform: [{ scale: 0.96 }],
+  },
+  iconButtonText: {
+    color: colors.textPrimary,
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  hero: {
+    alignItems: 'center',
+    gap: 14,
+    paddingTop: 0,
+  },
+  avatarOuterRing: {
+    alignItems: 'center',
+    borderRadius: 48,
+    height: 96,
+    justifyContent: 'center',
+    width: 96,
+  },
+  avatarMiddleRing: {
+    alignItems: 'center',
+    borderRadius: 48,
+    height: 96,
+    justifyContent: 'center',
+    width: 96,
+  },
+  avatarShell: {
+    alignItems: 'center',
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorderStrong,
+    borderRadius: 48,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 96,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { height: 12, width: 0 },
+    shadowOpacity: 0.34,
+    shadowRadius: 28,
+    width: 96,
+  },
+  avatarImage: {
+    height: '100%',
+    width: '100%',
   },
   avatarText: {
     color: colors.textPrimary,
-    fontSize: 40,
+    fontSize: 32,
     fontWeight: '600',
   },
-  errorText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  emailActionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-  },
-  emailForm: {
-    gap: 12,
-  },
-  googleButton: {
-    alignSelf: 'stretch',
-    height: 52,
-    width: '100%',
-  },
-  helperText: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  identityCard: {
-    backgroundColor: colors.surface1,
-    borderRadius: 16,
-    gap: 8,
-    padding: 18,
-  },
-  identityCopy: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  identityLabel: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  input: {
-    backgroundColor: colors.surface2,
-    borderRadius: shape.buttonRadius,
-    color: colors.textPrimary,
-    fontSize: 16,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-  },
-  linkChip: {
-    backgroundColor: colors.surface1,
-    borderRadius: shape.buttonRadius,
-    color: colors.textPrimary,
-    overflow: 'hidden',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  pendingRow: {
+  heroCopy: {
     alignItems: 'center',
-    flexDirection: 'row',
-    gap: 12,
+    gap: 4,
   },
-  primaryActionButton: {
+  heroName: {
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '600',
+    letterSpacing: -0.3,
+  },
+  heroHandle: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    letterSpacing: 0.3,
+  },
+  heroBio: {
+    color: colors.textPrimary,
+    fontSize: 14,
+    lineHeight: 21,
+    maxWidth: 300,
+    opacity: 0.92,
+    textAlign: 'center',
+  },
+  statsRow: {
+    flexDirection: 'row',
+    gap: 28,
+    justifyContent: 'center',
+    paddingBottom: 2,
+    paddingTop: 0,
+  },
+  statCard: {
+    alignItems: 'center',
+    gap: 4,
+    minWidth: 74,
+    paddingVertical: 0,
+  },
+  statValue: {
+    color: colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '600',
+  },
+  statLabel: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  primaryButton: {
+    flex: 1,
     alignItems: 'center',
     backgroundColor: colors.textPrimary,
     borderRadius: shape.buttonRadius,
     justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    minHeight: 44,
+    paddingHorizontal: 16,
+    height: 44,
   },
-  primaryActionButtonText: {
+  primaryButtonText: {
     color: colors.background,
-    fontSize: 15,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  ghostButton: {
+    alignItems: 'center',
+    backgroundColor: colors.glassChip,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.buttonRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    minHeight: 44,
+    paddingHorizontal: 16,
+    height: 44,
+  },
+  ghostButtonText: {
+    color: colors.textPrimary,
+    fontSize: 14,
     fontWeight: '600',
   },
-  providerChip: {
-    backgroundColor: colors.surface2,
-    borderRadius: shape.buttonRadius,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
+  buttonPressed: {
+    opacity: 0.74,
+    transform: [{ scale: 0.98 }],
   },
-  providerChipText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  providerRow: {
+  linkRow: {
+    display: 'none',
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: 10,
   },
-  secondaryActionButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface2,
+  quickLink: {
+    borderColor: colors.glassBorder,
     borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 18,
-    paddingVertical: 14,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    backgroundColor: colors.surface1,
   },
-  secondaryActionButtonText: {
+  quickLinkText: {
     color: colors.textPrimary,
-    fontSize: 15,
+    fontSize: 13,
     fontWeight: '500',
   },
+  noticeCard: {
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 6,
+    padding: 18,
+  },
+  noticeTitle: {
+    color: colors.textPrimary,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  noticeCopy: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: 18,
+    borderBottomColor: colors.glassBorder,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingTop: 2,
+  },
+  tabButton: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    borderBottomColor: 'transparent',
+    borderBottomWidth: 1.5,
+    gap: 4,
+    minHeight: 44,
+    justifyContent: 'center',
+    flexDirection: 'row',
+    paddingHorizontal: 0,
+  },
+  tabButtonActive: {
+    borderBottomColor: colors.textPrimary,
+    backgroundColor: 'transparent',
+  },
+  tabIcon: {
+    color: colors.textSecondary,
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  tabText: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+  tabTextActive: {
+    color: colors.textPrimary,
+  },
+  messageCard: {
+    alignItems: 'center',
+    backgroundColor: colors.surface1,
+    borderRadius: 28,
+    gap: 10,
+    padding: 22,
+  },
+  messageTitle: {
+    color: colors.textPrimary,
+    fontSize: 20,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  messageBody: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    lineHeight: 21,
+    textAlign: 'center',
+  },
+  emptyState: {
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 10,
+  },
+  emptyVisual: {
+    alignItems: 'center',
+    height: 100,
+    justifyContent: 'center',
+    width: 100,
+  },
+  emptyVisualRing: {
+    position: 'absolute',
+    height: 100,
+    width: 100,
+    borderRadius: 50,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.08)',
+  },
+  emptyVisualCore: {
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+    borderColor: colors.glassBorderStrong,
+    borderRadius: 38,
+    borderStyle: 'dashed',
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 76,
+    justifyContent: 'center',
+    width: 76,
+  },
+  emptyVisualText: {
+    color: colors.textSecondary,
+    fontSize: 26,
+  },
+  emptyTitle: {
+    color: colors.textPrimary,
+    fontSize: 22,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  emptyCopy: {
+    color: colors.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    maxWidth: 300,
+    textAlign: 'center',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 12,
+  },
+  gridTile: {
+    backgroundColor: colors.surface1,
+    borderRadius: shape.circleRadius,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  gridTileDanger: {
+    borderColor: 'rgba(255,107,107,0.32)',
+    borderWidth: 1,
+  },
+  gridImage: {
+    height: '100%',
+    width: '100%',
+  },
+  gridFallback: {
+    flex: 1,
+    alignItems: 'center',
+    backgroundColor: colors.surface2,
+    justifyContent: 'center',
+    padding: 14,
+  },
+  gridFallbackText: {
+    color: colors.textSecondary,
+    fontSize: 14,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  tileOverlay: {
+    position: 'absolute',
+    left: 8,
+    right: 8,
+    bottom: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(9,9,11,0.72)',
+    borderColor: colors.glassBorder,
+    borderRadius: shape.buttonRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  tileDot: {
+    borderRadius: 4,
+    height: 8,
+    width: 8,
+  },
+  tileDotDefault: {
+    backgroundColor: colors.textPrimary,
+  },
+  tileDotMuted: {
+    backgroundColor: colors.textSecondary,
+  },
+  tileDotDanger: {
+    backgroundColor: colors.destructive,
+  },
+  tileLabel: {
+    color: colors.textPrimary,
+    flex: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 0.3,
+    textTransform: 'uppercase',
+  },
+  tileLabelMuted: {
+    color: colors.textSecondary,
+  },
+  tileLabelDanger: {
+    color: colors.destructive,
+  },
 });
-
-function getProviderLabel(provider: string) {
-  switch (provider) {
-    case 'apple':
-      return 'Apple';
-    case 'google':
-      return 'Google';
-    case 'password':
-      return 'Email';
-    default:
-      return provider;
-  }
-}

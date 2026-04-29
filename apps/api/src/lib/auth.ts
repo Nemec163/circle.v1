@@ -77,6 +77,50 @@ export async function requireSession(
   return session;
 }
 
+export async function resolveOptionalSession(
+  services: AppServices,
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
+  const token = getBearerToken(request);
+
+  if (!token) {
+    return { ok: true as const, session: null };
+  }
+
+  const session = await services.sessions.findByToken(token);
+
+  if (!session) {
+    reply
+      .status(401)
+      .send(
+        createErrorEnvelope(
+          'SESSION_INVALID',
+          'Session token is invalid or expired.',
+          undefined,
+          { requestId: getRequestId(request) },
+        ),
+      );
+    return { ok: false as const, session: null };
+  }
+
+  if (session.bannedAt) {
+    reply
+      .status(403)
+      .send(
+        createErrorEnvelope(
+          'SESSION_BANNED',
+          'This session has been banned.',
+          undefined,
+          { requestId: getRequestId(request) },
+        ),
+      );
+    return { ok: false as const, session: null };
+  }
+
+  return { ok: true as const, session };
+}
+
 export function requireAdmin(
   _services: AppServices,
   request: FastifyRequest,
