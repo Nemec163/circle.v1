@@ -171,7 +171,7 @@ jobs:
             esac
 
             case "$file" in
-              .github/workflows/dev-vps-deploy.yml|scripts/ci/create-eas-ios-local-credentials.mjs|apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*)
+              scripts/ci/create-eas-ios-local-credentials.mjs|apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*)
                 native_changed=true
                 ;;
             esac
@@ -220,6 +220,11 @@ jobs:
 
       - name: Publish QA update
         working-directory: apps/mobile
+        env:
+          APP_VARIANT: qa
+          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
+          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
         run: |
           set -euo pipefail
           eas update \
