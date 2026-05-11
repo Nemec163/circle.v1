@@ -76,6 +76,7 @@ await execFileAsync('openssl', [
 await execFileAsync('openssl', [
   'pkcs12',
   '-export',
+  '-legacy',
   '-inkey',
   privateKeyPath,
   '-in',
