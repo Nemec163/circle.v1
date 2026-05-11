@@ -273,7 +273,7 @@ jobs:
           chmod 600 "$key_path"
           echo "EXPO_ASC_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
-      - name: Inject QA submit profile
+      - name: Inject QA build and submit profile
         env:
           EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
@@ -307,6 +307,8 @@ jobs:
             --arg ascApiKeyPath "$EXPO_ASC_API_KEY_PATH" \
             --arg groups "$EXPO_TESTFLIGHT_GROUPS" \
             '
+              .build.qa.ios.credentialsSource = "local"
+              |
               .submit.qa.ios.ascAppId = $ascAppId
               | .submit.qa.ios.ascApiKeyId = $ascApiKeyId
               | .submit.qa.ios.ascApiKeyIssuerId = $ascApiKeyIssuerId
@@ -325,6 +327,15 @@ jobs:
             apps/mobile/eas.json > "$temp_file"
 
           mv "$temp_file" apps/mobile/eas.json
+
+      - name: Generate iOS QA signing credentials
+        env:
+          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          IOS_BUNDLE_IDENTIFIER: com.nmc.circle.qa
+          IOS_BUNDLE_NAME: Circle QA
+        run: node scripts/ci/create-eas-ios-local-credentials.mjs
 
       - name: Trigger iOS QA build and submit
         working-directory: apps/mobile
