@@ -1,7 +1,45 @@
-import { createRequire } from 'node:module';
-
-const require = createRequire(import.meta.url);
-const baseConfig = require('./app.json');
+const baseConfig = {
+  name: 'circle',
+  slug: 'circle-mobile',
+  version: '1.0.0',
+  scheme: 'circle',
+  orientation: 'portrait',
+  plugins: [
+    'expo-router',
+    'expo-secure-store',
+    'expo-font',
+    'expo-notifications',
+    [
+      'expo-camera',
+      {
+        cameraPermission:
+          'Allow circle to access your camera when you choose to record.',
+        microphonePermission:
+          'Allow circle to access your microphone when you choose to record.',
+        recordAudioAndroid: true,
+        barcodeScannerEnabled: false,
+      },
+    ],
+    'expo-video',
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+  extra: {
+    eas: {
+      projectId: '3e59c39b-99f2-4ff9-a7f7-588390cd9d6d',
+    },
+  },
+  ios: {
+    bundleIdentifier: 'com.nmc.circle',
+    infoPlist: {
+      ITSAppUsesNonExemptEncryption: false,
+    },
+  },
+  android: {
+    package: 'com.nmc.circle',
+  },
+};
 
 const appVariant = resolveAppVariant(process.env.APP_VARIANT);
 const apiBaseUrl =
@@ -17,14 +55,14 @@ const googleSignInPlugin = '@react-native-google-signin/google-signin';
 const googleIosUrlScheme =
   process.env.EXPO_PUBLIC_GOOGLE_IOS_URL_SCHEME?.trim() || '';
 const notificationsPlugin = 'expo-notifications';
-const basePlugins = baseConfig.expo.plugins ?? [];
-const baseExtra = baseConfig.expo.extra ?? {};
-const baseUpdates = baseConfig.expo.updates ?? {};
-const baseAppName = baseConfig.expo.name ?? 'circle';
-const baseScheme = baseConfig.expo.scheme ?? 'circle';
+const basePlugins = baseConfig.plugins ?? [];
+const baseExtra = baseConfig.extra ?? {};
+const baseUpdates = baseConfig.updates ?? {};
+const baseAppName = baseConfig.name ?? 'circle';
+const baseScheme = baseConfig.scheme ?? 'circle';
 const baseBundleIdentifier =
-  baseConfig.expo.ios?.bundleIdentifier ?? 'com.nmc.circle';
-const baseAndroidPackage = baseConfig.expo.android?.package ?? 'com.nmc.circle';
+  baseConfig.ios?.bundleIdentifier ?? 'com.nmc.circle';
+const baseAndroidPackage = baseConfig.android?.package ?? 'com.nmc.circle';
 
 assertRequiredReleaseConfig({
   appVariant,
@@ -36,43 +74,37 @@ const plugins = buildPlugins();
 
 export default {
   ...baseConfig,
-  expo: {
-    ...baseConfig.expo,
-    name: resolveAppName(baseAppName, appVariant),
-    runtimeVersion: {
-      policy: 'fingerprint',
-    },
-    scheme: resolveScheme(baseScheme, appVariant),
-    updates: {
-      ...baseUpdates,
-      ...(easProjectId
-        ? {
-            url: `https://u.expo.dev/${easProjectId}`,
-          }
-        : {}),
-    },
-    extra: {
-      ...baseExtra,
-      apiBaseUrl,
-      appVariant,
-      eas: {
-        ...(baseExtra.eas ?? {}),
-        ...(easProjectId ? { projectId: easProjectId } : {}),
-      },
-    },
-    ios: {
-      ...baseConfig.expo.ios,
-      bundleIdentifier: resolveBundleIdentifier(
-        baseBundleIdentifier,
-        appVariant,
-      ),
-    },
-    android: {
-      ...baseConfig.expo.android,
-      package: resolveAndroidPackage(baseAndroidPackage, appVariant),
-    },
-    plugins,
+  name: resolveAppName(baseAppName, appVariant),
+  runtimeVersion: {
+    policy: 'fingerprint',
   },
+  scheme: resolveScheme(baseScheme, appVariant),
+  updates: {
+    ...baseUpdates,
+    ...(easProjectId
+      ? {
+          url: `https://u.expo.dev/${easProjectId}`,
+        }
+      : {}),
+  },
+  extra: {
+    ...baseExtra,
+    apiBaseUrl,
+    appVariant,
+    eas: {
+      ...(baseExtra.eas ?? {}),
+      ...(easProjectId ? { projectId: easProjectId } : {}),
+    },
+  },
+  ios: {
+    ...baseConfig.ios,
+    bundleIdentifier: resolveBundleIdentifier(baseBundleIdentifier, appVariant),
+  },
+  android: {
+    ...baseConfig.android,
+    package: resolveAndroidPackage(baseAndroidPackage, appVariant),
+  },
+  plugins,
 };
 
 function assertRequiredReleaseConfig(options) {

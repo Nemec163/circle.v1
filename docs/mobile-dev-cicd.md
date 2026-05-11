@@ -99,8 +99,7 @@ JS-safe changes:
 
 Native-affecting changes:
 
-- `apps/mobile/app.config.ts`
-- `apps/mobile/app.json`
+- `apps/mobile/app.config.js`
 - `apps/mobile/eas.json`
 - `apps/mobile/package.json`
 - `apps/mobile/ios/**`
