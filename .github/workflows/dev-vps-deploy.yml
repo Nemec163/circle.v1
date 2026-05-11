@@ -276,6 +276,8 @@ jobs:
       - name: Inject QA submit profile
         env:
           EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
           EXPO_TESTFLIGHT_GROUPS: ${{ secrets.EXPO_TESTFLIGHT_GROUPS }}
         run: |
           set -euo pipefail
@@ -284,13 +286,31 @@ jobs:
             echo "EXPO_ASC_APP_ID is required for TestFlight auto-submit." >&2
             exit 1
           fi
+          if [ -z "${EXPO_ASC_API_KEY_PATH:-}" ]; then
+            echo "EXPO_ASC_API_KEY_PATH is required for TestFlight auto-submit." >&2
+            exit 1
+          fi
+          if [ -z "${EXPO_ASC_KEY_ID:-}" ]; then
+            echo "EXPO_ASC_KEY_ID is required for TestFlight auto-submit." >&2
+            exit 1
+          fi
+          if [ -z "${EXPO_ASC_ISSUER_ID:-}" ]; then
+            echo "EXPO_ASC_ISSUER_ID is required for TestFlight auto-submit." >&2
+            exit 1
+          fi
 
           temp_file="$(mktemp)"
           jq \
             --arg ascAppId "$EXPO_ASC_APP_ID" \
+            --arg ascApiKeyId "$EXPO_ASC_KEY_ID" \
+            --arg ascApiKeyIssuerId "$EXPO_ASC_ISSUER_ID" \
+            --arg ascApiKeyPath "$EXPO_ASC_API_KEY_PATH" \
             --arg groups "$EXPO_TESTFLIGHT_GROUPS" \
             '
               .submit.qa.ios.ascAppId = $ascAppId
+              | .submit.qa.ios.ascApiKeyId = $ascApiKeyId
+              | .submit.qa.ios.ascApiKeyIssuerId = $ascApiKeyIssuerId
+              | .submit.qa.ios.ascApiKeyPath = $ascApiKeyPath
               | if ($groups | length) > 0 then
                   .submit.qa.ios.groups = (
                     $groups
