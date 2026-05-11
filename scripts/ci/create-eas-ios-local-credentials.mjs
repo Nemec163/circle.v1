@@ -189,7 +189,7 @@ async function createCertificate() {
         type: 'certificates',
         attributes: {
           certificateType: 'IOS_DISTRIBUTION',
-          csrContent: Buffer.from(csrContent).toString('base64'),
+          csrContent,
         },
       },
     },
