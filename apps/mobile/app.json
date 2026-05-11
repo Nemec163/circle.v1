@@ -30,7 +30,7 @@
     },
     "ios": {
       "bundleIdentifier": "com.nmc.circle",
-      "buildNumber": "1",
+      "buildNumber": "2",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
