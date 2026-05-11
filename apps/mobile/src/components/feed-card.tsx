@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Constants from 'expo-constants';
 import {
   Image,
   ImageBackground,
+  PanResponder,
+  Platform,
   Pressable,
+  Share,
   StyleSheet,
   Text,
   View,
@@ -25,13 +28,29 @@ type FeedCardProps = {
   useFallbackPlayback: boolean;
 };
 
+type FeedReaction = 'liked' | 'disliked' | null;
+type SharePayload = {
+  message: string;
+  title: string;
+  url: string;
+};
+
 export function FeedCard({
   item,
   shouldPlay,
   shouldMountPlayer,
   useFallbackPlayback,
 }: FeedCardProps) {
-  const [liked, setLiked] = useState(false);
+  const [reaction, setReaction] = useState<FeedReaction>(null);
+  const [reactionHint, setReactionHint] = useState<FeedReaction>(null);
+  const [actionsOpen, setActionsOpen] = useState(false);
+  const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const reactionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const shareNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const { height, width } = useWindowDimensions();
   const source = useFallbackPlayback
     ? (item.fallbackPlaybackUrl ?? item.playbackUrl)
@@ -50,7 +69,109 @@ export function FeedCard({
   const caption = item.caption?.trim();
   const creatorName = item.creator.displayName ?? 'circle creator';
   const avatarLabel = creatorName.trim().charAt(0).toLowerCase() || 'c';
-  const localLikes = liked ? 1 : 0;
+
+  useEffect(() => {
+    return () => {
+      if (reactionHintTimeoutRef.current) {
+        clearTimeout(reactionHintTimeoutRef.current);
+      }
+      if (shareNoticeTimeoutRef.current) {
+        clearTimeout(shareNoticeTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const commitReaction = useCallback(
+    (nextReaction: Exclude<FeedReaction, null>) => {
+      setReaction((currentReaction) =>
+        currentReaction === nextReaction ? null : nextReaction,
+      );
+      setReactionHint(nextReaction);
+
+      if (reactionHintTimeoutRef.current) {
+        clearTimeout(reactionHintTimeoutRef.current);
+      }
+
+      reactionHintTimeoutRef.current = setTimeout(() => {
+        setReactionHint(null);
+      }, 850);
+    },
+    [],
+  );
+
+  const showShareNotice = useCallback((message: string) => {
+    setShareNotice(message);
+
+    if (shareNoticeTimeoutRef.current) {
+      clearTimeout(shareNoticeTimeoutRef.current);
+    }
+
+    shareNoticeTimeoutRef.current = setTimeout(() => {
+      setShareNotice(null);
+    }, 2600);
+  }, []);
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, gesture) =>
+          Math.abs(gesture.dx) > 28 &&
+          Math.abs(gesture.dx) > Math.abs(gesture.dy) * 1.25,
+        onPanResponderRelease: (_, gesture) => {
+          if (gesture.dx > 48) {
+            commitReaction('liked');
+            return;
+          }
+
+          if (gesture.dx < -48) {
+            commitReaction('disliked');
+          }
+        },
+        onPanResponderTerminationRequest: () => true,
+      }),
+    [commitReaction],
+  );
+
+  const shareCircle = useCallback(async () => {
+    const sharePayload: SharePayload = {
+      message: [
+        caption ? `"${caption}"` : 'Watch this Circle.',
+        item.playbackUrl,
+      ].join('\n'),
+      title: 'Circle',
+      url: item.playbackUrl,
+    };
+
+    if (Platform.OS === 'web') {
+      await shareCircleOnWeb(sharePayload, showShareNotice);
+      return;
+    }
+
+    try {
+      await Share.share(sharePayload);
+    } catch (error) {
+      showShareNotice(
+        error instanceof Error ? error.message : 'Share unavailable',
+      );
+    }
+  }, [caption, item.playbackUrl, showShareNotice]);
+
+  const openMoreActions = useCallback(() => {
+    setActionsOpen((current) => !current);
+  }, []);
+
+  const passCircle = useCallback(() => {
+    setActionsOpen(false);
+    commitReaction('disliked');
+  }, [commitReaction]);
+
+  const shareFromActions = useCallback(() => {
+    setActionsOpen(false);
+    void shareCircle();
+  }, [shareCircle]);
+
+  const reactionStatus =
+    reaction === 'liked' ? 'Liked' : reaction === 'disliked' ? 'Passed' : null;
 
   return (
     <View style={styles.card} testID="feed.card">
@@ -87,12 +208,58 @@ export function FeedCard({
               <Text style={styles.time}>{publishedAgo}</Text>
             </View>
           </View>
-          <View style={styles.morePill}>
-            <Icon name="more" />
+          <View style={styles.moreWrap}>
+            <Pressable
+              accessibilityLabel="Open circle actions"
+              accessibilityRole="button"
+              accessibilityState={{ expanded: actionsOpen }}
+              onPress={openMoreActions}
+              style={({ pressed }) => [
+                styles.morePill,
+                pressed && styles.pressed,
+              ]}
+              testID="feed.more"
+            >
+              <Icon name="more" />
+            </Pressable>
+            {actionsOpen ? (
+              <View style={styles.actionMenu} testID="feed.action-menu">
+                <Pressable
+                  accessibilityLabel="Share this circle"
+                  accessibilityRole="button"
+                  onPress={shareFromActions}
+                  style={({ pressed }) => [
+                    styles.actionMenuItem,
+                    pressed && styles.pressed,
+                  ]}
+                  testID="feed.action-share"
+                >
+                  <Icon name="share" size={17} />
+                  <Text style={styles.actionMenuText}>Share</Text>
+                </Pressable>
+                <Pressable
+                  accessibilityLabel={
+                    reaction === 'disliked' ? 'Undo pass' : 'Pass this circle'
+                  }
+                  accessibilityRole="button"
+                  onPress={passCircle}
+                  style={({ pressed }) => [
+                    styles.actionMenuItem,
+                    pressed && styles.pressed,
+                  ]}
+                  testID="feed.action-pass"
+                >
+                  <Icon name="thumbs_down" size={17} />
+                  <Text style={styles.actionMenuText}>
+                    {reaction === 'disliked' ? 'Undo pass' : 'Pass'}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
           </View>
         </View>
 
-        <View style={styles.mediaWrap}>
+        <View style={styles.mediaWrap} {...panResponder.panHandlers}>
           <CircleMediaFrame size={frameSize}>
             {item.posterUrl ? (
               <ImageBackground
@@ -119,34 +286,46 @@ export function FeedCard({
             )}
           </CircleMediaFrame>
 
-          <View style={[styles.actionRail, { right: railRight }]}>
-            <Pressable
-              accessibilityLabel={liked ? 'Unlike circle' : 'Like circle'}
-              accessibilityRole="button"
-              onPress={() => setLiked((current) => !current)}
-              style={({ pressed }) => [
-                styles.railButton,
-                liked && styles.railButtonActive,
-                pressed && styles.pressed,
+          {reactionHint ? (
+            <View
+              style={[
+                styles.reactionBadge,
+                reactionHint === 'disliked' && styles.reactionBadgeMuted,
               ]}
-              testID="feed.like"
             >
               <Icon
-                color={liked ? colors.recording : colors.textPrimary}
-                filled={liked}
-                name="heart"
+                color={colors.background}
+                filled
+                name={reactionHint === 'liked' ? 'heart' : 'thumbs_down'}
+                size={20}
               />
-              <Text style={styles.railLabel}>{localLikes}</Text>
-            </Pressable>
+              <Text style={styles.reactionBadgeText}>
+                {reactionHint === 'liked' ? 'Liked' : 'Passed'}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={[styles.actionRail, { right: railRight }]}>
             <View style={styles.railButton}>
               <Icon name="watch" />
               <Text style={styles.railLabel}>
                 {Math.max(1, Math.round(item.durationSeconds))}s
               </Text>
             </View>
-            <View style={styles.railButton}>
+            <Pressable
+              accessibilityLabel="Share circle"
+              accessibilityRole="button"
+              onPress={() => {
+                void shareCircle();
+              }}
+              style={({ pressed }) => [
+                styles.railButton,
+                pressed && styles.pressed,
+              ]}
+              testID="feed.share"
+            >
               <Icon name="share" />
-            </View>
+            </Pressable>
           </View>
         </View>
 
@@ -155,13 +334,53 @@ export function FeedCard({
         ) : (
           <GlassPill>
             <Text style={styles.captionFallback}>
-              Swipe for the next circle
+              {reactionStatus ?? 'Swipe right to like, left to pass'}
             </Text>
           </GlassPill>
         )}
+        {reactionStatus || shareNotice ? (
+          <View style={styles.statusRow}>
+            {reactionStatus ? (
+              <GlassPill>
+                <Text style={styles.statusText} testID="feed.reaction-state">
+                  {reactionStatus}
+                </Text>
+              </GlassPill>
+            ) : null}
+            {shareNotice ? (
+              <GlassPill>
+                <Text style={styles.statusText} testID="feed.share-state">
+                  {shareNotice}
+                </Text>
+              </GlassPill>
+            ) : null}
+          </View>
+        ) : null}
       </View>
     </View>
   );
+}
+
+async function shareCircleOnWeb(
+  sharePayload: SharePayload,
+  showShareNotice: (message: string) => void,
+) {
+  showShareNotice('Share link ready');
+
+  const webNavigator = globalThis.navigator as
+    | {
+        clipboard?: { writeText?: (text: string) => Promise<void> };
+      }
+    | undefined;
+
+  if (typeof webNavigator?.clipboard?.writeText === 'function') {
+    try {
+      await webNavigator.clipboard.writeText(sharePayload.message);
+      showShareNotice('Link copied');
+    } catch {
+      // The visible fallback is already shown.
+    }
+  }
 }
 
 function PlayableVideo({
@@ -175,12 +394,20 @@ function PlayableVideo({
 
   useEffect(() => {
     player.loop = true;
-    player.muted = false;
+    player.muted = true;
   }, [player]);
 
   useEffect(() => {
     if (shouldPlay) {
-      player.play();
+      const playAttempt = player.play() as unknown;
+
+      if (
+        playAttempt &&
+        typeof (playAttempt as Promise<void>).catch === 'function'
+      ) {
+        (playAttempt as Promise<void>).catch(() => undefined);
+      }
+
       return () => {
         player.pause();
       };
@@ -250,9 +477,12 @@ const styles = StyleSheet.create({
   },
   headerRow: {
     alignItems: 'center',
+    elevation: 24,
     flexDirection: 'row',
     justifyContent: 'space-between',
     marginBottom: 18,
+    position: 'relative',
+    zIndex: 24,
   },
   metaRow: {
     alignItems: 'center',
@@ -292,6 +522,11 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 13,
   },
+  moreWrap: {
+    alignItems: 'flex-end',
+    position: 'relative',
+    zIndex: 20,
+  },
   morePill: {
     alignItems: 'center',
     backgroundColor: colors.glassSheet,
@@ -301,6 +536,32 @@ const styles = StyleSheet.create({
     height: 36,
     justifyContent: 'center',
     width: 36,
+  },
+  actionMenu: {
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorderStrong,
+    borderRadius: shape.compactRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+    padding: 6,
+    position: 'absolute',
+    right: 0,
+    top: 44,
+    width: 136,
+    zIndex: 30,
+  },
+  actionMenuItem: {
+    alignItems: 'center',
+    borderRadius: shape.compactRadius,
+    flexDirection: 'row',
+    gap: 9,
+    minHeight: 38,
+    paddingHorizontal: 10,
+  },
+  actionMenuText: {
+    color: colors.textPrimary,
+    fontSize: 13,
+    fontWeight: '700',
   },
   mediaWrap: {
     alignItems: 'center',
@@ -339,9 +600,6 @@ const styles = StyleSheet.create({
     minWidth: 42,
     padding: 0,
   },
-  railButtonActive: {
-    backgroundColor: 'transparent',
-  },
   railLabel: {
     color: colors.textPrimary,
     fontSize: 11,
@@ -363,6 +621,41 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
     letterSpacing: 0.4,
+  },
+  statusRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
+    marginTop: 10,
+    minHeight: 28,
+  },
+  statusText: {
+    color: colors.textSecondary,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
+  reactionBadge: {
+    alignItems: 'center',
+    backgroundColor: colors.textPrimary,
+    borderRadius: shape.buttonRadius,
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    pointerEvents: 'none',
+    position: 'absolute',
+    top: '42%',
+  },
+  reactionBadgeMuted: {
+    backgroundColor: colors.surface3,
+  },
+  reactionBadgeText: {
+    color: colors.background,
+    fontSize: 14,
+    fontWeight: '700',
   },
   pressed: {
     opacity: 0.78,

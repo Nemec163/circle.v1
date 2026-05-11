@@ -9,14 +9,15 @@ import {
 import * as Device from 'expo-device';
 import { Link, type Href, useRouter } from 'expo-router';
 import {
+  ImageBackground,
   Modal,
   Platform,
-  ImageBackground,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -51,17 +52,21 @@ const FILTER_PRESETS: Array<{ key: FilterPresetKey; label: string }> = [
 ];
 
 const DURATION_PRESETS = [10, 15, 30] as const;
-const VIEWFINDER_SIZE = 320;
 const RECORD_PREVIEW_IMAGE =
   'https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?w=900&auto=format&fit=crop';
 
 export default function RecordScreen() {
   const router = useRouter();
   const cameraRef = useRef<CameraView | null>(null);
+  const countdownTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
   const recordingStartedAtRef = useRef<number | null>(null);
+  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const configQuery = useRuntimeConfig(true);
   const config = configQuery.data;
   const maxDurationSeconds = config?.recording.maxDurationSeconds ?? 30;
+  const defaultCountdownSeconds = config?.recording.countdownSeconds ?? 3;
   const lastUploadId = useMobileShellStore((state) => state.lastUploadId);
   const recordingDraft = useMobileShellStore((state) => state.recordingDraft);
   const clearRecordingDraftState = useMobileShellStore(
@@ -82,10 +87,16 @@ export default function RecordScreen() {
   const [facing, setFacing] = useState<CameraType>('front');
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
+  const [countdownSeconds, setCountdownSeconds] = useState(
+    defaultCountdownSeconds,
+  );
+  const [countdownRemaining, setCountdownRemaining] = useState(0);
+  const [torchEnabled, setTorchEnabled] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordingState, setRecordingState] = useState<
     'idle' | 'recording' | 'stopping'
   >('idle');
+  const recordingStateRef = useRef(recordingState);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [composeOpen, setComposeOpen] = useState(false);
   const [caption, setCaption] = useState('');
@@ -99,6 +110,7 @@ export default function RecordScreen() {
     getPreferredDuration(durationOptions, maxDurationSeconds),
   );
   const isRecording = recordingState !== 'idle';
+  const isCountingDown = countdownRemaining > 0;
   const canShowCamera = permissionsReady && cameraAvailable !== false;
   const effectiveDurationSeconds = Math.min(
     selectedDuration,
@@ -109,6 +121,18 @@ export default function RecordScreen() {
     1,
   );
   const timeLabel = formatRecordClock(elapsedMs, effectiveDurationSeconds);
+  const viewfinderSize = Math.min(
+    Math.max(windowWidth - 72, 248),
+    360,
+    Math.max(windowHeight * 0.38, 260),
+  );
+  const viewfinderShellSize = viewfinderSize + 28;
+
+  useEffect(() => {
+    setCountdownSeconds((current) =>
+      current === 0 ? 0 : Math.min(current, defaultCountdownSeconds || 3),
+    );
+  }, [defaultCountdownSeconds]);
 
   useEffect(() => {
     setSelectedDuration((current) => {
@@ -127,12 +151,26 @@ export default function RecordScreen() {
   }, [composeOpen, recordingDraft]);
 
   useEffect(() => {
+    recordingStateRef.current = recordingState;
+  }, [recordingState]);
+
+  useEffect(() => {
     return () => {
-      if (recordingState !== 'idle') {
+      if (countdownTimeoutRef.current) {
+        clearTimeout(countdownTimeoutRef.current);
+      }
+
+      if (recordingStateRef.current !== 'idle') {
         cameraRef.current?.stopRecording();
       }
     };
-  }, [recordingState]);
+  }, []);
+
+  useEffect(() => {
+    if (facing !== 'back') {
+      setTorchEnabled(false);
+    }
+  }, [facing]);
 
   useEffect(() => {
     if (recordingState !== 'recording') {
@@ -158,6 +196,7 @@ export default function RecordScreen() {
     if (!permissionsReady) {
       setCameraAvailable(null);
       setCameraReady(false);
+      setTorchEnabled(false);
       return;
     }
 
@@ -257,19 +296,44 @@ export default function RecordScreen() {
         </View>
 
         <View style={styles.viewfinderWrap}>
-          <View style={styles.viewfinderShell}>
-            <View style={styles.viewfinderRing} />
+          <View
+            style={[
+              styles.viewfinderShell,
+              { height: viewfinderShellSize, width: viewfinderShellSize },
+            ]}
+          >
+            <View
+              style={[
+                styles.viewfinderRing,
+                {
+                  borderRadius: (viewfinderSize + 20) / 2,
+                  height: viewfinderSize + 20,
+                  width: viewfinderSize + 20,
+                },
+              ]}
+            />
             <View
               style={[
                 styles.viewfinderProgressRing,
                 isRecording && styles.viewfinderProgressRingRecording,
+                {
+                  borderRadius: (viewfinderSize + 10) / 2,
+                  height: viewfinderSize + 10,
+                  width: viewfinderSize + 10,
+                },
                 { opacity: Math.max(recordProgress, 0.18) },
               ]}
             />
-            <View style={styles.viewfinderClip}>
+            <View
+              style={[
+                styles.viewfinderClip,
+                { height: viewfinderSize, width: viewfinderSize },
+              ]}
+            >
               {canShowCamera ? (
                 <CameraView
                   ref={cameraRef}
+                  enableTorch={torchEnabled && facing === 'back'}
                   facing={facing}
                   mirror={facing === 'front'}
                   mode="video"
@@ -290,16 +354,13 @@ export default function RecordScreen() {
                   style={styles.placeholderPreview}
                 >
                   <View
-                    pointerEvents="none"
-                    style={styles.placeholderTextureA}
+                    style={[styles.placeholderTextureA, styles.nonInteractive]}
                   />
                   <View
-                    pointerEvents="none"
-                    style={styles.placeholderTextureB}
+                    style={[styles.placeholderTextureB, styles.nonInteractive]}
                   />
                   <View
-                    pointerEvents="none"
-                    style={styles.placeholderTextureC}
+                    style={[styles.placeholderTextureC, styles.nonInteractive]}
                   />
                   {!permissionsReady ? (
                     <View style={styles.placeholderCenter}>
@@ -324,10 +385,10 @@ export default function RecordScreen() {
                 </ImageBackground>
               )}
               <View
-                pointerEvents="none"
                 style={[
                   styles.previewOverlay,
                   selectedPreset !== 'none' && styles.previewOverlayActive,
+                  styles.nonInteractive,
                 ]}
               />
               {selectedPreset !== 'none' ? (
@@ -337,6 +398,11 @@ export default function RecordScreen() {
                       (preset) => preset.key === selectedPreset,
                     )?.label ?? 'Preset'}
                   </Text>
+                </View>
+              ) : null}
+              {isCountingDown ? (
+                <View style={[styles.countdownOverlay, styles.nonInteractive]}>
+                  <Text style={styles.countdownText}>{countdownRemaining}</Text>
                 </View>
               ) : null}
             </View>
@@ -356,12 +422,58 @@ export default function RecordScreen() {
           >
             <Icon name="cameraswitch" size={23} />
           </Pressable>
-          <View style={styles.toolButtonMuted}>
-            <Icon name="bolt" size={23} />
-          </View>
-          <View style={styles.toolButtonMuted}>
-            <Icon name="timer" size={23} />
-          </View>
+          <Pressable
+            accessibilityHint="Toggles the rear camera torch."
+            accessibilityLabel={
+              torchEnabled ? 'Turn flash off' : 'Turn flash on'
+            }
+            accessibilityRole="button"
+            disabled={!permissionsReady || isRecording}
+            onPress={toggleTorch}
+            style={[
+              styles.toolButton,
+              torchEnabled && styles.toolButtonActive,
+              (!permissionsReady || isRecording) && styles.toolButtonDisabled,
+            ]}
+            testID="record.toggle-flash"
+          >
+            <Icon
+              color={torchEnabled ? colors.background : colors.textPrimary}
+              name="bolt"
+              size={23}
+            />
+          </Pressable>
+          <Pressable
+            accessibilityHint="Cycles the recording countdown timer."
+            accessibilityLabel={`Recording timer ${
+              countdownSeconds === 0 ? 'off' : `${countdownSeconds} seconds`
+            }`}
+            accessibilityRole="button"
+            disabled={isRecording}
+            onPress={cycleCountdown}
+            style={[
+              styles.toolButton,
+              countdownSeconds > 0 && styles.toolButtonActive,
+              isRecording && styles.toolButtonDisabled,
+            ]}
+            testID="record.toggle-timer"
+          >
+            <Icon
+              color={
+                countdownSeconds > 0 ? colors.background : colors.textPrimary
+              }
+              name="timer"
+              size={21}
+            />
+            <Text
+              style={[
+                styles.toolBadgeText,
+                countdownSeconds > 0 && styles.toolBadgeTextActive,
+              ]}
+            >
+              {countdownSeconds === 0 ? 'off' : countdownSeconds}
+            </Text>
+          </Pressable>
           <Pressable
             accessibilityHint="Opens the compose sheet for caption and local look notes."
             accessibilityLabel="Open compose sheet"
@@ -435,6 +547,7 @@ export default function RecordScreen() {
             }
             accessibilityRole="button"
             disabled={
+              isCountingDown ||
               recordingState === 'stopping' ||
               (!isRecording && permissionsReady && !cameraReady)
             }
@@ -444,13 +557,15 @@ export default function RecordScreen() {
                 return;
               }
 
-              void startRecording();
+              void beginRecording();
             }}
             style={[
               styles.shutterButton,
               isRecording && styles.shutterButtonRecording,
+              isCountingDown && styles.shutterButtonCountdown,
               (recordingState === 'stopping' ||
-                (!isRecording && !cameraReady)) &&
+                isCountingDown ||
+                (!isRecording && permissionsReady && !cameraReady)) &&
                 styles.shutterButtonDisabled,
             ]}
             testID="record.shutter"
@@ -459,6 +574,7 @@ export default function RecordScreen() {
               style={[
                 styles.shutterInner,
                 isRecording && styles.shutterInnerRecording,
+                isCountingDown && styles.shutterInnerCountdown,
               ]}
             />
           </Pressable>
@@ -497,8 +613,7 @@ export default function RecordScreen() {
         <View style={styles.infoCard}>
           <Text style={styles.infoTitle}>Device capture</Text>
           <Text style={styles.infoBody}>
-            Max {maxDurationSeconds}s. Countdown{' '}
-            {config?.recording.countdownSeconds ?? 3}
+            Max {maxDurationSeconds}s. Countdown {countdownSeconds}
             s. Your recording stays on this device until you publish it.
           </Text>
           <Text style={styles.infoBody}>
@@ -861,6 +976,40 @@ export default function RecordScreen() {
     }
   }
 
+  async function beginRecording() {
+    if (permissionState !== 'ready') {
+      await requestRecordPermissions();
+      return;
+    }
+
+    if (countdownSeconds <= 0) {
+      await startRecording();
+      return;
+    }
+
+    if (isCountingDown || recordingState !== 'idle') {
+      return;
+    }
+
+    setRecordError(null);
+    setElapsedMs(0);
+    runCountdown(countdownSeconds);
+  }
+
+  function runCountdown(remaining: number) {
+    setCountdownRemaining(remaining);
+
+    if (remaining <= 0) {
+      countdownTimeoutRef.current = null;
+      void startRecording();
+      return;
+    }
+
+    countdownTimeoutRef.current = setTimeout(() => {
+      runCountdown(remaining - 1);
+    }, 1000);
+  }
+
   function stopRecording() {
     if (!cameraRef.current || recordingState !== 'recording') {
       return;
@@ -873,6 +1022,34 @@ export default function RecordScreen() {
   function discardRecordingDraft() {
     clearRecordingDraftState();
     void recordingDraftStorage.clearDraft();
+  }
+
+  function cycleCountdown() {
+    setCountdownSeconds((current) => {
+      if (current === 0) {
+        return defaultCountdownSeconds || 3;
+      }
+
+      if (current <= 3) {
+        return 10;
+      }
+
+      return 0;
+    });
+  }
+
+  function toggleTorch() {
+    if (!permissionsReady || isRecording) {
+      return;
+    }
+
+    if (facing !== 'back') {
+      setFacing('back');
+      setTorchEnabled(true);
+      return;
+    }
+
+    setTorchEnabled((current) => !current);
   }
 }
 
@@ -1053,25 +1230,17 @@ const styles = StyleSheet.create({
   },
   viewfinderShell: {
     alignItems: 'center',
-    height: VIEWFINDER_SIZE + 28,
     justifyContent: 'center',
-    width: VIEWFINDER_SIZE + 28,
   },
   viewfinderRing: {
     borderColor: 'rgba(255,255,255,0.24)',
-    borderRadius: (VIEWFINDER_SIZE + 20) / 2,
     borderWidth: 1,
-    height: VIEWFINDER_SIZE + 20,
     position: 'absolute',
-    width: VIEWFINDER_SIZE + 20,
   },
   viewfinderProgressRing: {
     borderColor: 'rgba(255,255,255,0.72)',
-    borderRadius: (VIEWFINDER_SIZE + 10) / 2,
     borderWidth: 2,
-    height: VIEWFINDER_SIZE + 10,
     position: 'absolute',
-    width: VIEWFINDER_SIZE + 10,
   },
   viewfinderProgressRingRecording: {
     borderColor: colors.recording,
@@ -1081,9 +1250,7 @@ const styles = StyleSheet.create({
     borderColor: colors.glassBorderStrong,
     borderRadius: shape.circleRadius,
     borderWidth: StyleSheet.hairlineWidth,
-    height: VIEWFINDER_SIZE,
     overflow: 'hidden',
-    width: VIEWFINDER_SIZE,
     shadowColor: '#000',
     shadowOffset: { height: 30, width: 0 },
     shadowOpacity: 0.6,
@@ -1158,6 +1325,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '700',
   },
+  nonInteractive: {
+    pointerEvents: 'none',
+  },
   previewOverlay: {
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
@@ -1179,12 +1349,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  countdownOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    backgroundColor: 'rgba(0,0,0,0.32)',
+    justifyContent: 'center',
+  },
+  countdownText: {
+    color: colors.textPrimary,
+    fontSize: 72,
+    fontVariant: ['tabular-nums'],
+    fontWeight: '700',
+  },
   toolsRow: {
     flexDirection: 'column',
-    gap: 16,
+    gap: 12,
     position: 'absolute',
-    right: 12,
-    top: 224,
+    right: 10,
+    top: 210,
     zIndex: 30,
   },
   toolButton: {
@@ -1198,26 +1380,23 @@ const styles = StyleSheet.create({
     minWidth: 44,
     width: 44,
   },
-  toolButtonMuted: {
-    alignItems: 'center',
-    backgroundColor: colors.glassNav,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.circleRadius,
-    height: 44,
-    justifyContent: 'center',
-    minWidth: 44,
-    opacity: 0.5,
-    width: 44,
+  toolButtonActive: {
+    backgroundColor: colors.textPrimary,
+    borderColor: colors.textPrimary,
   },
   toolButtonDisabled: {
     opacity: 0.45,
   },
-  toolLabel: {
+  toolBadgeText: {
+    bottom: 4,
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
-    textAlign: 'center',
+    fontSize: 8,
+    fontWeight: '700',
+    position: 'absolute',
+    textTransform: 'uppercase',
+  },
+  toolBadgeTextActive: {
+    color: colors.background,
   },
   durationRow: {
     flexDirection: 'row',
@@ -1289,6 +1468,9 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderColor: colors.textPrimary,
   },
+  shutterButtonCountdown: {
+    borderColor: colors.textSecondary,
+  },
   shutterButtonDisabled: {
     opacity: 0.55,
   },
@@ -1303,6 +1485,9 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     height: 28,
     width: 28,
+  },
+  shutterInnerCountdown: {
+    opacity: 0.72,
   },
   statusStrip: {
     flexDirection: 'row',

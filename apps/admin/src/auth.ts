@@ -21,7 +21,7 @@ type AdminSessionPayload = {
 export function isStubAuthEnabled(): boolean {
   return (
     process.env.ADMIN_AUTH_MODE === 'stub' &&
-    isLocalDevelopmentAdminSurface() &&
+    isStubAuthSurfaceAllowed() &&
     hasSafeAdminSessionSecret()
   );
 }
@@ -206,6 +206,14 @@ export async function getAdminSession() {
 
 function getAdminSessionSecret() {
   return process.env.ADMIN_SESSION_SECRET?.trim() ?? '';
+}
+
+function isStubAuthSurfaceAllowed() {
+  if (process.env.ADMIN_ALLOW_PUBLIC_STUB_AUTH === 'true') {
+    return true;
+  }
+
+  return isLocalDevelopmentAdminSurface();
 }
 
 function isLocalDevelopmentAdminSurface() {

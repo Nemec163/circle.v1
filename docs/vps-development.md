@@ -46,7 +46,7 @@ If you want real Mux uploads instead of the stub upload provider, you also need 
    - replace `VPS_PUBLIC_ADMIN_BASE_URL` with the VPS IP or DNS name for admin
    - keep `ADMIN_API_BASE_URL=http://api:3001` unless you rename the API service inside Compose
    - set `ADMIN_SESSION_SECRET` to a unique 32+ character secret
-   - for any internet-exposed VPS, set `ADMIN_AUTH_MODE=oauth`; do not leave public admin on `stub`
+   - for any internet-exposed VPS, set `ADMIN_AUTH_MODE=oauth`; if you temporarily keep `ADMIN_AUTH_MODE=stub` for dev, require a Caddy `basicauth` gate and set `ADMIN_ALLOW_PUBLIC_STUB_AUTH=true`
    - keep `NODE_ENV=development` if you want stub uploads without Mux while preserving the app's honest empty-feed behavior
    - optionally set `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, and `MUX_WEBHOOK_SECRET` if this VPS should exercise the real upload path
 

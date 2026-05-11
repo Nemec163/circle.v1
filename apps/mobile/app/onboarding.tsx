@@ -81,23 +81,25 @@ export default function OnboardingScreen() {
           <Text style={styles.body}>{step.body}</Text>
         </View>
 
-        <Pressable
-          onPress={() => {
-            if (isLastStep) {
-              void finish();
-              return;
-            }
+        <View style={styles.ctaWrap}>
+          <Pressable
+            onPress={() => {
+              if (isLastStep) {
+                void finish();
+                return;
+              }
 
-            setStepIndex((current) => current + 1);
-          }}
-          style={[
-            styles.primaryButton,
-            step.accent === 'recording' && styles.primaryButtonRecording,
-          ]}
-          testID="onboarding.primary-action"
-        >
-          <Text style={styles.primaryButtonText}>{step.cta}</Text>
-        </Pressable>
+              setStepIndex((current) => current + 1);
+            }}
+            style={[
+              styles.primaryButton,
+              step.accent === 'recording' && styles.primaryButtonRecording,
+            ]}
+            testID="onboarding.primary-action"
+          >
+            <Text style={styles.primaryButtonText}>{step.cta}</Text>
+          </Pressable>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -234,7 +236,11 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 16,
     lineHeight: 24,
+    marginBottom: 4,
     textAlign: 'left',
+  },
+  ctaWrap: {
+    paddingTop: 22,
   },
   primaryButton: {
     borderRadius: shape.buttonRadius,

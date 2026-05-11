@@ -28,6 +28,7 @@ dist/
 build/
 coverage/
 test-results/
+output/
 .next/
 out/
 *.tsbuildinfo

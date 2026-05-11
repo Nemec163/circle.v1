@@ -149,30 +149,15 @@ export default function ProfileScreen() {
             </Text>
           </Pressable>
           <Pressable
-            onPress={() => router.push('/record')}
+            onPress={() => router.push('/uploads')}
             style={({ pressed }) => [
               styles.ghostButton,
               pressed && styles.buttonPressed,
             ]}
-            testID="profile.new-circle"
+            testID="profile.uploads"
           >
-            <Text style={styles.ghostButtonText}>New</Text>
+            <Text style={styles.ghostButtonText}>Uploads</Text>
           </Pressable>
-        </View>
-
-        <View style={styles.linkRow}>
-          <QuickLink
-            label="Notifications"
-            onPress={() => router.push('/notifications')}
-          />
-          <QuickLink label="Search" onPress={() => router.push('/search')} />
-          <QuickLink
-            label="Settings"
-            onPress={() => router.push('/settings')}
-          />
-          {!sessionUser ? (
-            <QuickLink label="Auth" onPress={() => router.push('/auth')} />
-          ) : null}
         </View>
 
         {isShowingLocalRecovery ? (
@@ -308,23 +293,6 @@ export default function ProfileScreen() {
       </ScrollView>
       <BottomNav />
     </SafeAreaView>
-  );
-}
-
-function QuickLink({ label, onPress }: { label: string; onPress: () => void }) {
-  return (
-    <Pressable
-      accessibilityLabel={label}
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [
-        styles.quickLink,
-        pressed && styles.buttonPressed,
-      ]}
-      testID={`profile.quick-link.${label.toLowerCase().replaceAll(' ', '-')}`}
-    >
-      <Text style={styles.quickLinkText}>{label}</Text>
-    </Pressable>
   );
 }
 
@@ -483,25 +451,6 @@ const styles = StyleSheet.create({
   buttonPressed: {
     opacity: 0.74,
     transform: [{ scale: 0.98 }],
-  },
-  linkRow: {
-    display: 'none',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  quickLink: {
-    borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    backgroundColor: colors.surface1,
-  },
-  quickLinkText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
   },
   noticeCard: {
     backgroundColor: colors.surface1,

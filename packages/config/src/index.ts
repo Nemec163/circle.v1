@@ -177,6 +177,7 @@ export const adminEnvSchema = z.object({
     .default('http://localhost:3001'),
   ADMIN_AUTH_MODE: z.enum(['stub', 'oauth']).default('stub'),
   ADMIN_AUTH_PASSWORD: z.string().default('change-me'),
+  ADMIN_ALLOW_PUBLIC_STUB_AUTH: booleanish(false),
   ADMIN_PUBLIC_BASE_URL: z
     .string()
     .url()

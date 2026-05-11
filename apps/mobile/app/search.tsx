@@ -57,8 +57,24 @@ export default function SearchScreen() {
     query,
     uploadItems: uploadsQuery.data?.items ?? [],
   });
+  const normalizedQuery = normalizeSearchQuery(query);
+  const visibleUploadStateRows = uploadStateRows.filter((item) => {
+    if (!normalizedQuery) {
+      return true;
+    }
+
+    return normalizeSearchQuery(`${item.title} ${item.subtitle}`).includes(
+      normalizedQuery,
+    );
+  });
   const isLoading = uploadsQuery.isLoading;
   const hasError = !uploadsQuery.data && uploadsQuery.isError;
+  const hasNoMatches =
+    Boolean(normalizedQuery) &&
+    !isLoading &&
+    !hasError &&
+    visibleUploadStateRows.length === 0 &&
+    results.circles.length === 0;
 
   return (
     <SafeAreaView
@@ -120,7 +136,7 @@ export default function SearchScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionLabel}>Upload states</Text>
-          {uploadStateRows.map((item) => (
+          {visibleUploadStateRows.map((item) => (
             <Pressable
               key={item.title}
               onPress={() => router.push(item.href)}
@@ -211,8 +227,8 @@ export default function SearchScreen() {
             </Pressable>
           ))}
 
-          {!isLoading && !hasError && results.circles.length === 0 ? (
-            <View style={[styles.messageCard, styles.hiddenMessage]}>
+          {hasNoMatches ? (
+            <View style={styles.messageCard}>
               <Text style={styles.messageTitle}>No local matches</Text>
               <Text style={styles.messageBody}>
                 Try a feed caption, creator, or upload state like
@@ -222,21 +238,15 @@ export default function SearchScreen() {
             </View>
           ) : null}
         </View>
-
-        <View style={styles.scopeCard}>
-          <Text style={styles.sectionLabel}>Scope</Text>
-          <Text style={styles.scopeTitle}>Local only</Text>
-          <Text style={styles.scopeBody}>
-            Search uses the current feed queue plus this session&apos;s upload
-            history until a real backend search exists. It does not imply people
-            search, ranking, or global lookup.
-          </Text>
-        </View>
       </ScrollView>
 
       <BottomNav />
     </SafeAreaView>
   );
+}
+
+function normalizeSearchQuery(value: string) {
+  return value.trim().toLowerCase();
 }
 
 const styles = StyleSheet.create({
@@ -405,9 +415,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     paddingVertical: 22,
   },
-  hiddenMessage: {
-    display: 'none',
-  },
   messageTitle: {
     color: colors.textPrimary,
     fontSize: 20,
@@ -417,25 +424,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 15,
     lineHeight: 22,
-  },
-  scopeCard: {
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: 'transparent',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-  },
-  scopeTitle: {
-    color: colors.textPrimary,
-    fontSize: 23,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  scopeBody: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center',
   },
   buttonPressed: {
     opacity: 0.72,

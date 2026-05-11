@@ -30,8 +30,17 @@ export default function NotificationsScreen() {
   const markRead = useMarkNotificationRead();
   const registerPushToken = useRegisterPushToken();
   const inboxItems = notificationsQuery.data?.items ?? [];
+  const unreadItems = inboxItems.filter((item) => !item.readAt);
   const inboxGroups = buildNotificationInboxGroups(inboxItems);
   const summary = getNotificationInboxSummary(inboxItems);
+
+  async function handleMarkAllRead() {
+    await Promise.all(
+      unreadItems.map((item) =>
+        markRead.mutateAsync(item.id).catch(() => null),
+      ),
+    );
+  }
 
   async function handleOpenNotification(
     notificationId: string,
@@ -67,14 +76,21 @@ export default function NotificationsScreen() {
           </Pressable>
         }
         right={
-          <Pressable
-            accessibilityLabel="Mark all notifications read"
-            accessibilityRole="button"
-            onPress={() => undefined}
-            style={styles.doneButton}
-          >
-            <Icon name="done_all" size={22} />
-          </Pressable>
+          unreadItems.length > 0 ? (
+            <Pressable
+              accessibilityLabel="Mark all notifications read"
+              accessibilityRole="button"
+              disabled={markRead.isPending}
+              onPress={() => void handleMarkAllRead()}
+              style={[
+                styles.doneButton,
+                markRead.isPending && styles.disabledButton,
+              ]}
+              testID="notifications.mark-all-read"
+            >
+              <Icon name="done_all" size={22} />
+            </Pressable>
+          ) : null
         }
         title="Activity"
       />

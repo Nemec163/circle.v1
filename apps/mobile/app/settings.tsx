@@ -13,6 +13,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors } from '@circle/design-tokens';
 
+import { Icon } from '../src/components/mobile-chrome';
 import { mobileApiClient } from '../src/lib/circle-api-client';
 import { clearLocalSessionState } from '../src/lib/clear-local-session-state';
 import { getProviderSummary } from '../src/lib/profile-presentation';
@@ -68,15 +69,6 @@ export default function SettingsScreen() {
           <View style={styles.topSpacer} />
         </View>
 
-        <View style={styles.hero}>
-          <Text style={styles.eyebrow}>Settings</Text>
-          <Text style={styles.title}>Keep it simple</Text>
-          <Text style={styles.description}>
-            Support, recovery, and account controls belong here without crowding
-            the tab bar or weakening the required sign-in path.
-          </Text>
-        </View>
-
         <View style={styles.group}>
           <Pressable
             onPress={() => router.push('/auth' as Href)}
@@ -84,7 +76,7 @@ export default function SettingsScreen() {
             testID="settings.claim-session"
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>◎</Text>
+              <Icon color={colors.textPrimary} name="profile" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>
@@ -96,7 +88,7 @@ export default function SettingsScreen() {
                   : 'Profile required'}
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
 
           <Pressable
@@ -105,7 +97,11 @@ export default function SettingsScreen() {
             testID="settings.upload-recovery"
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>◌</Text>
+              <Icon
+                color={colors.textPrimary}
+                name="hourglass_empty"
+                size={18}
+              />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Upload recovery</Text>
@@ -113,7 +109,7 @@ export default function SettingsScreen() {
                 Reopen publishing, review, and rejection states.
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
 
           <Pressable
@@ -122,7 +118,7 @@ export default function SettingsScreen() {
             testID="settings.notifications"
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>◔</Text>
+              <Icon color={colors.textPrimary} name="notifications" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Notifications</Text>
@@ -130,7 +126,7 @@ export default function SettingsScreen() {
                 Review activity and moderation updates.
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
         </View>
 
@@ -144,13 +140,13 @@ export default function SettingsScreen() {
             style={styles.row}
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>?</Text>
+              <Icon color={colors.textPrimary} name="help_outline" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Support</Text>
               <Text style={styles.rowSub}>{supportEmail}</Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
 
           <Pressable
@@ -158,7 +154,7 @@ export default function SettingsScreen() {
             style={styles.row}
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>p</Text>
+              <Icon color={colors.textPrimary} name="lock" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Privacy policy</Text>
@@ -166,7 +162,7 @@ export default function SettingsScreen() {
                 Data use, deletion scope, and privacy requests.
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
 
           <Pressable
@@ -174,7 +170,7 @@ export default function SettingsScreen() {
             style={styles.row}
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>t</Text>
+              <Icon color={colors.textPrimary} name="file_text" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Terms of service</Text>
@@ -182,7 +178,7 @@ export default function SettingsScreen() {
                 The rules for using Circle during beta.
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
 
           <Pressable
@@ -192,7 +188,7 @@ export default function SettingsScreen() {
             style={styles.row}
           >
             <View style={styles.rowIcon}>
-              <Text style={styles.rowIconText}>!</Text>
+              <Icon color={colors.textPrimary} name="shield" size={18} />
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Community guidelines</Text>
@@ -200,7 +196,7 @@ export default function SettingsScreen() {
                 What is allowed in public circles and moderation review.
               </Text>
             </View>
-            <Text style={styles.rowTrail}>›</Text>
+            <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
         </View>
 
@@ -287,27 +283,6 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '500',
   },
-  hero: {
-    gap: 10,
-    paddingTop: 8,
-  },
-  eyebrow: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  title: {
-    color: colors.textPrimary,
-    fontSize: 32,
-    fontWeight: '600',
-    letterSpacing: -0.5,
-  },
-  description: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
-  },
   group: {
     backgroundColor: colors.surface1,
     borderColor: 'rgba(255,255,255,0.08)',
@@ -332,10 +307,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 32,
   },
-  rowIconText: {
-    color: colors.textPrimary,
-    fontSize: 16,
-  },
   rowMain: {
     flex: 1,
     gap: 2,
@@ -349,10 +320,6 @@ const styles = StyleSheet.create({
     color: colors.textSecondary,
     fontSize: 13,
     lineHeight: 18,
-  },
-  rowTrail: {
-    color: colors.textMuted,
-    fontSize: 20,
   },
   card: {
     borderRadius: 24,

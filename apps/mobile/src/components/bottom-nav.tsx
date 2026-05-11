@@ -1,5 +1,7 @@
+import Feather from '@expo/vector-icons/Feather';
 import { usePathname, useRouter } from 'expo-router';
-import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import type { ComponentProps } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
@@ -8,13 +10,24 @@ import {
   mobileTabItems,
   resolveActiveMobileTab,
 } from '../lib/mobile-tab-routes';
-import { Icon } from './mobile-chrome';
+
+type TabIconName = (typeof mobileTabItems)[number]['icon'];
+
+const tabIconNames: Record<
+  TabIconName,
+  ComponentProps<typeof Feather>['name']
+> = {
+  add: 'plus',
+  home: 'home',
+  notifications: 'bell',
+  profile: 'user',
+  search: 'search',
+};
 
 export function BottomNav() {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
   const activeTab = resolveActiveMobileTab(pathname);
 
   function handleTabPress(item: (typeof mobileTabItems)[number]) {
@@ -41,24 +54,8 @@ export function BottomNav() {
     }
   }
 
-  function handleBarTouch(pageX: number) {
-    const index = Math.min(
-      mobileTabItems.length - 1,
-      Math.max(
-        0,
-        Math.floor((pageX / Math.max(width, 1)) * mobileTabItems.length),
-      ),
-    );
-
-    handleTabPress(mobileTabItems[index]);
-  }
-
   return (
-    <View
-      onResponderRelease={(event) => handleBarTouch(event.nativeEvent.pageX)}
-      onStartShouldSetResponder={() => true}
-      style={[styles.safeArea, { paddingBottom: insets.bottom }]}
-    >
+    <View style={[styles.safeArea, { paddingBottom: insets.bottom }]}>
       <View style={styles.bar}>
         {mobileTabItems.map((item) => {
           const active = activeTab === item.key;
@@ -72,16 +69,14 @@ export function BottomNav() {
               collapsable={false}
               key={String(item.href)}
               onPress={() => handleTabPress(item)}
-              onResponderRelease={() => handleTabPress(item)}
-              onStartShouldSetResponder={() => true}
               style={({ pressed }) => [
                 styles.link,
                 pressed && styles.linkPressed,
                 item.center && styles.recordLink,
               ]}
-              testID={`tab.${item.key}.visual`}
+              testID={`tab.${item.key}`}
             >
-              <Icon
+              <TabIcon
                 color={
                   item.center
                     ? colors.background
@@ -98,6 +93,27 @@ export function BottomNav() {
         })}
       </View>
     </View>
+  );
+}
+
+function TabIcon({
+  color,
+  filled,
+  name,
+  size,
+}: {
+  color: string;
+  filled: boolean;
+  name: TabIconName;
+  size: number;
+}) {
+  return (
+    <Feather
+      color={color}
+      name={tabIconNames[name]}
+      size={size}
+      style={{ opacity: filled ? 1 : 0.96 }}
+    />
   );
 }
 
@@ -135,7 +151,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textPrimary,
     borderRadius: 18,
     flex: 0,
+    flexBasis: shape.tabBarActionSize,
     height: shape.tabBarActionSize,
+    minWidth: shape.tabBarActionSize,
     shadowColor: '#000',
     shadowOffset: { height: 10, width: 0 },
     shadowOpacity: 0.24,

@@ -28,6 +28,19 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     itemsRef.current = items;
   }, [items]);
 
+  useEffect(() => {
+    if (items.length === 0) {
+      if (activeIndex !== 0) {
+        setActiveIndex(0);
+      }
+      return;
+    }
+
+    if (activeIndex >= items.length) {
+      setActiveIndex(items.length - 1);
+    }
+  }, [activeIndex, items.length]);
+
   const refresh = useCallback(async () => {
     const requestGeneration = requestGenerationRef.current + 1;
     requestGenerationRef.current = requestGeneration;

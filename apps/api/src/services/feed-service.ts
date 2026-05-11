@@ -116,9 +116,15 @@ export function createFeedService(
 
       if (databaseInventory.length > 0) {
         await cache.primePool(databaseInventory);
+        return databaseInventory;
       }
 
-      return databaseInventory;
+      const seedInventory = createSeedInventory(env, now);
+      if (seedInventory.length > 0) {
+        await cache.primePool(seedInventory);
+      }
+
+      return seedInventory;
     },
     async invalidateInventory() {
       await cache.invalidatePool();

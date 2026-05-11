@@ -31,6 +31,10 @@ tags:
     id: 'screen.feed'
 - takeScreenshot: '01-feed'
 - assertVisible:
+    id: 'feed.more'
+- assertVisible:
+    id: 'feed.share'
+- assertVisible:
     id: 'tab.record'
 - assertVisible:
     id: 'tab.profile'

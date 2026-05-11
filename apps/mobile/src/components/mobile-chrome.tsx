@@ -77,12 +77,14 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   edit: 'edit-3',
   expand_more: 'chevron-down',
   favorite: 'heart',
+  file_text: 'file-text',
   grid_view: 'grid',
   heart: 'heart',
   help_outline: 'help-circle',
   home: 'home',
   hourglass_empty: 'clock',
   ios_share: 'share-2',
+  lock: 'lock',
   location_on: 'map-pin',
   more: 'more-horizontal',
   more_horiz: 'more-horizontal',
@@ -95,7 +97,10 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   search: 'search',
   settings: 'settings',
   share: 'share-2',
+  shield: 'shield',
   timer: 'clock',
+  thumbs_down: 'thumbs-down',
+  thumbs_up: 'thumbs-up',
   tune: 'sliders',
   video: 'video',
   videocam: 'video',
@@ -176,10 +181,9 @@ export function Icon({
   if (featherName) {
     return (
       <View
-        pointerEvents="none"
         style={[
           styles.vectorIcon,
-          { height: iconSize, width: iconSize },
+          { height: iconSize, pointerEvents: 'none', width: iconSize },
           style as StyleProp<ViewStyle>,
         ]}
       >
@@ -318,11 +322,11 @@ export function CircleMediaFrame({
         {children}
       </View>
       <View
-        pointerEvents="none"
         style={[
           styles.circleFrameBorder,
           {
             borderRadius: size / 2,
+            pointerEvents: 'none',
           },
         ]}
       />

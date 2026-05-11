@@ -36,6 +36,10 @@ tags:
 - assertVisible:
     id: 'record.open-uploads'
 - assertVisible:
+    id: 'record.toggle-flash'
+- assertVisible:
+    id: 'record.toggle-timer'
+- assertVisible:
     id: 'record.shutter'
 - takeScreenshot: 'record-surface'
 - tapOn:

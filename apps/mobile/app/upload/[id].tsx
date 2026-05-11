@@ -18,16 +18,19 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { colors, shape } from '@circle/design-tokens';
 
 import { Icon, TopNav } from '../../src/components/mobile-chrome';
+import { useCreateUploadIntent } from '../../src/hooks/use-create-upload-intent';
 import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
 import { mobileApiClient } from '../../src/lib/circle-api-client';
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
+import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
 import {
   getUploadModerationLabel,
   getUploadStatusTone,
 } from '../../src/lib/upload-status-ui';
+import { buildUploadIntentRequestWithPreflight } from '../../src/lib/upload-preflight';
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
 import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
@@ -40,6 +43,7 @@ export default function UploadDetailScreen() {
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const autoUploadStartedForIdRef = useRef<string | null>(null);
   const configQuery = useRuntimeConfig(true);
+  const createUploadIntent = useCreateUploadIntent();
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
   const isShowingLocalRecovery = uploadQuery.isError && Boolean(uploadStatus);
@@ -53,7 +57,16 @@ export default function UploadDetailScreen() {
     (state) => state.clearRecordingDraft,
   );
   const [uploadProgress, setUploadProgress] = useState(0);
+  const [refreshUploadError, setRefreshUploadError] = useState<string | null>(
+    null,
+  );
+  const [isRefreshingUploadSlot, setIsRefreshingUploadSlot] = useState(false);
   const hasLinkedDraft = Boolean(linkedDraft);
+  const hasExpiredUploadTarget = uploadDraftExpired(persistedUpload?.expiresAt);
+  const canRefreshExpiredUpload =
+    Boolean(linkedDraft) &&
+    (uploadStatus?.failureCode === 'upload_grant_expired' ||
+      hasExpiredUploadTarget);
   const uploadDraft = useMutation({
     mutationFn: async () => {
       if (!id || !persistedUpload || !linkedDraft) {
@@ -101,6 +114,8 @@ export default function UploadDetailScreen() {
     progressPercent: uploadProgressPercent,
     status: uploadStatus?.status,
   });
+  const canSendCurrentUploadTarget =
+    detailState.showUploadButton && !hasExpiredUploadTarget;
   const journeyState = getUploadJourneyState({
     detailCopy: detailState.copy,
     failureMessage: uploadStatus?.failureMessage,
@@ -121,7 +136,7 @@ export default function UploadDetailScreen() {
   useEffect(() => {
     if (
       !id ||
-      !detailState.showUploadButton ||
+      !canSendCurrentUploadTarget ||
       !persistedUpload?.uploadUrl ||
       !linkedDraft ||
       uploadDraft.isPending
@@ -136,7 +151,7 @@ export default function UploadDetailScreen() {
     autoUploadStartedForIdRef.current = id;
     uploadDraft.mutate();
   }, [
-    detailState.showUploadButton,
+    canSendCurrentUploadTarget,
     id,
     linkedDraft,
     persistedUpload?.uploadUrl,
@@ -145,7 +160,7 @@ export default function UploadDetailScreen() {
   ]);
 
   useEffect(() => {
-    if (!uploadDraft.isError || !detailState.showUploadButton) {
+    if (!uploadDraft.isError || !canSendCurrentUploadTarget) {
       return;
     }
 
@@ -175,11 +190,57 @@ export default function UploadDetailScreen() {
       subscription.remove();
     };
   }, [
-    detailState.showUploadButton,
+    canSendCurrentUploadTarget,
     uploadDraft,
     uploadDraft.isError,
     uploadDraft.isPending,
   ]);
+
+  async function createFreshUploadSlot() {
+    if (!linkedDraft) {
+      return;
+    }
+
+    setRefreshUploadError(null);
+    setIsRefreshingUploadSlot(true);
+
+    try {
+      const requestBody = await buildUploadIntentRequestWithPreflight(
+        linkedDraft.uri,
+      );
+
+      createUploadIntent.mutate(requestBody, {
+        onSuccess: async (uploadIntent) => {
+          const nextDraft = linkRecordingDraftToUpload(
+            linkedDraft,
+            uploadIntent.uploadId,
+          );
+
+          await recordingDraftStorage.setDraft(nextDraft);
+          useMobileShellStore.getState().setRecordingDraft(nextDraft);
+          router.replace({
+            pathname: '/upload/[id]',
+            params: { id: uploadIntent.uploadId },
+          });
+        },
+        onError: (error) => {
+          setIsRefreshingUploadSlot(false);
+          setRefreshUploadError(
+            error instanceof Error
+              ? error.message
+              : 'Circle could not create a fresh upload link.',
+          );
+        },
+      });
+    } catch (error) {
+      setIsRefreshingUploadSlot(false);
+      setRefreshUploadError(
+        error instanceof Error
+          ? error.message
+          : 'Circle could not prepare this draft for retry.',
+      );
+    }
+  }
 
   return (
     <SafeAreaView style={styles.safeArea} testID="screen.upload-detail">
@@ -428,7 +489,7 @@ export default function UploadDetailScreen() {
           </View>
         ) : null}
 
-        {detailState.showUploadButton ? (
+        {canSendCurrentUploadTarget ? (
           <Pressable
             accessibilityLabel={
               isUploading
@@ -454,6 +515,33 @@ export default function UploadDetailScreen() {
                   : 'Send saved draft'}
             </Text>
           </Pressable>
+        ) : null}
+
+        {canRefreshExpiredUpload ? (
+          <Pressable
+            accessibilityLabel="Create a fresh upload link"
+            accessibilityRole="button"
+            disabled={isRefreshingUploadSlot || createUploadIntent.isPending}
+            onPress={() => {
+              void createFreshUploadSlot();
+            }}
+            style={[
+              styles.primaryButton,
+              (isRefreshingUploadSlot || createUploadIntent.isPending) &&
+                styles.primaryButtonDisabled,
+            ]}
+            testID="upload-detail.refresh-upload-link"
+          >
+            <Text style={styles.primaryButtonText}>
+              {isRefreshingUploadSlot || createUploadIntent.isPending
+                ? 'Preparing...'
+                : 'Create fresh upload link'}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {refreshUploadError ? (
+          <Text style={styles.errorBody}>{refreshUploadError}</Text>
         ) : null}
 
         <View style={styles.footerRow}>
@@ -507,6 +595,14 @@ function getCompactStatusLabel(label: string) {
 function getDraftUriLabel(uri: string) {
   const segments = uri.split('/');
   return segments[segments.length - 1] ?? uri;
+}
+
+function uploadDraftExpired(expiresAt: string | null | undefined) {
+  return Boolean(
+    expiresAt &&
+    !Number.isNaN(Date.parse(expiresAt)) &&
+    Date.parse(expiresAt) <= Date.now(),
+  );
 }
 
 const styles = StyleSheet.create({

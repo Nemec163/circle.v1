@@ -61,7 +61,7 @@ describe('admin auth helpers', () => {
     vi.unstubAllEnvs();
   });
 
-  it('keeps stub auth local-development only', async () => {
+  it('keeps stub auth local-development only unless explicitly allowed', async () => {
     vi.stubEnv('ADMIN_AUTH_MODE', 'stub');
     vi.stubEnv(
       'ADMIN_SESSION_SECRET',
@@ -78,6 +78,14 @@ describe('admin auth helpers', () => {
       createAdminSessionCookieValue('moderator@circle.test'),
     ).rejects.toThrow(/local development/);
 
+    vi.stubEnv('ADMIN_ALLOW_PUBLIC_STUB_AUTH', 'true');
+    expect(isStubAuthEnabled()).toBe(true);
+
+    vi.stubEnv('NODE_ENV', 'production');
+    expect(isStubAuthEnabled()).toBe(true);
+    vi.stubEnv('NODE_ENV', 'test');
+
+    vi.stubEnv('ADMIN_ALLOW_PUBLIC_STUB_AUTH', 'false');
     vi.stubEnv('ADMIN_PUBLIC_BASE_URL', 'http://localhost:3000');
     expect(isStubAuthEnabled()).toBe(true);
 

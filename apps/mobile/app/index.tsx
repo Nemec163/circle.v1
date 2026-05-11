@@ -7,8 +7,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  type GestureResponderEvent,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -258,48 +256,8 @@ function FeedStateScreen({
   subtitle?: string;
   title: string;
 }) {
-  const router = useRouter();
-  const { height, width } = useWindowDimensions();
-
-  function handleBottomTouch(event: GestureResponderEvent) {
-    if (event.nativeEvent.pageY < height - (shape.tabBarHeight + 44)) {
-      return;
-    }
-
-    const segmentWidth = width / 5;
-    const index = Math.floor(
-      event.nativeEvent.pageX / Math.max(segmentWidth, 1),
-    );
-
-    if (index === 2) {
-      router.push('/record');
-      return;
-    }
-
-    if (index === 1) {
-      router.replace('/search');
-      return;
-    }
-
-    if (index === 3) {
-      router.replace('/notifications');
-      return;
-    }
-
-    if (index >= 4) {
-      router.replace('/profile');
-      return;
-    }
-
-    router.replace('/');
-  }
-
   return (
-    <SafeAreaView
-      edges={['left', 'right']}
-      onTouchEnd={handleBottomTouch}
-      style={styles.screen}
-    >
+    <SafeAreaView edges={['left', 'right']} style={styles.screen}>
       <TopNav
         right={
           <IconButton
@@ -312,8 +270,7 @@ function FeedStateScreen({
         wordmark="circle"
       />
       <View
-        pointerEvents="box-none"
-        style={styles.centeredScreen}
+        style={[styles.centeredScreen, styles.nonInteractiveContainer]}
         testID="screen.feed"
       >
         {body}
@@ -326,72 +283,7 @@ function FeedStateScreen({
         {action}
       </View>
       <BottomNav />
-      <FeedStateTabHits height={height} router={router} width={width} />
     </SafeAreaView>
-  );
-}
-
-function FeedStateTabHits({
-  height,
-  router,
-  width,
-}: {
-  height: number;
-  router: ReturnType<typeof useRouter>;
-  width: number;
-}) {
-  const tabs = [
-    {
-      key: 'feed',
-      label: 'Feed',
-      onPress: () => router.replace('/'),
-    },
-    {
-      key: 'search',
-      label: 'Search',
-      onPress: () => router.replace('/search'),
-    },
-    {
-      key: 'record',
-      label: 'Record',
-      onPress: () => router.push('/record'),
-    },
-    {
-      key: 'notifications',
-      label: 'Notifications',
-      onPress: () => router.replace('/notifications'),
-    },
-    {
-      key: 'profile',
-      label: 'Profile',
-      onPress: () => router.replace('/profile'),
-    },
-  ] as const;
-
-  return (
-    <>
-      {tabs.map((tab, index) => (
-        <Pressable
-          accessibilityLabel={tab.label}
-          accessibilityRole="button"
-          accessible
-          collapsable={false}
-          key={tab.key}
-          onPress={tab.onPress}
-          style={[
-            styles.feedStateTabHit,
-            {
-              left: (width / tabs.length) * index,
-              top: height * 0.7,
-              width: width / tabs.length,
-            },
-          ]}
-          testID={`tab.${tab.key}`}
-        >
-          <View style={styles.feedStateTabHitFill} />
-        </Pressable>
-      ))}
-    </>
   );
 }
 
@@ -409,6 +301,9 @@ const styles = StyleSheet.create({
     paddingBottom: shape.tabBarHeight + 28,
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 72,
+  },
+  nonInteractiveContainer: {
+    pointerEvents: 'box-none',
   },
   stateCopy: {
     alignItems: 'center',
@@ -536,14 +431,5 @@ const styles = StyleSheet.create({
     letterSpacing: 1,
     textAlign: 'center',
     textTransform: 'uppercase',
-  },
-  feedStateTabHit: {
-    backgroundColor: 'rgba(255,255,255,0.001)',
-    bottom: 0,
-    position: 'absolute',
-    zIndex: 250,
-  },
-  feedStateTabHitFill: {
-    flex: 1,
   },
 });

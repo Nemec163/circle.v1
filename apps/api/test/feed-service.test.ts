@@ -186,6 +186,41 @@ describe('createFeedService', () => {
     await service.close();
   });
 
+  it('serves configured seeds to the feed when live inventory is temporarily unavailable', async () => {
+    const query = vi
+      .fn()
+      .mockRejectedValue(new Error('temporary database outage'));
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toEqual([]);
+
+    const response = await service.getList('session-seed-fallback');
+
+    expect(response.emptyReason).toBeNull();
+    expect(response.items).toMatchObject([
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0001',
+        playbackId: 'seed-1',
+        playbackUrl: env.SEED_VIDEO_ONE_URL,
+      },
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0002',
+        playbackId: 'seed-2',
+        playbackUrl: env.SEED_VIDEO_TWO_URL,
+      },
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0003',
+        playbackId: 'seed-3',
+        playbackUrl: env.SEED_VIDEO_THREE_URL,
+      },
+    ]);
+
+    await service.close();
+  });
+
   it('falls back to configured seed videos when live inventory is empty', async () => {
     const query = vi.fn().mockResolvedValue({ rows: [] });
     const service = createFeedService(env, {
