@@ -1,7 +1,7 @@
-// Expo loads app config in Node; require keeps JSON loading friction-free here.
-// eslint-disable-next-line @typescript-eslint/no-require-imports
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
 const baseConfig = require('./app.json');
-type AppVariant = 'development' | 'qa' | 'production';
 
 const appVariant = resolveAppVariant(process.env.APP_VARIANT);
 const apiBaseUrl =
@@ -75,11 +75,7 @@ export default {
   },
 };
 
-function assertRequiredReleaseConfig(options: {
-  appVariant: AppVariant;
-  apiBaseUrl: string;
-  easProjectId: string | null;
-}) {
+function assertRequiredReleaseConfig(options) {
   if (options.appVariant === 'development') {
     return;
   }
@@ -97,7 +93,7 @@ function assertRequiredReleaseConfig(options: {
   }
 }
 
-function resolveAppVariant(value: string | undefined): AppVariant {
+function resolveAppVariant(value) {
   switch (value) {
     case 'development':
     case 'production':
@@ -119,7 +115,7 @@ function resolveAppVariant(value: string | undefined): AppVariant {
   }
 }
 
-function resolveScheme(baseScheme: string, variant: AppVariant) {
+function resolveScheme(baseScheme, variant) {
   switch (variant) {
     case 'development':
       return `${baseScheme}-dev`;
@@ -128,7 +124,7 @@ function resolveScheme(baseScheme: string, variant: AppVariant) {
   }
 }
 
-function resolveAppName(baseName: string, variant: AppVariant) {
+function resolveAppName(baseName, variant) {
   switch (variant) {
     case 'qa':
       return `${baseName} QA`;
@@ -139,10 +135,7 @@ function resolveAppName(baseName: string, variant: AppVariant) {
   }
 }
 
-function resolveBundleIdentifier(
-  baseBundleIdentifier: string,
-  variant: AppVariant,
-) {
+function resolveBundleIdentifier(baseBundleIdentifier, variant) {
   switch (variant) {
     case 'qa':
       return `${baseBundleIdentifier}.qa`;
@@ -153,7 +146,7 @@ function resolveBundleIdentifier(
   }
 }
 
-function resolveAndroidPackage(basePackage: string, variant: AppVariant) {
+function resolveAndroidPackage(basePackage, variant) {
   switch (variant) {
     case 'qa':
       return `${basePackage}.qa`;
@@ -193,7 +186,7 @@ function buildPlugins() {
   }, filteredBasePlugins);
 }
 
-function matchesPlugin(plugin: (typeof basePlugins)[number], name: string) {
+function matchesPlugin(plugin, name) {
   return typeof plugin === 'string'
     ? plugin === name
     : Array.isArray(plugin) && plugin[0] === name;
