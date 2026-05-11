@@ -22,6 +22,12 @@ const FEED_DATABASE_RETRY_MS = 30_000;
 const MAX_FALLBACK_SEEN_ITEMS = FEED_LOOKUP_LIMIT * 4;
 const MAX_FALLBACK_SESSION_STATES = 1_024;
 const SESSION_STATE_TTL_MS = SEEN_TTL_SECONDS * 1_000;
+const SEED_CREATOR_ID = 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6';
+const SEED_VIDEO_IDS = [
+  '4b2d0f0b-71a1-4f1e-9fa8-27b741db0001',
+  '4b2d0f0b-71a1-4f1e-9fa8-27b741db0002',
+  '4b2d0f0b-71a1-4f1e-9fa8-27b741db0003',
+] as const;
 type FeedServiceOptions = {
   database?: Pick<Pool, 'query'>;
   now?: () => Date;
@@ -260,20 +266,11 @@ function createDatabaseInventoryLoader(
         );
         nextRetryAt = 0;
 
-        return result.rows.map((row) => ({
-          id: row.id,
-          playbackId: row.mux_playback_id,
-          playbackUrl: `https://stream.mux.com/${row.mux_playback_id}.m3u8`,
-          fallbackPlaybackUrl: `https://stream.mux.com/${row.mux_playback_id}/high.mp4`,
-          posterUrl: `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`,
-          caption: 'Fresh from the circle.',
-          durationSeconds: row.duration_seconds ?? 15,
-          creator: {
-            id: 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6',
-            displayName: 'circle',
-          },
-          publishedAt: row.published_at ?? now().toISOString(),
-        }));
+        if (result.rows.length === 0) {
+          return createSeedInventory(env, now);
+        }
+
+        return result.rows.map((row) => createMuxFeedItem(row, now));
       } catch {
         nextRetryAt = Date.now() + FEED_DATABASE_RETRY_MS;
         return [];
@@ -283,6 +280,69 @@ function createDatabaseInventoryLoader(
       await ownedPool?.end().catch(() => undefined);
     },
   };
+}
+
+function createMuxFeedItem(
+  row: {
+    id: string;
+    mux_playback_id: string;
+    duration_seconds: number | null;
+    published_at: string | null;
+  },
+  now: () => Date,
+): FeedItem {
+  return {
+    id: row.id,
+    playbackId: row.mux_playback_id,
+    playbackUrl: `https://stream.mux.com/${row.mux_playback_id}.m3u8`,
+    fallbackPlaybackUrl: `https://stream.mux.com/${row.mux_playback_id}/high.mp4`,
+    posterUrl: `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`,
+    caption: 'Fresh from the circle.',
+    durationSeconds: row.duration_seconds ?? 15,
+    creator: {
+      id: SEED_CREATOR_ID,
+      displayName: 'circle',
+    },
+    publishedAt: row.published_at ?? now().toISOString(),
+  };
+}
+
+function createSeedInventory(env: ApiEnv, now: () => Date): FeedItem[] {
+  const seeds = [
+    {
+      playbackUrl: env.SEED_VIDEO_ONE_URL,
+      posterUrl: env.SEED_VIDEO_ONE_POSTER_URL ?? null,
+    },
+    {
+      playbackUrl: env.SEED_VIDEO_TWO_URL,
+      posterUrl: env.SEED_VIDEO_TWO_POSTER_URL ?? null,
+    },
+    {
+      playbackUrl: env.SEED_VIDEO_THREE_URL,
+      posterUrl: env.SEED_VIDEO_THREE_POSTER_URL ?? null,
+    },
+  ];
+
+  return seeds.flatMap((seed, index) => {
+    if (!seed.playbackUrl) {
+      return [];
+    }
+
+    return {
+      id: SEED_VIDEO_IDS[index],
+      playbackId: `seed-${index + 1}`,
+      playbackUrl: seed.playbackUrl,
+      fallbackPlaybackUrl: seed.playbackUrl,
+      posterUrl: seed.posterUrl,
+      caption: 'Seeded for the circle.',
+      durationSeconds: 15,
+      creator: {
+        id: SEED_CREATOR_ID,
+        displayName: 'circle',
+      },
+      publishedAt: now().toISOString(),
+    };
+  });
 }
 
 function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {

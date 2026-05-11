@@ -13,6 +13,12 @@ describe('createFeedService', () => {
     REDIS_URL: 'redis://localhost:6379',
     ADMIN_SESSION_SECRET:
       '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+    SEED_VIDEO_ONE_URL: 'https://example.com/seed-1.mp4',
+    SEED_VIDEO_ONE_POSTER_URL: 'https://example.com/seed-1.jpg',
+    SEED_VIDEO_TWO_URL: 'https://example.com/seed-2.mp4',
+    SEED_VIDEO_TWO_POSTER_URL: 'https://example.com/seed-2.jpg',
+    SEED_VIDEO_THREE_URL: 'https://example.com/seed-3.mp4',
+    SEED_VIDEO_THREE_POSTER_URL: 'https://example.com/seed-3.jpg',
   });
 
   afterEach(() => {
@@ -176,6 +182,40 @@ describe('createFeedService', () => {
       },
     ]);
     expect(query).toHaveBeenCalledTimes(2);
+
+    await service.close();
+  });
+
+  it('falls back to configured seed videos when live inventory is empty', async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [] });
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toMatchObject([
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0001',
+        playbackId: 'seed-1',
+        playbackUrl: env.SEED_VIDEO_ONE_URL,
+        fallbackPlaybackUrl: env.SEED_VIDEO_ONE_URL,
+        posterUrl: env.SEED_VIDEO_ONE_POSTER_URL,
+      },
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0002',
+        playbackId: 'seed-2',
+        playbackUrl: env.SEED_VIDEO_TWO_URL,
+        fallbackPlaybackUrl: env.SEED_VIDEO_TWO_URL,
+        posterUrl: env.SEED_VIDEO_TWO_POSTER_URL,
+      },
+      {
+        id: '4b2d0f0b-71a1-4f1e-9fa8-27b741db0003',
+        playbackId: 'seed-3',
+        playbackUrl: env.SEED_VIDEO_THREE_URL,
+        fallbackPlaybackUrl: env.SEED_VIDEO_THREE_URL,
+        posterUrl: env.SEED_VIDEO_THREE_POSTER_URL,
+      },
+    ]);
 
     await service.close();
   });

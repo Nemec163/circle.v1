@@ -23,9 +23,17 @@
     "experiments": {
       "typedRoutes": true
     },
+    "extra": {
+      "eas": {
+        "projectId": "3e59c39b-99f2-4ff9-a7f7-588390cd9d6d"
+      }
+    },
     "ios": {
       "bundleIdentifier": "com.nmc.circle",
-      "buildNumber": "1"
+      "buildNumber": "1",
+      "infoPlist": {
+        "ITSAppUsesNonExemptEncryption": false
+      }
     },
     "android": {
       "package": "com.nmc.circle"
