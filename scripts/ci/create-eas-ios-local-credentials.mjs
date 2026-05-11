@@ -51,7 +51,7 @@ const bundleId = await ensureBundleId();
 await ensureCapability(bundleId, 'PUSH_NOTIFICATIONS');
 await ensureCapability(bundleId, 'SIGN_IN_WITH_APPLE');
 
-const certificate = await createCertificate();
+const certificate = await createCertificateWithLimitRecovery();
 await writeFile(
   cerPath,
   Buffer.from(certificate.attributes.certificateContent, 'base64'),
@@ -197,6 +197,55 @@ async function createCertificate() {
   });
 
   return response.data;
+}
+
+async function createCertificateWithLimitRecovery() {
+  try {
+    return await createCertificate();
+  } catch (error) {
+    if (!isCurrentDistributionCertificateLimitError(error)) {
+      throw error;
+    }
+
+    const certificates = await listDistributionCertificates();
+    if (certificates.length === 0) {
+      throw error;
+    }
+
+    console.warn(
+      `Apple already has ${certificates.length} current iOS Distribution certificate(s); revoking them because CI cannot recover their private keys.`,
+    );
+    for (const certificate of certificates) {
+      await deleteCertificate(certificate.id);
+    }
+
+    return createCertificate();
+  }
+}
+
+async function listDistributionCertificates() {
+  const params = new URLSearchParams({
+    'filter[certificateType]': 'IOS_DISTRIBUTION',
+    limit: '200',
+  });
+  const response = await ascRequest(`/v1/certificates?${params.toString()}`);
+
+  return response.data ?? [];
+}
+
+async function deleteCertificate(certificateId) {
+  await ascRequest(`/v1/certificates/${certificateId}`, {
+    method: 'DELETE',
+  });
+}
+
+function isCurrentDistributionCertificateLimitError(error) {
+  return (
+    error.status === 409 &&
+    String(error.message).includes(
+      'current iOS Distribution certificate or a pending certificate request',
+    )
+  );
 }
 
 async function createProfile(bundleId, certificateId) {
