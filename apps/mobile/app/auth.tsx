@@ -12,7 +12,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { GoogleSigninButton } from '@react-native-google-signin/google-signin';
 
 import { colors, shape } from '@circle/design-tokens';
 
@@ -235,8 +234,8 @@ export default function AuthScreen() {
               </View>
             </View>
             {googleAvailability.available ? (
-              <GoogleSigninButton
-                color={GoogleSigninButton.Color.Light}
+              <Pressable
+                accessibilityRole="button"
                 disabled={providerBusy}
                 onPress={() =>
                   claimSession.mutate('google', {
@@ -247,12 +246,16 @@ export default function AuthScreen() {
                     },
                   })
                 }
-                size={GoogleSigninButton.Size.Wide}
-                style={[
+                style={({ pressed }) => [
                   styles.googleButton,
                   providerBusy && styles.providerButtonDisabled,
+                  pressed && styles.buttonPressed,
                 ]}
-              />
+              >
+                <Text style={styles.googleButtonText}>
+                  Continue with Google
+                </Text>
+              </Pressable>
             ) : (
               <View style={styles.providerUnavailable}>
                 <Text style={styles.providerUnavailableText}>
@@ -636,8 +639,17 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   googleButton: {
+    alignItems: 'center',
+    backgroundColor: colors.textPrimary,
+    borderRadius: shape.buttonRadius,
     height: 52,
+    justifyContent: 'center',
     width: '100%',
+  },
+  googleButtonText: {
+    color: colors.background,
+    fontSize: 15,
+    fontWeight: '700',
   },
   providerUnavailable: {
     alignItems: 'center',
