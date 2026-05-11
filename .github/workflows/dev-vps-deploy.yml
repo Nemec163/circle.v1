@@ -124,7 +124,7 @@ jobs:
             cd \"\$APP_ROOT/current\"
             ./scripts/vps-dev-deploy.sh
             rm -f /tmp/circle-vps-dev-release.tgz
-            ls -1dt \"\$APP_ROOT\"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf --
+            ls -1dt \"\$APP_ROOT\"/releases/* 2>/dev/null | tail -n +4 | xargs -r rm -rf -- || true
           "
 
   mobile-delivery-plan:
