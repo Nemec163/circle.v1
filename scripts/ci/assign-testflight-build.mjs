@@ -60,8 +60,17 @@ export async function main(env = process.env) {
 
 async function inspectTestFlightState(build) {
   const groups = await listBetaGroups();
+  let buildBetaDetail = null;
+  let buildBetaDetailError = null;
   let assignedGroups = [];
   let assignedGroupsError = null;
+
+  try {
+    buildBetaDetail = await getBuildBetaDetail(build.id);
+  } catch (error) {
+    buildBetaDetailError =
+      error instanceof Error ? error.message : String(error);
+  }
 
   try {
     assignedGroups = await listBuildBetaGroups(build.id);
@@ -72,6 +81,10 @@ async function inspectTestFlightState(build) {
 
   return {
     build: describeBuild(build),
+    ...(buildBetaDetail
+      ? { buildBetaDetail: describeBuildBetaDetail(buildBetaDetail) }
+      : {}),
+    ...(buildBetaDetailError ? { buildBetaDetailError } : {}),
     allBetaGroups: groups.map(describeBetaGroup),
     assignableBetaGroups: groups
       .filter(isAssignableBetaGroup)
@@ -204,6 +217,10 @@ async function listBuildBetaGroups(buildId) {
   return paginate(`/v1/builds/${buildId}/betaGroups?limit=200`);
 }
 
+async function getBuildBetaDetail(buildId) {
+  return ascRequest(`/v1/builds/${buildId}/buildBetaDetail`);
+}
+
 function isAssignableBetaGroup(group) {
   return (
     group.attributes.isInternalGroup !== true &&
@@ -220,6 +237,17 @@ function describeBuild(build) {
     expirationDate: build.attributes.expirationDate,
     expired: build.attributes.expired,
     usesNonExemptEncryption: build.attributes.usesNonExemptEncryption,
+  };
+}
+
+function describeBuildBetaDetail(response) {
+  const detail = response.data;
+
+  return {
+    id: detail.id,
+    autoNotifyEnabled: detail.attributes.autoNotifyEnabled,
+    internalBuildState: detail.attributes.internalBuildState,
+    externalBuildState: detail.attributes.externalBuildState,
   };
 }
 

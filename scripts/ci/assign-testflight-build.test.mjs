@@ -133,6 +133,18 @@ describe('assign TestFlight build helper', () => {
       )
       .mockResolvedValueOnce(
         jsonResponse(200, {
+          data: {
+            id: 'beta-detail-7',
+            attributes: {
+              autoNotifyEnabled: false,
+              internalBuildState: 'IN_BETA_TESTING',
+              externalBuildState: 'NOT_AVAILABLE_FOR_BETA_TESTING',
+            },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
           data: [
             {
               id: 'internal-group',
@@ -155,6 +167,11 @@ describe('assign TestFlight build helper', () => {
         number: '7',
         processingState: 'VALID',
       },
+      buildBetaDetail: {
+        autoNotifyEnabled: false,
+        internalBuildState: 'IN_BETA_TESTING',
+        externalBuildState: 'NOT_AVAILABLE_FOR_BETA_TESTING',
+      },
       allBetaGroups: [
         {
           name: 'App Store Connect Users',
@@ -172,8 +189,11 @@ describe('assign TestFlight build helper', () => {
       ],
     });
 
-    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
     expect(fetchMock.mock.calls[2][0]).toBe(
+      'https://api.appstoreconnect.apple.com/v1/builds/build-7/buildBetaDetail',
+    );
+    expect(fetchMock.mock.calls[3][0]).toBe(
       'https://api.appstoreconnect.apple.com/v1/builds/build-7/betaGroups?limit=200',
     );
   });
