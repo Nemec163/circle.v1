@@ -49,6 +49,14 @@ read_env_value() {
   fi
 }
 
+sql_identifier() {
+  printf '%s' "$1" | sed 's/"/""/g'
+}
+
+sql_literal() {
+  printf '%s' "$1" | sed "s/'/''/g"
+}
+
 wait_http_ok() {
   local label="$1"
   local url="$2"
@@ -114,10 +122,44 @@ wait_service_healthy() {
   exit 1
 }
 
+sync_postgres_role_password() {
+  local postgres_user
+  local postgres_password
+  local postgres_container
+  local escaped_user
+  local escaped_password
+
+  postgres_user="$(read_env_value POSTGRES_USER postgres)"
+  postgres_password="$(read_env_value POSTGRES_PASSWORD '')"
+
+  if [ -z "$postgres_password" ]; then
+    echo "POSTGRES_PASSWORD must be set before migrating." >&2
+    exit 1
+  fi
+
+  postgres_container="$(compose ps -q postgres | tr -d '\n')"
+
+  if [ -z "$postgres_container" ]; then
+    echo "Postgres container is not running." >&2
+    exit 1
+  fi
+
+  escaped_user="$(sql_identifier "$postgres_user")"
+  escaped_password="$(sql_literal "$postgres_password")"
+
+  docker exec -i -u postgres "$postgres_container" \
+    psql -v ON_ERROR_STOP=1 -d postgres >/dev/null <<SQL
+ALTER ROLE "$escaped_user" WITH PASSWORD '$escaped_password';
+SQL
+
+  echo "Synchronized Postgres role credentials from env."
+}
+
 compose build api worker admin
 compose up -d postgres redis
 wait_service_healthy postgres
 wait_service_healthy redis
+sync_postgres_role_password
 compose run --rm --no-deps api pnpm --filter @circle/api migrate
 compose up -d --force-recreate api worker admin
 
