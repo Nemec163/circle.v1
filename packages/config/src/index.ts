@@ -73,10 +73,11 @@ export const apiEnvSchema = z
       .default('http://localhost:3000,http://localhost:8081'),
     DATABASE_URL: z
       .string()
+      .url()
       .default('postgresql://postgres:postgres@localhost:5432/circle'),
     DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
     DATABASE_POOL_MAX: numberish(4),
-    REDIS_URL: z.string().default('redis://localhost:6379'),
+    REDIS_URL: z.string().url().default('redis://localhost:6379'),
     REDIS_CACHE_URL: z.string().optional().default(''),
     REDIS_QUEUE_URL: z.string().optional().default(''),
     REDIS_RATE_LIMIT_URL: z.string().optional().default(''),
@@ -138,10 +139,11 @@ export const workerEnvSchema = z
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
-    REDIS_URL: z.string().default('redis://localhost:6379'),
+    REDIS_URL: z.string().url().default('redis://localhost:6379'),
     REDIS_QUEUE_URL: z.string().optional().default(''),
     DATABASE_URL: z
       .string()
+      .url()
       .default('postgresql://postgres:postgres@localhost:5432/circle'),
     DATABASE_POOL_IDLE_TIMEOUT_MS: numberish(30_000),
     DATABASE_POOL_MAX: numberish(4),

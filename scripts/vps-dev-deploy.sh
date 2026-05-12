@@ -155,7 +155,34 @@ SQL
   echo "Synchronized Postgres role credentials from env."
 }
 
+validate_runtime_env() {
+  compose run --rm --no-deps api node - <<'NODE'
+const requiredUrls = ['DATABASE_URL', 'REDIS_URL'];
+
+for (const key of requiredUrls) {
+  const value = process.env[key];
+
+  if (!value) {
+    console.error(`${key} must be set before deploying.`);
+    process.exit(1);
+  }
+
+  try {
+    new URL(value);
+  } catch {
+    console.error(
+      `${key} is not a valid URL. URL-encode reserved characters in credentials.`,
+    );
+    process.exit(1);
+  }
+}
+NODE
+
+  echo "Validated runtime env."
+}
+
 compose build api worker admin
+validate_runtime_env
 compose up -d postgres redis
 wait_service_healthy postgres
 wait_service_healthy redis
