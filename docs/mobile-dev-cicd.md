@@ -130,8 +130,9 @@ Rules:
 - OTA is allowed only for JS-safe changes.
 - If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
 - OTA publication happens only after the VPS deploy succeeds.
-- Native builds use EAS-managed remote signing credentials for `com.nmc.circle.qa`.
-- CI must fail clearly when remote iOS credentials or App Store Connect secrets are missing. Do not create local `credentials.json`, new Apple Distribution certificates, or provisioning profiles inside the GitHub runner.
+- Native builds produce a fresh `qa` TestFlight binary for the already-installed iPhone app.
+- The current CI path generates ephemeral App Store signing files from the App Store Connect API key, injects `credentialsSource=local` only inside the runner, and auto-submits the build through EAS.
+- CI must fail clearly when App Store Connect secrets are missing or Apple certificate limits require manual cleanup. Do not silently revoke existing Apple Distribution certificates from the GitHub runner.
 
 ## Required EAS Environment Variables
 
@@ -172,8 +173,6 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 - `EXPO_ASC_KEY_ID`
 - `EXPO_ASC_ISSUER_ID`
 - `EXPO_ASC_API_KEY_P8`
-- `EXPO_APPLE_TEAM_ID`
-- `EXPO_APPLE_TEAM_TYPE`
 - `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated, only for the manual build-assignment workflow
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
@@ -187,9 +186,9 @@ Expo/EAS remains the source of truth for the complete mobile runtime environment
 3. Add yourself to Internal Testing in TestFlight.
 4. Turn on automatic distribution for the internal QA group if you want new builds to appear automatically.
 5. Configure the `preview` EAS environment with the dev VPS API URL.
-6. Configure EAS-managed remote iOS credentials for `com.nmc.circle.qa` from a trusted machine.
-7. Configure EAS Submit for the `qa` App Store Connect app.
-8. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
+6. Configure EAS Submit for the `qa` App Store Connect app.
+7. Keep the App Store Connect API key active; CI uses it to create the temporary signing files and submit the binary.
+8. Optional: configure EAS-managed remote iOS credentials for `com.nmc.circle.qa` from a trusted machine, then remove the CI local-signing injection after a non-interactive build proves the remote credentials work.
 
 Recommended credential bootstrap:
 
@@ -199,7 +198,7 @@ eas credentials --platform ios
 eas build --platform ios --profile qa --auto-submit-with-profile qa --non-interactive --no-wait
 ```
 
-If EAS says credentials are missing, run the interactive credential setup from a trusted machine with Apple Developer access. The GitHub workflow intentionally does not generate local signing credentials.
+If EAS says remote credentials are missing, keep using the CI local-signing lane until the remote credentials are fixed from a trusted machine with Apple Developer access.
 
 ## Daily Workflow
 
