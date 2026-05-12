@@ -5,7 +5,7 @@ type NotificationRuntime = {
   setNotificationHandler?: unknown;
 };
 
-export function areNotificationResponsesEnabled() {
+function areNotificationResponsesEnabled() {
   return process.env.EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS !== 'true';
 }
 

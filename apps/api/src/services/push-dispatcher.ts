@@ -4,7 +4,7 @@ import type { PushTarget } from './push-token-service.js';
 
 const EXPO_PUSH_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
 
-export type PushNotificationDelivery = {
+type PushNotificationDelivery = {
   body: string;
   deepLink: string | null;
   notificationId: string;

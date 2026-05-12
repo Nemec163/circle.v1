@@ -1,4 +1,8 @@
-import { buildRuntimeConfig, type ApiEnv } from '@circle/config';
+import {
+  buildRuntimeConfig,
+  resolveRedisQueueUrl,
+  type ApiEnv,
+} from '@circle/config';
 import type { Config } from '@circle/contracts';
 
 import { createDatabase } from '../db/client.js';
@@ -105,7 +109,9 @@ export function createAppServices(env: ApiEnv): AppServices {
     idleTimeoutMillis: env.DATABASE_POOL_IDLE_TIMEOUT_MS,
     max: env.DATABASE_POOL_MAX,
   });
-  const uploadJobs = createBullMqUploadLifecycleJobScheduler(env.REDIS_URL);
+  const uploadJobs = createBullMqUploadLifecycleJobScheduler(
+    resolveRedisQueueUrl(env),
+  );
   const pushDispatcher = createExpoPushDispatcher();
   const pushTokens = createPostgresPushTokenService(database.pool);
   const notifications = createPostgresNotificationService(database.pool, {

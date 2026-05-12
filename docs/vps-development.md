@@ -42,6 +42,8 @@ If you want real Mux uploads instead of the stub upload provider, you also need 
    ```
 
 3. Edit `.env.vps.dev`:
+
+   The setup command creates it from `.env.vps.dev.example` when the file is missing.
    - replace `VPS_PUBLIC_API_BASE_URL` with the VPS IP or DNS name for the API
    - replace `VPS_PUBLIC_ADMIN_BASE_URL` with the VPS IP or DNS name for admin
    - keep `ADMIN_API_BASE_URL=http://api:3001` unless you rename the API service inside Compose

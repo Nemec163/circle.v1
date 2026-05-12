@@ -9,6 +9,7 @@
   },
   "dependencies": {
     "@circle/config": "workspace:*",
+    "@circle/shared": "workspace:*",
     "bullmq": "^5.76.1",
     "pg": "^8.16.3"
   },

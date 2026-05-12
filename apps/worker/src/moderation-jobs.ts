@@ -12,15 +12,15 @@ import {
   buildModerationFrameTimes,
   combineModerationSummaries,
   selectDistributedFrameTimes,
-} from '../../shared/auto-moderation.js';
+} from '@circle/shared/auto-moderation';
 import {
   moderateWithOpenAI,
   transcribeAudioWithOpenAI,
-} from '../../shared/openai-safety.js';
+} from '@circle/shared/openai-safety';
 import {
   type PgClient,
   withTransaction,
-} from '../../shared/upload-persistence.js';
+} from '@circle/shared/upload-persistence';
 
 type ModerationRuntimeSettings = {
   autoPublishGreenEnabled: boolean;

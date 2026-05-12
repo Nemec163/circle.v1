@@ -1,9 +1,9 @@
 import type { FeedItem, FeedResponse } from '@circle/contracts';
 
-export const FEED_PREFETCH_THRESHOLD = 3;
-export const FEED_RECENT_HISTORY_LIMIT = 6;
-export const FEED_PLAYER_WINDOW_RADIUS = 0;
-export const FEED_PREFETCH_REQUEST_LIMIT = 3;
+const FEED_PREFETCH_THRESHOLD = 3;
+const FEED_RECENT_HISTORY_LIMIT = 6;
+const FEED_PLAYER_WINDOW_RADIUS = 0;
+const FEED_PREFETCH_REQUEST_LIMIT = 3;
 
 export function rememberFeedItem(
   recentItemIds: string[],

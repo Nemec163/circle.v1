@@ -16,21 +16,6 @@ on:
         required: false
         type: boolean
         default: false
-      assign_testflight_build_number:
-        description: 'Assign an already uploaded iOS build number to TestFlight groups without rebuilding.'
-        required: false
-        type: string
-        default: ''
-      assign_testflight_group_names:
-        description: 'Optional comma-separated TestFlight group names. Defaults to assignable external groups.'
-        required: false
-        type: string
-        default: ''
-      inspect_testflight_only:
-        description: 'Inspect App Store Connect TestFlight state for assign_testflight_build_number without changing it.'
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: dev-vps-deploy
@@ -39,9 +24,17 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  EXPO_NO_DOTENV: '1'
+  MOBILE_QA_API_BASE_URL: https://api.circle.nemec.app
+  MOBILE_QA_APP_VARIANT: qa
+  MOBILE_QA_EAS_ENVIRONMENT: preview
+  MOBILE_QA_EAS_PROFILE: qa
+  MOBILE_QA_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
+  MOBILE_QA_UPDATE_CHANNEL: qa
+
 jobs:
   validate:
-    if: github.event_name != 'workflow_dispatch' || inputs.assign_testflight_build_number == '' || inputs.force_mobile_ota || inputs.force_mobile_ios_build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -63,15 +56,20 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Audit production dependencies
+        run: pnpm audit --prod --audit-level high
+
       - name: Validate workspace
         run: pnpm validate
 
-      - name: Mobile iOS bundle smoke
+      - name: Mobile QA iOS bundle smoke
         working-directory: apps/mobile
         env:
-          APP_VARIANT: development
-          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'true'
-        run: pnpm exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-export
+          APP_VARIANT: ${{ env.MOBILE_QA_APP_VARIANT }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.MOBILE_QA_API_BASE_URL }}
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
+          EXPO_PUBLIC_EAS_PROJECT_ID: ${{ env.MOBILE_QA_EAS_PROJECT_ID }}
+        run: pnpm exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-qa-export
 
       - name: Validate migrations
         run: pnpm validate:migrations
@@ -90,11 +88,11 @@ jobs:
 
       - name: Prepare SSH assets
         env:
+          DEV_VPS_ENV_FILE: ${{ secrets.DEV_VPS_ENV_FILE }}
           DEV_VPS_HOST: ${{ secrets.DEV_VPS_HOST }}
           DEV_VPS_KNOWN_HOSTS: ${{ secrets.DEV_VPS_KNOWN_HOSTS }}
           DEV_VPS_PORT: ${{ secrets.DEV_VPS_PORT }}
           DEV_VPS_SSH_KEY: ${{ secrets.DEV_VPS_SSH_KEY }}
-          DEV_VPS_ENV_FILE: ${{ secrets.DEV_VPS_ENV_FILE }}
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.ssh"
@@ -207,7 +205,7 @@ jobs:
             esac
 
             case "$file" in
-              scripts/ci/create-eas-ios-local-credentials.mjs|apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*)
+              apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*)
                 native_changed=true
                 ;;
             esac
@@ -268,21 +266,23 @@ jobs:
       - name: Publish QA update
         working-directory: apps/mobile
         env:
-          APP_VARIANT: qa
-          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
+          APP_VARIANT: ${{ env.MOBILE_QA_APP_VARIANT }}
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.MOBILE_QA_API_BASE_URL }}
           EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
-          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
+          EXPO_PUBLIC_EAS_PROJECT_ID: ${{ env.MOBILE_QA_EAS_PROJECT_ID }}
         run: |
           set -euo pipefail
-          eas env:exec preview \
-            'eas update --channel qa --environment preview --message "dev '"${GITHUB_SHA}"'" --non-interactive' \
+          eas update \
+            --channel "$MOBILE_QA_UPDATE_CHANNEL" \
+            --environment "$MOBILE_QA_EAS_ENVIRONMENT" \
+            --message "dev ${GITHUB_SHA}" \
             --non-interactive
 
   mobile-ios-qa-build:
     needs: mobile-delivery-plan
     if: needs.mobile-delivery-plan.outputs.native_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 20
 
     steps:
       - name: Checkout
@@ -308,106 +308,74 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Prepare App Store Connect credentials
+      - name: Prepare EAS submit credentials
         env:
+          EXPO_APPLE_TEAM_ID: ${{ secrets.EXPO_APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_TYPE: ${{ secrets.EXPO_APPLE_TEAM_TYPE }}
           EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
         run: |
           set -euo pipefail
-          if [ -z "${EXPO_ASC_API_KEY_P8:-}" ]; then
-            echo "EXPO_ASC_API_KEY_P8 is required for auto-submit." >&2
-            exit 1
-          fi
+
+          required_vars=(
+            EXPO_APPLE_TEAM_ID
+            EXPO_APPLE_TEAM_TYPE
+            EXPO_ASC_API_KEY_P8
+            EXPO_ASC_APP_ID
+            EXPO_ASC_ISSUER_ID
+            EXPO_ASC_KEY_ID
+          )
+
+          for var_name in "${required_vars[@]}"; do
+            if [ -z "${!var_name:-}" ]; then
+              echo "$var_name is required for non-interactive EAS iOS build and TestFlight submit." >&2
+              exit 1
+            fi
+          done
 
           key_path="$RUNNER_TEMP/AuthKey.p8"
           printf '%s' "$EXPO_ASC_API_KEY_P8" > "$key_path"
           chmod 600 "$key_path"
           echo "EXPO_ASC_API_KEY_PATH=$key_path" >> "$GITHUB_ENV"
 
-      - name: Inject QA build and submit profile
-        env:
-          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
-          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
-          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-        run: |
-          set -euo pipefail
-
-          if [ -z "${EXPO_ASC_APP_ID:-}" ]; then
-            echo "EXPO_ASC_APP_ID is required for TestFlight auto-submit." >&2
-            exit 1
-          fi
-          if [ -z "${EXPO_ASC_API_KEY_PATH:-}" ]; then
-            echo "EXPO_ASC_API_KEY_PATH is required for TestFlight auto-submit." >&2
-            exit 1
-          fi
-          if [ -z "${EXPO_ASC_KEY_ID:-}" ]; then
-            echo "EXPO_ASC_KEY_ID is required for TestFlight auto-submit." >&2
-            exit 1
-          fi
-          if [ -z "${EXPO_ASC_ISSUER_ID:-}" ]; then
-            echo "EXPO_ASC_ISSUER_ID is required for TestFlight auto-submit." >&2
-            exit 1
-          fi
-
           temp_file="$(mktemp)"
           jq \
+            --arg appleTeamId "$EXPO_APPLE_TEAM_ID" \
             --arg ascAppId "$EXPO_ASC_APP_ID" \
             --arg ascApiKeyId "$EXPO_ASC_KEY_ID" \
             --arg ascApiKeyIssuerId "$EXPO_ASC_ISSUER_ID" \
-            --arg ascApiKeyPath "$EXPO_ASC_API_KEY_PATH" \
+            --arg ascApiKeyPath "$key_path" \
             '
-              .build.qa.ios.credentialsSource = "local"
+              .submit.qa.ios.appleTeamId = $appleTeamId
               | .submit.qa.ios.ascAppId = $ascAppId
               | .submit.qa.ios.ascApiKeyId = $ascApiKeyId
               | .submit.qa.ios.ascApiKeyIssuerId = $ascApiKeyIssuerId
               | .submit.qa.ios.ascApiKeyPath = $ascApiKeyPath
+              | .submit.qa.ios.bundleIdentifier = "com.nmc.circle.qa"
             ' \
             apps/mobile/eas.json > "$temp_file"
 
           mv "$temp_file" apps/mobile/eas.json
 
-      - name: Generate iOS QA signing credentials
-        env:
-          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
-          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
-          IOS_BUNDLE_IDENTIFIER: com.nmc.circle.qa
-          IOS_BUNDLE_NAME: Circle QA
-        run: node scripts/ci/create-eas-ios-local-credentials.mjs
-
       - name: Trigger iOS QA build and submit
         working-directory: apps/mobile
         env:
-          APP_VARIANT: qa
-          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
-          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
-          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
-        run: |
-          set -euo pipefail
-          eas env:exec preview \
-            'eas build --platform ios --profile qa --auto-submit --non-interactive' \
-            --non-interactive
-
-  testflight-assign:
-    if: github.event_name == 'workflow_dispatch' && inputs.assign_testflight_build_number != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22.22.2
-
-      - name: Assign build to TestFlight
-        env:
-          ASC_BETA_GROUPS: ${{ inputs.assign_testflight_group_names || secrets.EXPO_TESTFLIGHT_GROUPS }}
-          ASC_BUILD_NUMBER: ${{ inputs.assign_testflight_build_number }}
-          ASC_INSPECT_ONLY: ${{ inputs.inspect_testflight_only }}
-          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
-          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          APP_VARIANT: ${{ env.MOBILE_QA_APP_VARIANT }}
+          EXPO_APPLE_TEAM_ID: ${{ secrets.EXPO_APPLE_TEAM_ID }}
+          EXPO_APPLE_TEAM_TYPE: ${{ secrets.EXPO_APPLE_TEAM_TYPE }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
           EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-        run: node scripts/ci/assign-testflight-build.mjs
+          EXPO_PUBLIC_API_BASE_URL: ${{ env.MOBILE_QA_API_BASE_URL }}
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
+          EXPO_PUBLIC_EAS_PROJECT_ID: ${{ env.MOBILE_QA_EAS_PROJECT_ID }}
+        run: |
+          set -euo pipefail
+          eas build \
+            --platform ios \
+            --profile "$MOBILE_QA_EAS_PROFILE" \
+            --auto-submit-with-profile "$MOBILE_QA_EAS_PROFILE" \
+            --non-interactive \
+            --no-wait \
+            --what-to-test "Dev QA ${GITHUB_SHA}"

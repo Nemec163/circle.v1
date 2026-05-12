@@ -97,9 +97,7 @@ export default function SearchScreen() {
         results.circles.length === 0 ? (
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Find your circles</Text>
-            <Text style={styles.messageBody}>
-              Search by caption or status.
-            </Text>
+            <Text style={styles.messageBody}>Search by caption or status.</Text>
           </View>
         ) : null}
 

@@ -7,7 +7,7 @@ import { ErrorEnvelopeSchema } from '@circle/contracts';
 
 import { clearLocalSessionState } from './clear-local-session-state';
 
-export const DEFAULT_MOBILE_API_TIMEOUT_MS = 15_000;
+const DEFAULT_MOBILE_API_TIMEOUT_MS = 15_000;
 
 type MobileApiTransportOptions = {
   baseUrl: string;

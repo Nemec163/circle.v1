@@ -1,10 +1,12 @@
 import { cookies } from 'next/headers';
 
 export const ADMIN_SESSION_COOKIE = 'circle_admin_session';
+export const ADMIN_OAUTH_STATE_COOKIE = 'circle_admin_oauth_state';
 export const DEFAULT_ADMIN_REDIRECT_PATH = '/moderation';
 const DEFAULT_ADMIN_PUBLIC_BASE_URL = 'http://localhost:3000';
 
 const ADMIN_SESSION_TTL_SECONDS = 60 * 60 * 8;
+const ADMIN_OAUTH_STATE_TTL_MS = 10 * 60 * 1_000;
 const unsafeAdminSecrets = new Set([
   '',
   'change-me',
@@ -18,6 +20,12 @@ type AdminSessionPayload = {
   issuedAt: number;
 };
 
+type AdminOAuthStatePayload = {
+  issuedAt: number;
+  nextPath: string;
+  state: string;
+};
+
 export function isStubAuthEnabled(): boolean {
   return (
     process.env.ADMIN_AUTH_MODE === 'stub' &&
@@ -26,12 +34,21 @@ export function isStubAuthEnabled(): boolean {
   );
 }
 
+export function isOAuthAuthEnabled(): boolean {
+  return (
+    process.env.ADMIN_AUTH_MODE === 'oauth' &&
+    hasSafeAdminSessionSecret() &&
+    hasGoogleOAuthCredentials() &&
+    hasAdminIdentityAllowlist()
+  );
+}
+
 export function hasSafeAdminSessionSecret(): boolean {
   const secret = getAdminSessionSecret();
   return secret.length >= 32 && !unsafeAdminSecrets.has(secret);
 }
 
-export function isSafeAdminSessionSecret(secret: string | null | undefined) {
+function isSafeAdminSessionSecret(secret: string | null | undefined) {
   const normalizedSecret = secret?.trim() ?? '';
   return (
     normalizedSecret.length >= 32 && !unsafeAdminSecrets.has(normalizedSecret)
@@ -130,6 +147,84 @@ export function buildAdminRedirectUrl(
   return new URL(path, getAdminPublicBaseUrl(request));
 }
 
+export function buildGoogleAdminOAuthUrl(
+  request: {
+    headers: { get(name: string): string | null };
+    url: string;
+  },
+  state: string,
+) {
+  const url = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+  url.searchParams.set('client_id', getGoogleClientId());
+  url.searchParams.set('redirect_uri', getGoogleOAuthRedirectUri(request));
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', 'openid email profile');
+  url.searchParams.set('state', state);
+  url.searchParams.set('prompt', 'select_account');
+
+  const hostedDomain = getAllowedGoogleDomain();
+  if (hostedDomain) {
+    url.searchParams.set('hd', hostedDomain);
+  }
+
+  return url;
+}
+
+function getGoogleOAuthRedirectUri(request: {
+  headers: { get(name: string): string | null };
+  url: string;
+}) {
+  return new URL('/api/auth/google/callback', getAdminPublicBaseUrl(request))
+    .href;
+}
+
+export function getGoogleOAuthTokenRequestBody(
+  request: {
+    headers: { get(name: string): string | null };
+    url: string;
+  },
+  code: string,
+) {
+  return new URLSearchParams({
+    client_id: getGoogleClientId(),
+    client_secret: getGoogleClientSecret(),
+    code,
+    grant_type: 'authorization_code',
+    redirect_uri: getGoogleOAuthRedirectUri(request),
+  });
+}
+
+export function getGoogleClientId() {
+  return process.env.GOOGLE_CLIENT_ID?.trim() ?? '';
+}
+
+export function isAdminGoogleIdentityAllowed(params: {
+  email: string | null | undefined;
+  emailVerified: boolean;
+  hostedDomain?: string | null;
+}) {
+  const email = normalizeAdminEmail(params.email);
+
+  if (!params.emailVerified || !email) {
+    return false;
+  }
+
+  if (getAllowedAdminEmails().has(email)) {
+    return true;
+  }
+
+  const allowedDomain = getAllowedGoogleDomain();
+
+  if (!allowedDomain) {
+    return false;
+  }
+
+  const emailDomain = email.split('@')[1] ?? '';
+  const hostedDomain = params.hostedDomain?.trim().toLowerCase() ?? '';
+
+  return emailDomain === allowedDomain && hostedDomain === allowedDomain;
+}
+
 export async function createAdminSessionCookieValue(email: string) {
   if (!isStubAuthEnabled()) {
     throw new Error(
@@ -137,6 +232,78 @@ export async function createAdminSessionCookieValue(email: string) {
     );
   }
 
+  return createSignedAdminSessionCookieValue(email, 'stub auth');
+}
+
+export async function createOAuthAdminSessionCookieValue(email: string) {
+  if (!isOAuthAuthEnabled()) {
+    throw new Error(
+      'OAuth admin auth requires ADMIN_AUTH_MODE=oauth, safe session secret, Google credentials, and an email/domain allowlist.',
+    );
+  }
+
+  if (!isAdminEmailAllowed(email)) {
+    throw new Error('Admin email is not allowlisted.');
+  }
+
+  return createSignedAdminSessionCookieValue(email, 'OAuth admin auth');
+}
+
+export async function createAdminOAuthStateCookieValue(input: {
+  nextPath: string;
+  state: string;
+}) {
+  const payload = encodeBase64Url(
+    JSON.stringify({
+      issuedAt: Date.now(),
+      nextPath: sanitizeAdminRedirectPath(input.nextPath),
+      state: input.state,
+    } satisfies AdminOAuthStatePayload),
+  );
+  const signature = await signValue(payload, getAdminSessionSecret());
+
+  return `${payload}.${signature}`;
+}
+
+export async function readAdminOAuthStateCookie(
+  value: string | null | undefined,
+) {
+  if (!value || !hasSafeAdminSessionSecret()) {
+    return null;
+  }
+
+  const [payload, signature, ...rest] = value.split('.');
+
+  if (!payload || !signature || rest.length > 0) {
+    return null;
+  }
+
+  if (!(await verifyValue(payload, signature, getAdminSessionSecret()))) {
+    return null;
+  }
+
+  const parsedPayload = parseOAuthStatePayload(payload);
+
+  if (!parsedPayload) {
+    return null;
+  }
+
+  const stateAgeMs = Date.now() - parsedPayload.issuedAt;
+
+  if (stateAgeMs < 0 || stateAgeMs > ADMIN_OAUTH_STATE_TTL_MS) {
+    return null;
+  }
+
+  return {
+    nextPath: sanitizeAdminRedirectPath(parsedPayload.nextPath),
+    state: parsedPayload.state,
+  };
+}
+
+async function createSignedAdminSessionCookieValue(
+  email: string,
+  authModeDescription: string,
+) {
   const normalizedEmail = normalizeAdminEmail(email);
 
   if (!normalizedEmail) {
@@ -147,7 +314,7 @@ export async function createAdminSessionCookieValue(email: string) {
 
   if (!isSafeAdminSessionSecret(secret)) {
     throw new Error(
-      'ADMIN_SESSION_SECRET must be configured with a non-default value before stub auth can issue sessions.',
+      `ADMIN_SESSION_SECRET must be configured with a non-default value before ${authModeDescription} can issue sessions.`,
     );
   }
 
@@ -206,6 +373,41 @@ export async function getAdminSession() {
 
 function getAdminSessionSecret() {
   return process.env.ADMIN_SESSION_SECRET?.trim() ?? '';
+}
+
+function getGoogleClientSecret() {
+  return process.env.GOOGLE_CLIENT_SECRET?.trim() ?? '';
+}
+
+function hasGoogleOAuthCredentials() {
+  return getGoogleClientId().length > 0 && getGoogleClientSecret().length > 0;
+}
+
+function getAllowedGoogleDomain() {
+  return process.env.ADMIN_ALLOWED_GOOGLE_DOMAIN?.trim().toLowerCase() ?? '';
+}
+
+function getAllowedAdminEmails() {
+  return new Set(
+    (process.env.ADMIN_ALLOWED_EMAILS ?? '')
+      .split(',')
+      .map((email) => normalizeAdminEmail(email))
+      .filter((email): email is string => Boolean(email)),
+  );
+}
+
+function hasAdminIdentityAllowlist() {
+  return (
+    getAllowedGoogleDomain().length > 0 || getAllowedAdminEmails().size > 0
+  );
+}
+
+function isAdminEmailAllowed(email: string) {
+  return isAdminGoogleIdentityAllowed({
+    email,
+    emailVerified: true,
+    hostedDomain: getAllowedGoogleDomain(),
+  });
 }
 
 function isStubAuthSurfaceAllowed() {
@@ -302,6 +504,34 @@ function parsePayload(payload: string): AdminSessionPayload | null {
     return {
       email,
       issuedAt: value.issuedAt,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function parseOAuthStatePayload(
+  payload: string,
+): AdminOAuthStatePayload | null {
+  try {
+    const value = JSON.parse(
+      decodeBase64Url(payload),
+    ) as Partial<AdminOAuthStatePayload>;
+
+    if (
+      typeof value.issuedAt !== 'number' ||
+      !Number.isFinite(value.issuedAt) ||
+      typeof value.nextPath !== 'string' ||
+      typeof value.state !== 'string' ||
+      value.state.length < 16
+    ) {
+      return null;
+    }
+
+    return {
+      issuedAt: value.issuedAt,
+      nextPath: value.nextPath,
+      state: value.state,
     };
   } catch {
     return null;

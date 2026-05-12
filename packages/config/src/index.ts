@@ -81,7 +81,6 @@ export const apiEnvSchema = z
     REDIS_CACHE_URL: z.string().optional().default(''),
     REDIS_QUEUE_URL: z.string().optional().default(''),
     REDIS_RATE_LIMIT_URL: z.string().optional().default(''),
-    REDIS_READINESS_URL: z.string().optional().default(''),
     MUX_TOKEN_ID: z.string().optional().default(''),
     MUX_TOKEN_SECRET: z.string().optional().default(''),
     MUX_WEBHOOK_SECRET: z.string().optional().default(''),
@@ -277,6 +276,39 @@ export function buildRuntimeConfig(env: ApiEnv): Config {
   };
 }
 
+type RedisBaseEnv = {
+  REDIS_URL: string;
+};
+
+type RedisCacheEnv = RedisBaseEnv & {
+  REDIS_CACHE_URL?: string;
+};
+
+type RedisQueueEnv = RedisBaseEnv & {
+  REDIS_QUEUE_URL?: string;
+};
+
+type RedisRateLimitEnv = RedisBaseEnv & {
+  REDIS_RATE_LIMIT_URL?: string;
+};
+
+export function resolveRedisCacheUrl(env: RedisCacheEnv) {
+  return getConfiguredRedisUrl(env.REDIS_CACHE_URL) ?? env.REDIS_URL;
+}
+
+export function resolveRedisQueueUrl(env: RedisQueueEnv) {
+  return getConfiguredRedisUrl(env.REDIS_QUEUE_URL) ?? env.REDIS_URL;
+}
+
+export function resolveRedisRateLimitUrl(env: RedisRateLimitEnv) {
+  return getConfiguredRedisUrl(env.REDIS_RATE_LIMIT_URL) ?? env.REDIS_URL;
+}
+
+function getConfiguredRedisUrl(value: string | undefined) {
+  const trimmed = value?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : null;
+}
+
 export const queueNames = {
   deadLetter: 'dead-letter',
   feedRefill: 'feed-refill',
@@ -284,8 +316,6 @@ export const queueNames = {
   staleUploadCleanup: 'stale-upload-cleanup',
   moderationEnrichment: 'moderation-enrichment',
 } as const;
-
-export type QueueName = (typeof queueNames)[keyof typeof queueNames];
 
 export const uploadLifecycleJobNames = {
   reconcile: 'reconcile-upload',

@@ -25,7 +25,7 @@ import {
   type UploadViewer,
   withTransaction,
   type UploadLifecycleRow,
-} from '../../../shared/upload-persistence.js';
+} from '@circle/shared/upload-persistence';
 import {
   insertNotificationRecord,
   type NotificationService,

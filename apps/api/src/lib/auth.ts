@@ -13,7 +13,7 @@ const unsafeAdminSecrets = new Set([
   'circle-admin-stub-secret',
 ]);
 
-export function getBearerToken(request: FastifyRequest): string | null {
+function getBearerToken(request: FastifyRequest): string | null {
   const authorization = request.headers.authorization;
 
   if (!authorization?.startsWith(bearerPrefix)) {

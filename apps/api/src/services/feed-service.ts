@@ -2,7 +2,7 @@ import { createDatabasePool } from '../db/client.js';
 import { createRedisConnection } from '../queue/connection.js';
 import type { Pool } from 'pg';
 
-import type { ApiEnv } from '@circle/config';
+import { resolveRedisCacheUrl, type ApiEnv } from '@circle/config';
 import type {
   FeedItem,
   FeedListResponse,
@@ -356,7 +356,7 @@ function createDefaultFeedCache(env: ApiEnv): FeedCacheAdapter {
     return createInMemoryFeedCache();
   }
 
-  const redis = createRedisConnection(env.REDIS_URL);
+  const redis = createRedisConnection(resolveRedisCacheUrl(env));
   const memoryPool: FeedItem[] = [];
   const sessionStateBySessionId = new Map<string, FallbackSessionState>();
   let memoryPoolPrimedAt = 0;

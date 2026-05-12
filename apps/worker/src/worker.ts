@@ -6,6 +6,7 @@ import {
   loadWorkerEnv,
   moderationJobNames,
   queueNames,
+  resolveRedisQueueUrl,
   uploadLifecycleJobNames,
   type ModerationEnrichmentJobData,
   type UploadReconciliationJobData,
@@ -70,7 +71,7 @@ type QueueWorkers = {
 };
 
 export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
-  const connection = createRedisConnection(env.REDIS_URL, {
+  const connection = createRedisConnection(resolveRedisQueueUrl(env), {
     label: 'worker',
     onError: (error) => {
       console.error('Queue worker Redis connection error.', error);

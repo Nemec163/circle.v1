@@ -2,7 +2,7 @@ import type { Notification, NotificationType } from '@circle/contracts';
 
 export type NotificationGroupLabel = 'Today' | 'Yesterday' | 'Earlier';
 
-export type NotificationInboxItem = Notification & {
+type NotificationInboxItem = Notification & {
   groupLabel: NotificationGroupLabel;
   relativeTimeLabel: string;
   typeLabel: string;
@@ -78,7 +78,7 @@ export function formatNotificationRelativeTime(
   }).format(createdDate);
 }
 
-export function getNotificationTypeLabel(type: NotificationType) {
+function getNotificationTypeLabel(type: NotificationType) {
   switch (type) {
     case 'upload_update':
       return 'Upload update';
@@ -90,21 +90,6 @@ export function getNotificationTypeLabel(type: NotificationType) {
       return 'Circle update';
     default:
       return 'Update';
-  }
-}
-
-export function getNotificationGlyph(type: NotificationType) {
-  switch (type) {
-    case 'upload_update':
-      return '↑';
-    case 'video_live':
-      return '◉';
-    case 'moderation_action':
-      return '✓';
-    case 'product_broadcast':
-      return '◎';
-    default:
-      return '•';
   }
 }
 

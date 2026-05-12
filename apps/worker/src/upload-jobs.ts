@@ -9,7 +9,7 @@ import {
   selectUploadLifecycleRow,
   withTransaction,
   type UploadLifecycleRow,
-} from '../../shared/upload-persistence.js';
+} from '@circle/shared/upload-persistence';
 
 const RECONCILIATION_RETRY_DELAY_MS = 30_000;
 const FAILED_UPLOAD_RETENTION_MS = 24 * 60 * 60 * 1_000;

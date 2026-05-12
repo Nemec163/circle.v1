@@ -18,8 +18,3 @@ export const mobileApiClient = createApiClient({
     getSessionToken: () => useMobileShellStore.getState().sessionToken,
   }),
 });
-
-export const mobileApiClientMeta = {
-  apiBaseUrl,
-  packageName: '@circle/api-client',
-} as const;

@@ -1,9 +1,5 @@
-import { drizzle, type NodePgDatabase } from 'drizzle-orm/node-postgres';
+import { drizzle } from 'drizzle-orm/node-postgres';
 import { Pool } from 'pg';
-
-import type * as schema from './schema.js';
-
-export type AppDatabase = NodePgDatabase<typeof schema>;
 
 const DEFAULT_DATABASE_POOL_MAX = 4;
 const DEFAULT_DATABASE_POOL_IDLE_TIMEOUT_MS = 30_000;

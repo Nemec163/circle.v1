@@ -4,7 +4,6 @@ import Feather from '@expo/vector-icons/Feather';
 import { Link, type Href } from 'expo-router';
 import {
   Pressable,
-  ScrollView,
   type StyleProp,
   StyleSheet,
   Text,
@@ -21,13 +20,6 @@ import {
   spacing,
   typography,
 } from '@circle/design-tokens';
-
-import { BottomNav } from './bottom-nav';
-
-type MobileScreenProps = PropsWithChildren<{
-  scroll?: boolean;
-  withBottomNav?: boolean;
-}>;
 
 type TopNavProps = {
   left?: ReactNode;
@@ -107,38 +99,6 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   visibility: 'eye',
   watch: 'eye',
 };
-
-export function MobileScreen({
-  children,
-  scroll = false,
-  withBottomNav = true,
-}: MobileScreenProps) {
-  if (scroll) {
-    return (
-      <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
-        <ScrollView
-          contentContainerStyle={[
-            styles.scrollContent,
-            withBottomNav && styles.contentWithTabs,
-          ]}
-          showsVerticalScrollIndicator={false}
-        >
-          {children}
-        </ScrollView>
-        {withBottomNav ? <BottomNav /> : null}
-      </SafeAreaView>
-    );
-  }
-
-  return (
-    <SafeAreaView edges={['left', 'right']} style={styles.safeArea}>
-      <View style={[styles.content, withBottomNav && styles.contentWithTabs]}>
-        {children}
-      </View>
-      {withBottomNav ? <BottomNav /> : null}
-    </SafeAreaView>
-  );
-}
 
 export function TopNav({ left, right, title, wordmark }: TopNavProps) {
   return (
@@ -242,54 +202,6 @@ export function IconButton({
   );
 }
 
-export function PrimaryButton({
-  children,
-  href,
-  onPress,
-}: PropsWithChildren<{ href?: Href; onPress?: () => void }>) {
-  const button = (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.primaryButton, pressed && styles.pressed]}
-    >
-      <Text style={styles.primaryButtonText}>{children}</Text>
-    </Pressable>
-  );
-
-  return href ? (
-    <Link asChild href={href}>
-      {button}
-    </Link>
-  ) : (
-    button
-  );
-}
-
-export function GhostButton({
-  children,
-  href,
-  onPress,
-}: PropsWithChildren<{ href?: Href; onPress?: () => void }>) {
-  const button = (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.ghostButton, pressed && styles.pressed]}
-    >
-      <Text style={styles.ghostButtonText}>{children}</Text>
-    </Pressable>
-  );
-
-  return href ? (
-    <Link asChild href={href}>
-      {button}
-    </Link>
-  ) : (
-    button
-  );
-}
-
 export function GlassPill({ children, style }: GlassPillProps) {
   return <View style={[styles.glassPill, style]}>{children}</View>;
 }
@@ -335,19 +247,6 @@ export function CircleMediaFrame({
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: colors.background,
-  },
-  content: {
-    flex: 1,
-  },
-  scrollContent: {
-    paddingBottom: 24,
-  },
-  contentWithTabs: {
-    paddingBottom: shape.tabBarHeight + 24,
-  },
   topNavSafeArea: {
     backgroundColor: colors.glassNav,
     borderBottomColor: colors.glassBorder,
@@ -419,36 +318,6 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.68,
     transform: [{ scale: motion.pressScale }],
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  ghostButton: {
-    alignItems: 'center',
-    backgroundColor: colors.glassChip,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  ghostButtonText: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
   },
   glassPill: {
     alignItems: 'center',

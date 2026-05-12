@@ -717,9 +717,7 @@ export default function RecordScreen() {
                   testID="record.sheet-create-upload-slot"
                 >
                   <Text style={styles.primaryButtonText}>
-                    {createUploadIntent.isPending
-                      ? 'Publishing…'
-                      : 'Publish'}
+                    {createUploadIntent.isPending ? 'Publishing…' : 'Publish'}
                   </Text>
                 </Pressable>
               </View>

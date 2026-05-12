@@ -64,21 +64,6 @@ export type NotificationQueryExecutor = {
   query<T>(queryText: string, values?: unknown[]): Promise<{ rows: T[] }>;
 };
 
-export function createNoopNotificationService(): NotificationService {
-  return {
-    async createForSession() {},
-    async listForViewer() {
-      return {
-        items: [],
-        unreadCount: 0,
-      };
-    },
-    async markRead() {
-      return null;
-    },
-  };
-}
-
 export function createInMemoryNotificationService(
   options: NotificationServiceOptions = {},
 ): NotificationService {

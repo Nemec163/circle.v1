@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import { notFound, redirect } from 'next/navigation';
 
 import { getAdminSession } from '../../../../src/auth';
@@ -97,10 +98,18 @@ export default async function UploadDetailPage({
           <div className="grid">
             {item.evidenceFrames.map((frame) => (
               <div key={`${frame.thumbnailUrl}-${frame.requestedTimeSeconds}`}>
-                <img
+                <Image
                   alt={`Evidence frame at ${frame.requestedTimeSeconds.toFixed(2)}s`}
+                  height={180}
                   src={frame.thumbnailUrl}
-                  style={{ borderRadius: 12, display: 'block', width: '100%' }}
+                  style={{
+                    borderRadius: 12,
+                    display: 'block',
+                    height: 'auto',
+                    width: '100%',
+                  }}
+                  unoptimized
+                  width={320}
                 />
                 <p className="page__description">
                   {frame.requestedTimeSeconds.toFixed(2)}s

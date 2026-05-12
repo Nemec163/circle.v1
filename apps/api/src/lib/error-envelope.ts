@@ -1,4 +1,4 @@
-import type { FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyRequest } from 'fastify';
 
 export interface ErrorEnvelope {
   error: {
@@ -25,18 +25,6 @@ export function createErrorEnvelope(
       ...(details ? { details } : {}),
     },
   };
-}
-
-export function sendNotImplemented(
-  reply: FastifyReply,
-  code: string,
-  route: string,
-) {
-  return reply.status(501).send(
-    createErrorEnvelope(code, 'Route is scaffolded but not implemented yet.', {
-      route,
-    }),
-  );
 }
 
 export function getRequestId(request: FastifyRequest): string | null {

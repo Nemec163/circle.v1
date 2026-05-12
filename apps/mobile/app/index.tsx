@@ -97,9 +97,7 @@ export default function HomeScreen() {
             ? 'Sign in to start watching and recording.'
             : undefined
         }
-        title={
-          shellState === 'auth-required' ? 'Sign in' : 'Loading…'
-        }
+        title={shellState === 'auth-required' ? 'Sign in' : 'Loading…'}
       />
     );
   }

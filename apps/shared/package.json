@@ -1,4 +1,23 @@
 {
+  "name": "@circle/shared",
   "private": true,
-  "type": "module"
+  "version": "0.1.0",
+  "type": "module",
+  "exports": {
+    "./auto-moderation": {
+      "types": "./auto-moderation.ts",
+      "default": "./auto-moderation.ts"
+    },
+    "./openai-safety": {
+      "types": "./openai-safety.ts",
+      "default": "./openai-safety.ts"
+    },
+    "./upload-persistence": {
+      "types": "./upload-persistence.ts",
+      "default": "./upload-persistence.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  }
 }

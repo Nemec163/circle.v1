@@ -1,6 +1,7 @@
 import { Queue } from 'bullmq';
 
-import { queueNames } from './queue-names.js';
+import { queueNames } from '@circle/config';
+
 import { createRedisConnection } from './connection.js';
 
 type AppQueues = {

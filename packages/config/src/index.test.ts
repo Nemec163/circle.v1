@@ -16,7 +16,12 @@ vi.mock('ioredis', () => ({
   Redis,
 }));
 
-import { createRedisConnection } from './index.js';
+import {
+  createRedisConnection,
+  resolveRedisCacheUrl,
+  resolveRedisQueueUrl,
+  resolveRedisRateLimitUrl,
+} from './index.js';
 
 afterEach(() => {
   redisOn.mockClear();
@@ -64,5 +69,42 @@ describe('createRedisConnection', () => {
 
     expect(onError).toHaveBeenCalledWith(error);
     expect(consoleError).not.toHaveBeenCalled();
+  });
+});
+
+describe('redis URL resolution', () => {
+  it('prefers purpose-specific redis URLs when configured', () => {
+    expect(
+      resolveRedisCacheUrl({
+        REDIS_URL: 'redis://default:6379',
+        REDIS_CACHE_URL: ' redis://cache:6379 ',
+      }),
+    ).toBe('redis://cache:6379');
+    expect(
+      resolveRedisQueueUrl({
+        REDIS_URL: 'redis://default:6379',
+        REDIS_QUEUE_URL: 'redis://queue:6379',
+      }),
+    ).toBe('redis://queue:6379');
+    expect(
+      resolveRedisRateLimitUrl({
+        REDIS_URL: 'redis://default:6379',
+        REDIS_RATE_LIMIT_URL: 'redis://rate-limit:6379',
+      }),
+    ).toBe('redis://rate-limit:6379');
+  });
+
+  it('falls back to the shared redis URL when specific URLs are blank', () => {
+    expect(
+      resolveRedisCacheUrl({
+        REDIS_URL: 'redis://default:6379',
+        REDIS_CACHE_URL: ' ',
+      }),
+    ).toBe('redis://default:6379');
+    expect(
+      resolveRedisQueueUrl({
+        REDIS_URL: 'redis://default:6379',
+      }),
+    ).toBe('redis://default:6379');
   });
 });

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const port = Number(process.env.CIRCLE_E2E_ADMIN_PORT ?? 3000);
+const port = Number(process.env.CIRCLE_E2E_ADMIN_PORT ?? 3200);
 const baseURL =
   process.env.CIRCLE_E2E_ADMIN_BASE_URL ?? `http://127.0.0.1:${port}`;
 const useExistingServer = process.env.CIRCLE_E2E_USE_EXISTING_SERVER === '1';

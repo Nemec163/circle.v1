@@ -1,5 +1,6 @@
 import Fastify, { type FastifyServerOptions } from 'fastify';
 import { Redis } from 'ioredis';
+import { resolveRedisRateLimitUrl } from '@circle/config';
 
 import { loadEnv, type AppEnv } from './config/env.js';
 import { createErrorEnvelope } from './lib/error-envelope.js';
@@ -245,7 +246,7 @@ function createRateLimiter(env: AppEnv): RateLimiter {
       windowMs: 60_000,
     },
   ];
-  const rateLimitUrl = (env.REDIS_RATE_LIMIT_URL || env.REDIS_URL).trim();
+  const rateLimitUrl = resolveRedisRateLimitUrl(env).trim();
 
   if (env.NODE_ENV !== 'test' && rateLimitUrl.length > 0) {
     return createRedisRateLimiter(rules, rateLimitUrl);
@@ -348,7 +349,11 @@ function createRedisRateLimiter(
           remaining: Math.max(rule.limit - count, 0),
           resetAt: now + ttl,
         };
-      } catch {
+      } catch (error) {
+        console.warn(
+          'Redis rate limiter unavailable; falling back to in-memory limits.',
+          error,
+        );
         return fallbackLimiter.consume(params);
       }
     },

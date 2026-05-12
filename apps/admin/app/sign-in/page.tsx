@@ -1,6 +1,7 @@
 import {
   DEFAULT_ADMIN_REDIRECT_PATH,
   hasSafeAdminSessionSecret,
+  isOAuthAuthEnabled,
   isStubAuthEnabled,
   sanitizeAdminRedirectPath,
 } from '../../src/auth';
@@ -13,6 +14,7 @@ type SignInPageProps = {
 
 export default async function SignInPage({ searchParams }: SignInPageProps) {
   const stubAuth = isStubAuthEnabled();
+  const oauthAuth = isOAuthAuthEnabled();
   const params = (await searchParams) ?? {};
   const nextValue = Array.isArray(params.next) ? params.next[0] : params.next;
   const redirectTarget = sanitizeAdminRedirectPath(nextValue);
@@ -29,39 +31,56 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
             manage runtime safety controls.
           </p>
         </div>
-        <form
-          action="/api/auth/stub"
-          className="auth__form"
-          data-testid="admin.sign-in.form"
-          method="post"
-        >
-          <label htmlFor="email">Moderator email</label>
-          <input
-            className="auth__input"
-            defaultValue="moderator@circle.test"
-            data-testid="admin.sign-in.email"
-            id="email"
-            name="email"
-            placeholder="moderator@circle.test"
-            type="email"
-          />
-          <input name="next" type="hidden" value={redirectTarget} />
-          <button
-            className="button button--primary"
-            data-testid="admin.sign-in.submit"
-            type="submit"
+        {stubAuth ? (
+          <form
+            action="/api/auth/stub"
+            className="auth__form"
+            data-testid="admin.sign-in.form"
+            method="post"
           >
-            {stubAuth ? 'Continue' : 'Moderator sign-in unavailable'}
-          </button>
-        </form>
+            <label htmlFor="email">Moderator email</label>
+            <input
+              className="auth__input"
+              defaultValue="moderator@circle.test"
+              data-testid="admin.sign-in.email"
+              id="email"
+              name="email"
+              placeholder="moderator@circle.test"
+              type="email"
+            />
+            <input name="next" type="hidden" value={redirectTarget} />
+            <button
+              className="button button--primary"
+              data-testid="admin.sign-in.submit"
+              type="submit"
+            >
+              Continue
+            </button>
+          </form>
+        ) : (
+          <form
+            action="/api/auth/google/start"
+            className="auth__form"
+            data-testid="admin.sign-in.form"
+            method="get"
+          >
+            <input name="next" type="hidden" value={redirectTarget} />
+            <button
+              className="button button--primary"
+              data-testid="admin.sign-in.submit"
+              disabled={!oauthAuth}
+              type="submit"
+            >
+              {oauthAuth
+                ? 'Continue with Google'
+                : 'Moderator sign-in unavailable'}
+            </button>
+          </form>
+        )}
         <p className="auth__hint">
           Current mode:{' '}
           <strong>
-            {stubAuth
-              ? 'local development'
-              : hasSecureSecret
-                ? 'oauth'
-                : 'locked'}
+            {stubAuth ? 'local development' : oauthAuth ? 'oauth' : 'locked'}
           </strong>
           .
         </p>

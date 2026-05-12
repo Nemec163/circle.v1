@@ -42,24 +42,24 @@ export type SessionViewer = {
   userProfileId: string | null;
 };
 
-export type ClaimSessionParams = {
+type ClaimSessionParams = {
   currentSession: StoredSession | null;
   identity: VerifiedIdentity;
   profile?: ClaimSessionProfile | undefined;
 };
 
-export type ListActiveSessionIdsOptions = {
+type ListActiveSessionIdsOptions = {
   afterId?: string;
   limit?: number;
 };
 
-export type LoginEmailSessionParams = {
+type LoginEmailSessionParams = {
   currentSession: StoredSession | null;
   email: string;
   password: string;
 };
 
-export type RegisterEmailSessionParams = {
+type RegisterEmailSessionParams = {
   currentSession: StoredSession | null;
   displayName?: string | null;
   email: string;

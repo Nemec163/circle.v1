@@ -9,9 +9,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "next": "^15.5.5",
+    "@circle/contracts": "workspace:*",
+    "jose": "^6.2.2",
+    "next": "^15.5.18",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "server-only": "0.0.1"
   },
   "devDependencies": {
     "@types/react": "^19.2.5",

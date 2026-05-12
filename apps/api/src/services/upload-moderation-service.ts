@@ -9,8 +9,8 @@ import {
   AUTO_MODERATION_POLICY_VERSION,
   AUTO_MODERATION_PRIMARY_VENDOR,
   mapOutcomeToPreflightDecision,
-} from '../../../shared/auto-moderation.js';
-import { moderateWithOpenAI } from '../../../shared/openai-safety.js';
+} from '@circle/shared/auto-moderation';
+import { moderateWithOpenAI } from '@circle/shared/openai-safety';
 import type { RuntimeConfigService } from './runtime-config-service.js';
 
 export interface UploadModerationService {

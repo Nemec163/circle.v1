@@ -3,9 +3,9 @@ import type {
   UploadModerationStatus,
 } from '@circle/contracts';
 
-export type UploadJourneyStepState = 'complete' | 'current' | 'pending';
+type UploadJourneyStepState = 'complete' | 'current' | 'pending';
 
-export type UploadJourneyStep = {
+type UploadJourneyStep = {
   key: 'uploading' | 'processing' | 'review' | 'outcome';
   label: string;
   sub: string;

@@ -1,6 +1,6 @@
 import { ApiClientError } from '@circle/api-client';
 
-export const MOBILE_REQUEST_MAX_RETRIES = 2;
+const MOBILE_REQUEST_MAX_RETRIES = 2;
 
 export function isRetryableRequestError(error: unknown) {
   if (error instanceof ApiClientError) {

@@ -31,13 +31,13 @@ export const ClaimSessionProfileSchema = z.object({
   email: z.email().nullable().optional(),
 });
 
-export const ClaimGoogleSessionRequestSchema = z.object({
+const ClaimGoogleSessionRequestSchema = z.object({
   provider: z.literal('google'),
   idToken: z.string().trim().min(1),
   profile: ClaimSessionProfileSchema.optional(),
 });
 
-export const ClaimAppleSessionRequestSchema = z.object({
+const ClaimAppleSessionRequestSchema = z.object({
   provider: z.literal('apple'),
   authorizationCode: z.string().trim().min(1),
   idToken: z.string().trim().min(1),

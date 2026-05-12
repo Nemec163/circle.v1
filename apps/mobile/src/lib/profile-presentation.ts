@@ -134,7 +134,7 @@ export function getProfileEmptyState(
   }
 }
 
-export function getProviderLabel(provider: SessionAuthProvider | string) {
+function getProviderLabel(provider: SessionAuthProvider | string) {
   switch (provider) {
     case 'apple':
       return 'Apple';

@@ -33,7 +33,7 @@ Optional when you do not use the default app root:
 
 - `DEV_VPS_APP_ROOT`
 
-`DEV_VPS_ENV_FILE` must contain the full multiline `.env.vps.dev` content for the server.
+`DEV_VPS_ENV_FILE` must contain the full multiline `.env.vps.dev` content for the server. Use `.env.vps.dev.example` as the checked-in shape, then replace every `change-me` value before storing it in GitHub secrets.
 
 ## Bootstrap Command
 

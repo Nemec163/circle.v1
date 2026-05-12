@@ -11,7 +11,7 @@ export const localSearchPromptChips = [
   'skate',
 ] as const;
 
-export type LocalSearchCircle = {
+type LocalSearchCircle = {
   actionLabel: string;
   badge: string;
   href: '/' | `/upload/${string}`;

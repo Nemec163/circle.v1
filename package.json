@@ -50,10 +50,12 @@
     "validate:migrations": "node scripts/validate-migrations.mjs"
   },
   "devDependencies": {
+    "@eslint/eslintrc": "^3.3.5",
     "@eslint/js": "^9.36.0",
     "@playwright/test": "^1.59.1",
     "@types/node": "^24.12.2",
     "eslint": "^9.36.0",
+    "eslint-config-next": "15.5.18",
     "globals": "^16.4.0",
     "prettier": "^3.6.2",
     "typescript": "^5.9.3",
@@ -65,6 +67,7 @@
       "@xmldom/xmldom": "0.9.10",
       "@expo/plist>@xmldom/xmldom": "0.8.13",
       "esbuild": "0.25.12",
+      "fast-uri": "3.1.2",
       "uuid": "14.0.0"
     }
   }

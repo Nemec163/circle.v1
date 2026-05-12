@@ -5,7 +5,7 @@ import {
   aggregateVisualModeration,
   buildModerationFrameTimes,
   combineModerationSummaries,
-} from '../../../shared/auto-moderation.js';
+} from '@circle/shared/auto-moderation';
 
 describe('auto moderation policy', () => {
   it('escalates multi-frame severe visual evidence to red', () => {

@@ -7,24 +7,54 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
-      "environment": "development"
+      "env": {
+        "APP_VARIANT": "development",
+        "EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS": "false",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "3e59c39b-99f2-4ff9-a7f7-588390cd9d6d"
+      },
+      "environment": "development",
+      "ios": {
+        "credentialsSource": "remote"
+      }
     },
     "qa": {
       "autoIncrement": true,
       "channel": "qa",
       "distribution": "store",
-      "environment": "preview"
+      "env": {
+        "APP_VARIANT": "qa",
+        "EXPO_PUBLIC_API_BASE_URL": "https://api.circle.nemec.app",
+        "EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS": "false",
+        "EXPO_PUBLIC_EAS_PROJECT_ID": "3e59c39b-99f2-4ff9-a7f7-588390cd9d6d"
+      },
+      "environment": "preview",
+      "ios": {
+        "credentialsSource": "remote"
+      }
     },
     "production": {
       "autoIncrement": true,
       "channel": "production",
-      "environment": "production"
+      "env": {
+        "APP_VARIANT": "production",
+        "EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS": "false"
+      },
+      "environment": "production",
+      "ios": {
+        "credentialsSource": "remote"
+      }
     }
   },
   "submit": {
     "qa": {
-      "ios": {}
+      "ios": {
+        "bundleIdentifier": "com.nmc.circle.qa"
+      }
     },
-    "production": {}
+    "production": {
+      "ios": {
+        "bundleIdentifier": "com.nmc.circle"
+      }
+    }
   }
 }

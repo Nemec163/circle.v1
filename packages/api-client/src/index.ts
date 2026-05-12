@@ -38,8 +38,6 @@ import {
 import type { ZodType } from 'zod';
 import { z } from 'zod';
 
-export const apiClientPackageName = '@circle/api-client';
-
 export type ApiRequest = {
   path: string;
   method?: 'GET' | 'POST' | 'DELETE';
@@ -78,8 +76,6 @@ export class ApiClientError extends Error {
     this.envelope = envelope;
   }
 }
-
-export const ApiError = ApiClientError;
 
 export function createApiClient(options: CircleApiClientOptions) {
   const transport = options.transport ?? createFetchTransport(options);

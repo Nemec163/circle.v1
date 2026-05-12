@@ -11,10 +11,11 @@ The goal is simple:
 
 The CI/CD shape follows current Expo/EAS guidance:
 
-- EAS environment variables are the source of truth for cloud builds and updates.
+- EAS environment variables are the source of truth for cloud builds and updates, while `apps/mobile/eas.json` pins non-secret bootstrap values that must exist before `app.config.js` can resolve the correct variant.
 - `eas update` runs with `--environment preview`, so OTA updates use the same `preview` variables as the `qa` build.
 - `runtimeVersion.policy = fingerprint` stays enabled, so native/runtime-affecting changes require a new binary instead of a risky OTA update.
 - GitHub Actions stores tokens, App Store Connect credentials, and the minimal non-secret QA bootstrap config needed to evaluate `app.config.js`; the complete runtime environment lives in EAS environments.
+- iPhone QA uses the TestFlight-installed `qa` app. Local Xcode/device/simulator work is only the `development` lane.
 
 ## Hard Prerequisite
 
@@ -129,7 +130,8 @@ Rules:
 - OTA is allowed only for JS-safe changes.
 - If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
 - OTA publication happens only after the VPS deploy succeeds.
-- Native builds should use EAS-managed signing credentials once `com.nmc.circle.qa` credentials are configured. Until then, CI uses local credentials generated through the App Store Connect API and must fail instead of revoking existing Apple distribution certificates.
+- Native builds use EAS-managed remote signing credentials for `com.nmc.circle.qa`.
+- CI must fail clearly when remote iOS credentials or App Store Connect secrets are missing. Do not create local `credentials.json`, new Apple Distribution certificates, or provisioning profiles inside the GitHub runner.
 
 ## Required EAS Environment Variables
 
@@ -170,11 +172,13 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 - `EXPO_ASC_KEY_ID`
 - `EXPO_ASC_ISSUER_ID`
 - `EXPO_ASC_API_KEY_P8`
+- `EXPO_APPLE_TEAM_ID`
+- `EXPO_APPLE_TEAM_TYPE`
 - `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated, only for the manual build-assignment workflow
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
 
-Expo/EAS remains the source of truth for the complete mobile runtime environment. The GitHub workflow also passes the non-secret QA bootstrap values (`APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_EAS_PROJECT_ID`, and `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS`) into the OTA/build steps because EAS CLI evaluates `apps/mobile/app.config.js` before `eas env:exec preview` can load the remote environment. Do not put mobile secrets in GitHub Actions; keep secrets in GitHub secrets or EAS secrets as appropriate.
+Expo/EAS remains the source of truth for the complete mobile runtime environment. The GitHub workflow also passes the non-secret QA bootstrap values (`APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_EAS_PROJECT_ID`, and `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS`) into the OTA/build steps so `apps/mobile/app.config.js` always resolves the `qa` bundle id and update URL before EAS starts the remote job. Do not put mobile secrets in `EXPO_PUBLIC_` values.
 
 ## One-Time Setup
 
@@ -183,18 +187,19 @@ Expo/EAS remains the source of truth for the complete mobile runtime environment
 3. Add yourself to Internal Testing in TestFlight.
 4. Turn on automatic distribution for the internal QA group if you want new builds to appear automatically.
 5. Configure the `preview` EAS environment with the dev VPS API URL.
-6. Prefer configuring EAS-managed iOS credentials for `com.nmc.circle.qa` from a trusted machine.
-7. If EAS-managed credentials are not ready, keep the CI local-credentials fallback enabled and monitor Apple distribution certificate limits.
+6. Configure EAS-managed remote iOS credentials for `com.nmc.circle.qa` from a trusted machine.
+7. Configure EAS Submit for the `qa` App Store Connect app.
 8. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
 
 Recommended credential bootstrap:
 
 ```sh
 cd apps/mobile
-eas build --platform ios --profile qa --non-interactive
+eas credentials --platform ios
+eas build --platform ios --profile qa --auto-submit-with-profile qa --non-interactive --no-wait
 ```
 
-If EAS says credentials are missing, either run the interactive credential setup from a trusted machine with Apple Developer access, or let CI use `scripts/ci/create-eas-ios-local-credentials.mjs`. The CI fallback creates local `credentials.json` for the build and intentionally refuses to revoke Apple distribution certificates automatically when the Apple account is at its certificate limit.
+If EAS says credentials are missing, run the interactive credential setup from a trusted machine with Apple Developer access. The GitHub workflow intentionally does not generate local signing credentials.
 
 ## Daily Workflow
 
@@ -220,7 +225,7 @@ If EAS says credentials are missing, either run the interactive credential setup
 Use this order when the iPhone app crashes at launch:
 
 1. Check the `Mobile iOS bundle smoke` step in GitHub Actions.
-2. Locally run `APP_VARIANT=development EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=true pnpm --filter @circle/mobile exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-export`.
+2. Locally run `APP_VARIANT=qa EXPO_PUBLIC_API_BASE_URL=https://api.circle.nemec.app EXPO_PUBLIC_EAS_PROJECT_ID=3e59c39b-99f2-4ff9-a7f7-588390cd9d6d EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=false pnpm --filter @circle/mobile exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-qa-export`.
 3. Run `pnpm --filter @circle/mobile typecheck` and `pnpm test`.
 4. For physical-device dev-client issues, run `pnpm dev:mobile:device` and read Metro logs.
 5. For TestFlight-only crashes, check Sentry first, then App Store Connect crash logs.
