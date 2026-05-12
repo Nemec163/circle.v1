@@ -207,36 +207,10 @@ async function createCertificateWithLimitRecovery() {
       throw error;
     }
 
-    const certificates = await listDistributionCertificates();
-    if (certificates.length === 0) {
-      throw error;
-    }
-
-    console.warn(
-      `Apple already has ${certificates.length} current iOS Distribution certificate(s); revoking them because CI cannot recover their private keys.`,
+    throw new Error(
+      'Apple has reached the current iOS Distribution certificate limit. CI must not revoke existing certificates automatically; clean up or rotate signing credentials manually, then rerun.',
     );
-    for (const certificate of certificates) {
-      await deleteCertificate(certificate.id);
-    }
-
-    return createCertificate();
   }
-}
-
-async function listDistributionCertificates() {
-  const params = new URLSearchParams({
-    'filter[certificateType]': 'IOS_DISTRIBUTION',
-    limit: '200',
-  });
-  const response = await ascRequest(`/v1/certificates?${params.toString()}`);
-
-  return response.data ?? [];
-}
-
-async function deleteCertificate(certificateId) {
-  await ascRequest(`/v1/certificates/${certificateId}`, {
-    method: 'DELETE',
-  });
 }
 
 function isCurrentDistributionCertificateLimitError(error) {

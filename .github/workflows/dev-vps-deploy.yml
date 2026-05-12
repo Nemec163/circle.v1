@@ -66,6 +66,13 @@ jobs:
       - name: Validate workspace
         run: pnpm validate
 
+      - name: Mobile iOS bundle smoke
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: development
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'true'
+        run: pnpm exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-export
+
       - name: Validate migrations
         run: pnpm validate:migrations
 
@@ -260,17 +267,10 @@ jobs:
 
       - name: Publish QA update
         working-directory: apps/mobile
-        env:
-          APP_VARIANT: qa
-          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
-          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
-          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
         run: |
           set -euo pipefail
-          eas update \
-            --channel qa \
-            --environment preview \
-            --message "dev ${GITHUB_SHA}" \
+          eas env:exec preview \
+            'eas update --channel qa --environment preview --message "dev '"${GITHUB_SHA}"'" --non-interactive' \
             --non-interactive
 
   mobile-ios-qa-build:
@@ -323,7 +323,6 @@ jobs:
           EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
           EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-          EXPO_TESTFLIGHT_GROUPS: ${{ secrets.EXPO_TESTFLIGHT_GROUPS }}
         run: |
           set -euo pipefail
 
@@ -350,55 +349,22 @@ jobs:
             --arg ascApiKeyId "$EXPO_ASC_KEY_ID" \
             --arg ascApiKeyIssuerId "$EXPO_ASC_ISSUER_ID" \
             --arg ascApiKeyPath "$EXPO_ASC_API_KEY_PATH" \
-            --arg groups "$EXPO_TESTFLIGHT_GROUPS" \
             '
-              .build.qa.ios.credentialsSource = "local"
-              |
               .submit.qa.ios.ascAppId = $ascAppId
               | .submit.qa.ios.ascApiKeyId = $ascApiKeyId
               | .submit.qa.ios.ascApiKeyIssuerId = $ascApiKeyIssuerId
               | .submit.qa.ios.ascApiKeyPath = $ascApiKeyPath
-              | if ($groups | length) > 0 then
-                  .submit.qa.ios.groups = (
-                    $groups
-                    | split(",")
-                    | map(gsub("^\\s+|\\s+$"; ""))
-                    | map(select(length > 0))
-                  )
-                else
-                  .
-                end
             ' \
             apps/mobile/eas.json > "$temp_file"
 
           mv "$temp_file" apps/mobile/eas.json
 
-      - name: Generate iOS QA signing credentials
-        env:
-          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
-          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
-          IOS_BUNDLE_IDENTIFIER: com.nmc.circle.qa
-          IOS_BUNDLE_NAME: Circle QA
-        run: node scripts/ci/create-eas-ios-local-credentials.mjs
-
       - name: Trigger iOS QA build and submit
         working-directory: apps/mobile
-        env:
-          APP_VARIANT: qa
-          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
-          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
-          EXPO_APPLE_TEAM_ID: ${{ secrets.EXPO_APPLE_TEAM_ID }}
-          EXPO_APPLE_TEAM_TYPE: ${{ secrets.EXPO_APPLE_TEAM_TYPE }}
-          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
-          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
-          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
         run: |
           set -euo pipefail
-          eas build \
-            --platform ios \
-            --profile qa \
-            --auto-submit \
+          eas env:exec preview \
+            'eas build --platform ios --profile qa --auto-submit --non-interactive' \
             --non-interactive
 
   testflight-assign:

@@ -32,6 +32,12 @@ export function withMobileSentry(component: ComponentType): ComponentType {
   return Sentry.wrap(component);
 }
 
+export function captureMobileException(error: unknown) {
+  if (initialized) {
+    Sentry.captureException(error);
+  }
+}
+
 function resolveSentryEnvironment() {
   return resolveMobileSentryEnvironment(
     Constants.expoConfig?.extra?.appVariant,

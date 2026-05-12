@@ -528,8 +528,9 @@ export function resolveServiceCommand(service, target) {
         args: [
           '--filter',
           '@circle/mobile',
+          'exec',
+          'expo',
           'start',
-          '--',
           '--dev-client',
           '--host',
           'lan',

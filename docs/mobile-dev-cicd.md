@@ -1,4 +1,4 @@
-# Mobile Dev Build CI/CD
+# Mobile Dev iPhone CI/CD
 
 This document defines the recommended iPhone manual-QA lane for Circle while the backend dev contour runs on the single VPS environment.
 
@@ -6,7 +6,15 @@ The goal is simple:
 
 - push a commit
 - let the backend deploy to the dev VPS
+- deliver the correct mobile artifact to the iPhone
 - open the iPhone app and manually verify the change
+
+The CI/CD shape follows current Expo/EAS guidance:
+
+- EAS environment variables are the source of truth for cloud builds and updates.
+- `eas update` runs with `--environment preview`, so OTA updates use the same `preview` variables as the `qa` build.
+- `runtimeVersion.policy = fingerprint` stays enabled, so native/runtime-affecting changes require a new binary instead of a risky OTA update.
+- GitHub Actions stores tokens and App Store Connect credentials only; public app config lives in EAS environments, not duplicated in workflow YAML.
 
 ## Hard Prerequisite
 
@@ -74,17 +82,28 @@ If you do not yet have the paid Apple account, stop at this stage:
 2. point that app at the VPS dev API when you want remote-backend testing
 3. leave the `qa` TestFlight lane disabled until the Apple account exists
 
+For local physical-iPhone development, install a development client for `com.nmc.circle.dev`, then run:
+
+```sh
+pnpm dev:mobile:device
+```
+
+That command starts Expo in dev-client LAN mode. It is not the TestFlight delivery lane, and it expects the phone and workstation to be on the same network unless `DEV_PUBLIC_API_BASE_URL` / `DEV_MOBILE_API_BASE_URL` point elsewhere.
+
 ## Delivery Rules
 
 Every push to `dev` follows this order:
 
 1. run workspace validation
-2. deploy the backend to the dev VPS
-3. classify the mobile change set
-4. if the change is JS-safe, publish an OTA update to channel `qa`
-5. if the change is native-affecting, trigger a fresh iOS `qa` build and auto-submit it to TestFlight
+2. run an iOS bundle smoke export for the mobile app
+3. deploy the backend to the dev VPS
+4. classify the mobile change set
+5. if the change is JS-safe, publish an OTA update to channel `qa`
+6. if the change is native-affecting, trigger a fresh iOS `qa` build and auto-submit it to TestFlight
 
 Backend-only commits do not need mobile delivery. The already-installed `qa` app points to the VPS dev API and can test the new backend immediately after deploy.
+
+The iOS bundle smoke is intentionally before deploy. If Metro cannot build the iOS startup bundle, CI stops before shipping a backend release paired with a broken mobile app.
 
 ## JS-Safe Vs Native-Affecting
 
@@ -110,6 +129,7 @@ Rules:
 - OTA is allowed only for JS-safe changes.
 - If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
 - OTA publication happens only after the VPS deploy succeeds.
+- Native builds use EAS-managed signing credentials. CI must not generate or revoke Apple distribution certificates on every run.
 
 ## Required EAS Environment Variables
 
@@ -150,11 +170,11 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 - `EXPO_ASC_KEY_ID`
 - `EXPO_ASC_ISSUER_ID`
 - `EXPO_ASC_API_KEY_P8`
-- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated
-- `EXPO_APPLE_TEAM_ID` optional
-- `EXPO_APPLE_TEAM_TYPE` optional
+- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated, only for the manual build-assignment workflow
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
+
+Do not put `EXPO_PUBLIC_API_BASE_URL`, `APP_VARIANT`, or the EAS project id in GitHub Actions unless you are debugging a local CI issue. The workflow wraps mobile delivery commands in `eas env:exec preview` so `apps/mobile/app.config.js`, Metro, EAS Update, and EAS Build all see the same `preview` values.
 
 ## One-Time Setup
 
@@ -163,7 +183,17 @@ The existing VPS deploy secrets remain required for the backend half of the pipe
 3. Add yourself to Internal Testing in TestFlight.
 4. Turn on automatic distribution for the internal QA group if you want new builds to appear automatically.
 5. Configure the `preview` EAS environment with the dev VPS API URL.
-6. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
+6. Configure EAS-managed iOS credentials for `com.nmc.circle.qa` from a trusted machine.
+7. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
+
+Recommended credential bootstrap:
+
+```sh
+cd apps/mobile
+eas build --platform ios --profile qa --non-interactive
+```
+
+If EAS says credentials are missing, run the interactive credential setup from a trusted machine with Apple Developer access. After that, CI should reuse EAS-managed credentials and should not create new certificates per build.
 
 ## Daily Workflow
 
@@ -183,6 +213,18 @@ The existing VPS deploy secrets remain required for the backend half of the pipe
 - Backend rollback: redeploy the last known-good VPS release.
 - OTA rollback: republish the last known-good `qa` update instead of improvising a hotfix.
 - Native rollback: reinstall the previous good TestFlight build or rebuild from the last good commit.
+
+## Startup Crash Triage
+
+Use this order when the iPhone app crashes at launch:
+
+1. Check the `Mobile iOS bundle smoke` step in GitHub Actions.
+2. Locally run `APP_VARIANT=development EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS=true pnpm --filter @circle/mobile exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-export`.
+3. Run `pnpm --filter @circle/mobile typecheck` and `pnpm test`.
+4. For physical-device dev-client issues, run `pnpm dev:mobile:device` and read Metro logs.
+5. For TestFlight-only crashes, check Sentry first, then App Store Connect crash logs.
+
+If Expo Go opens with native-module warnings, that is not the supported QA lane. Use a development client for local iPhone debugging and TestFlight for post-commit QA.
 
 ## Why This Shape
 

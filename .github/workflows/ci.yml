@@ -38,6 +38,13 @@ jobs:
       - name: Test
         run: pnpm test
 
+      - name: Mobile iOS bundle smoke
+        working-directory: apps/mobile
+        env:
+          APP_VARIANT: development
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'true'
+        run: pnpm exec expo export --platform ios --output-dir /tmp/circle-mobile-ios-export
+
       - name: Format
         run: pnpm format
 

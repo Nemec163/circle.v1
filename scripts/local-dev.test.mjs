@@ -174,8 +174,9 @@ describe('local dev helpers', () => {
       args: [
         '--filter',
         '@circle/mobile',
+        'exec',
+        'expo',
         'start',
-        '--',
         '--dev-client',
         '--host',
         'lan',
