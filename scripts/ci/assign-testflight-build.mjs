@@ -1,45 +1,57 @@
 #!/usr/bin/env node
 
 import { createSign } from 'node:crypto';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
 
 const apiBaseUrl = 'https://api.appstoreconnect.apple.com';
-const keyId = requireEnv('EXPO_ASC_KEY_ID');
-const issuerId = requireEnv('EXPO_ASC_ISSUER_ID');
-const privateKey = normalizePrivateKey(requireEnv('EXPO_ASC_API_KEY_P8'));
-const appId = requireEnv('EXPO_ASC_APP_ID');
-const buildNumber = requireEnv('ASC_BUILD_NUMBER');
-const groupNames = parseCsv(
-  process.env.ASC_BETA_GROUPS ?? process.env.EXPO_TESTFLIGHT_GROUPS ?? '',
-);
-const timeoutMs =
-  Number(process.env.ASC_ASSIGN_TIMEOUT_SECONDS ?? 20 * 60) * 1000;
-const pollIntervalMs =
-  Number(process.env.ASC_ASSIGN_POLL_INTERVAL_SECONDS ?? 30) * 1000;
 
-const token = createJwt();
-const build = await waitForBuild();
-const groups = await resolveTargetGroups();
+let keyId;
+let issuerId;
+let privateKey;
+let appId;
+let buildNumber;
+let groupNames;
+let timeoutMs;
+let pollIntervalMs;
+let token;
 
-await assignBuildToGroups(build.id, groups);
+export async function main(env = process.env) {
+  keyId = requireEnv(env, 'EXPO_ASC_KEY_ID');
+  issuerId = requireEnv(env, 'EXPO_ASC_ISSUER_ID');
+  privateKey = normalizePrivateKey(requireEnv(env, 'EXPO_ASC_API_KEY_P8'));
+  appId = requireEnv(env, 'EXPO_ASC_APP_ID');
+  buildNumber = requireEnv(env, 'ASC_BUILD_NUMBER');
+  groupNames = parseCsv(
+    env.ASC_BETA_GROUPS ?? env.EXPO_TESTFLIGHT_GROUPS ?? '',
+  );
+  timeoutMs = Number(env.ASC_ASSIGN_TIMEOUT_SECONDS ?? 20 * 60) * 1000;
+  pollIntervalMs = Number(env.ASC_ASSIGN_POLL_INTERVAL_SECONDS ?? 30) * 1000;
 
-console.log(
-  JSON.stringify(
-    {
-      build: {
-        id: build.id,
-        number: build.attributes.version,
-        processingState: build.attributes.processingState,
-      },
-      groups: groups.map((group) => ({
-        id: group.id,
-        name: group.attributes.name,
-        isInternalGroup: group.attributes.isInternalGroup,
-      })),
+  token = createJwt();
+  const build = await waitForBuild();
+  const groups = await resolveTargetGroups();
+
+  await assignBuildToGroups(build.id, groups);
+
+  const summary = {
+    build: {
+      id: build.id,
+      number: build.attributes.version,
+      processingState: build.attributes.processingState,
     },
-    null,
-    2,
-  ),
-);
+    groups: groups.map((group) => ({
+      id: group.id,
+      name: group.attributes.name,
+      isInternalGroup: group.attributes.isInternalGroup,
+    })),
+  };
+
+  console.log(JSON.stringify(summary, null, 2));
+
+  return summary;
+}
 
 async function waitForBuild() {
   const startedAt = Date.now();
@@ -93,9 +105,11 @@ async function findBuild() {
 }
 
 async function resolveTargetGroups() {
-  const groups = await paginate(
-    `/v1/betaGroups?filter[app]=${appId}&limit=200`,
-  );
+  const params = new URLSearchParams({
+    'filter[app]': appId,
+    limit: '200',
+  });
+  const groups = await paginate(`/v1/betaGroups?${params.toString()}`);
   const internalGroups = groups.filter(
     (group) => group.attributes.isInternalGroup === true,
   );
@@ -301,8 +315,8 @@ function normalizePrivateKey(value) {
   return value.includes('\\n') ? value.replace(/\\n/g, '\n') : value;
 }
 
-function requireEnv(name) {
-  const value = process.env[name]?.trim();
+function requireEnv(env, name) {
+  const value = env[name]?.trim();
   if (!value) {
     throw new Error(`${name} is required.`);
   }
@@ -314,4 +328,15 @@ class AscRequestError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+const isEntrypoint =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+
+if (isEntrypoint) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
 }
