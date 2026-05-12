@@ -11,6 +11,11 @@ on:
         required: false
         type: boolean
         default: false
+      force_mobile_ios_build:
+        description: 'Build and submit a QA iOS TestFlight binary even when the diff classifier sees no native files.'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: dev-vps-deploy
@@ -151,6 +156,7 @@ jobs:
         id: classify
         env:
           BASE_SHA: ${{ github.event.before }}
+          FORCE_MOBILE_IOS_BUILD: ${{ inputs.force_mobile_ios_build || 'false' }}
           FORCE_MOBILE_OTA: ${{ inputs.force_mobile_ota || 'false' }}
           HEAD_SHA: ${{ github.sha }}
         run: |
@@ -194,6 +200,12 @@ jobs:
           if [ "$FORCE_MOBILE_OTA" = true ] && [ "$native_changed" = false ]; then
             mobile_changed=true
             ota_changed=true
+          fi
+
+          if [ "$FORCE_MOBILE_IOS_BUILD" = true ]; then
+            mobile_changed=true
+            native_changed=true
+            ota_changed=false
           fi
 
           echo "mobile_changed=$mobile_changed" >> "$GITHUB_OUTPUT"
