@@ -174,7 +174,7 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
 
-Do not put `EXPO_PUBLIC_API_BASE_URL`, `APP_VARIANT`, or the EAS project id in GitHub Actions unless you are debugging a local CI issue. The workflow wraps mobile delivery commands in `eas env:exec preview` so `apps/mobile/app.config.js`, Metro, EAS Update, and EAS Build all see the same `preview` values.
+Expo/EAS remains the source of truth for the complete mobile runtime environment. The GitHub workflow also passes the non-secret QA bootstrap values (`APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, `EXPO_PUBLIC_EAS_PROJECT_ID`, and `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS`) into the OTA/build steps because EAS CLI evaluates `apps/mobile/app.config.js` before `eas env:exec preview` can load the remote environment. Do not put mobile secrets in GitHub Actions; keep secrets in GitHub secrets or EAS secrets as appropriate.
 
 ## One-Time Setup
 

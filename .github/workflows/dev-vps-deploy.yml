@@ -267,6 +267,11 @@ jobs:
 
       - name: Publish QA update
         working-directory: apps/mobile
+        env:
+          APP_VARIANT: qa
+          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
+          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
         run: |
           set -euo pipefail
           eas env:exec preview \
@@ -361,6 +366,11 @@ jobs:
 
       - name: Trigger iOS QA build and submit
         working-directory: apps/mobile
+        env:
+          APP_VARIANT: qa
+          EXPO_PUBLIC_API_BASE_URL: https://api.circle.nemec.app
+          EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS: 'false'
+          EXPO_PUBLIC_EAS_PROJECT_ID: 3e59c39b-99f2-4ff9-a7f7-588390cd9d6d
         run: |
           set -euo pipefail
           eas env:exec preview \
