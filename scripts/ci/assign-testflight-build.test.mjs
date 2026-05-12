@@ -50,6 +50,7 @@ describe('assign TestFlight build helper', () => {
               attributes: {
                 name: 'Internal',
                 isInternalGroup: true,
+                hasAccessToAllBuilds: true,
               },
             },
             {
@@ -57,6 +58,7 @@ describe('assign TestFlight build helper', () => {
               attributes: {
                 name: 'External',
                 isInternalGroup: false,
+                hasAccessToAllBuilds: false,
               },
             },
           ],
@@ -73,9 +75,10 @@ describe('assign TestFlight build helper', () => {
       },
       groups: [
         {
-          id: 'internal-group',
-          name: 'Internal',
-          isInternalGroup: true,
+          id: 'external-group',
+          name: 'External',
+          isInternalGroup: false,
+          hasAccessToAllBuilds: false,
         },
       ],
     });
@@ -88,7 +91,7 @@ describe('assign TestFlight build helper', () => {
       data: [
         {
           type: 'betaGroups',
-          id: 'internal-group',
+          id: 'external-group',
         },
       ],
     });

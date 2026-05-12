@@ -17,12 +17,12 @@ on:
         type: boolean
         default: false
       assign_testflight_build_number:
-        description: 'Assign an already uploaded iOS build number to Internal TestFlight groups without rebuilding.'
+        description: 'Assign an already uploaded iOS build number to TestFlight groups without rebuilding.'
         required: false
         type: string
         default: ''
       assign_testflight_group_names:
-        description: 'Optional comma-separated Internal TestFlight group names. Defaults to all internal groups.'
+        description: 'Optional comma-separated TestFlight group names. Defaults to assignable external groups.'
         required: false
         type: string
         default: ''
@@ -409,7 +409,7 @@ jobs:
         with:
           node-version: 22.22.2
 
-      - name: Assign build to Internal TestFlight
+      - name: Assign build to TestFlight
         env:
           ASC_BETA_GROUPS: ${{ inputs.assign_testflight_group_names || secrets.EXPO_TESTFLIGHT_GROUPS }}
           ASC_BUILD_NUMBER: ${{ inputs.assign_testflight_build_number }}

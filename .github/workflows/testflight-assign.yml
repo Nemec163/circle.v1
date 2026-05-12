@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       group_names:
-        description: 'Optional comma-separated Internal TestFlight group names. Defaults to all internal groups.'
+        description: 'Optional comma-separated TestFlight group names. Defaults to assignable external groups.'
         required: false
         type: string
         default: ''
@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: 22.22.2
 
-      - name: Assign build to Internal TestFlight
+      - name: Assign build to TestFlight
         env:
           ASC_BETA_GROUPS: ${{ inputs.group_names || secrets.EXPO_TESTFLIGHT_GROUPS }}
           ASC_BUILD_NUMBER: ${{ inputs.build_number }}

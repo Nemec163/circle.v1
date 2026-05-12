@@ -41,11 +41,7 @@ export async function main(env = process.env) {
       number: build.attributes.version,
       processingState: build.attributes.processingState,
     },
-    groups: groups.map((group) => ({
-      id: group.id,
-      name: group.attributes.name,
-      isInternalGroup: group.attributes.isInternalGroup,
-    })),
+    groups: groups.map(describeBetaGroup),
   };
 
   console.log(JSON.stringify(summary, null, 2));
@@ -110,32 +106,68 @@ async function resolveTargetGroups() {
     limit: '200',
   });
   const groups = await paginate(`/v1/betaGroups?${params.toString()}`);
-  const internalGroups = groups.filter(
-    (group) => group.attributes.isInternalGroup === true,
-  );
+  const assignableGroups = groups.filter(isAssignableBetaGroup);
 
   if (groupNames.length === 0) {
-    if (internalGroups.length === 0) {
+    if (assignableGroups.length === 0) {
       throw new Error(
-        'No internal TestFlight beta groups found. Create an internal testing group or set EXPO_TESTFLIGHT_GROUPS.',
+        'No assignable external TestFlight beta groups found. Set EXPO_TESTFLIGHT_GROUPS to a specific group name if this build should be distributed manually.',
       );
     }
 
-    return internalGroups;
+    console.log(
+      `Defaulting to assignable external TestFlight groups: ${formatGroupNames(
+        assignableGroups,
+      )}.`,
+    );
+    return assignableGroups;
   }
 
   const groupsByName = new Map(
     groups.map((group) => [group.attributes.name, group]),
   );
-  const selectedGroups = groupNames.map((name) => {
-    const group = groupsByName.get(name);
-    if (!group) {
-      throw new Error(`TestFlight beta group "${name}" was not found.`);
-    }
-    return group;
-  });
+  const selectedGroups = groupNames
+    .map((name) => {
+      const group = groupsByName.get(name);
+      if (!group) {
+        throw new Error(`TestFlight beta group "${name}" was not found.`);
+      }
+      return group;
+    })
+    .filter((group) => {
+      if (isAssignableBetaGroup(group)) {
+        return true;
+      }
+
+      console.log(
+        `Skipping "${group.attributes.name}" because App Store Connect marks it as non-assignable for build relationships.`,
+      );
+      return false;
+    });
+
+  if (selectedGroups.length === 0) {
+    throw new Error(
+      'All selected TestFlight beta groups are non-assignable. Choose an external group or leave EXPO_TESTFLIGHT_GROUPS empty.',
+    );
+  }
 
   return selectedGroups;
+}
+
+function isAssignableBetaGroup(group) {
+  return (
+    group.attributes.isInternalGroup !== true &&
+    group.attributes.hasAccessToAllBuilds !== true
+  );
+}
+
+function describeBetaGroup(group) {
+  return {
+    id: group.id,
+    name: group.attributes.name,
+    isInternalGroup: group.attributes.isInternalGroup,
+    hasAccessToAllBuilds: group.attributes.hasAccessToAllBuilds,
+  };
 }
 
 async function assignBuildToGroups(buildId, groups) {
