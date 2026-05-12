@@ -59,6 +59,10 @@ export function FeedCard({
     appOwnership: Constants.appOwnership,
     source,
   });
+  const playableSource = canUseNativePlayback ? source : null;
+  const [failedPlaybackSource, setFailedPlaybackSource] = useState<
+    string | null
+  >(null);
   const posterSource = item.posterUrl ? { uri: item.posterUrl } : undefined;
   const publishedAgo = useMemo(
     () => formatRelativeTime(item.publishedAt),
@@ -69,6 +73,21 @@ export function FeedCard({
   const caption = item.caption?.trim();
   const creatorName = item.creator.displayName ?? 'circle creator';
   const avatarLabel = creatorName.trim().charAt(0).toLowerCase() || 'c';
+
+  useEffect(() => {
+    setFailedPlaybackSource(null);
+  }, [playableSource]);
+
+  const handlePlaybackError = useCallback(() => {
+    if (playableSource) {
+      setFailedPlaybackSource(playableSource);
+    }
+  }, [playableSource]);
+
+  const shouldRenderPlayer =
+    Boolean(playableSource) &&
+    shouldMountPlayer &&
+    failedPlaybackSource !== playableSource;
 
   useEffect(() => {
     return () => {
@@ -269,16 +288,26 @@ export function FeedCard({
                   borderRadius: frameSize / 2,
                 }}
               >
-                {canUseNativePlayback && shouldMountPlayer ? (
-                  <PlayableVideo shouldPlay={shouldPlay} source={source} />
+                {playableSource && shouldRenderPlayer ? (
+                  <PlayableVideo
+                    key={playableSource}
+                    onPlaybackError={handlePlaybackError}
+                    shouldPlay={shouldPlay}
+                    source={playableSource}
+                  />
                 ) : !canUseNativePlayback ? (
                   <ExpoGoPlaybackNotice />
                 ) : (
                   <PlaybackPlaceholder />
                 )}
               </ImageBackground>
-            ) : canUseNativePlayback && shouldMountPlayer ? (
-              <PlayableVideo shouldPlay={shouldPlay} source={source} />
+            ) : playableSource && shouldRenderPlayer ? (
+              <PlayableVideo
+                key={playableSource}
+                onPlaybackError={handlePlaybackError}
+                shouldPlay={shouldPlay}
+                source={playableSource}
+              />
             ) : !canUseNativePlayback ? (
               <ExpoGoPlaybackNotice />
             ) : (
@@ -384,37 +413,70 @@ async function shareCircleOnWeb(
 }
 
 function PlayableVideo({
+  onPlaybackError,
   shouldPlay,
   source,
 }: {
+  onPlaybackError: () => void;
   shouldPlay: boolean;
-  source: string | null;
+  source: string;
 }) {
-  const player = useVideoPlayer(source);
-
-  useEffect(() => {
+  const player = useVideoPlayer(source, (player) => {
     player.loop = true;
     player.muted = true;
-  }, [player]);
+    player.staysActiveInBackground = false;
+    player.showNowPlayingNotification = false;
+  });
 
   useEffect(() => {
+    const subscription = player.addListener('statusChange', ({ status }) => {
+      if (status === 'error') {
+        onPlaybackError();
+      }
+    });
+
+    if (player.status === 'error') {
+      onPlaybackError();
+    }
+
+    return () => {
+      subscription.remove();
+    };
+  }, [onPlaybackError, player]);
+
+  useEffect(() => {
+    const pause = () => {
+      try {
+        player.pause();
+      } catch {
+        // The player may already be tearing down during rapid route changes.
+      }
+    };
+
     if (shouldPlay) {
-      const playAttempt = player.play() as unknown;
+      let playAttempt: unknown;
+
+      try {
+        playAttempt = player.play() as unknown;
+      } catch {
+        onPlaybackError();
+        return pause;
+      }
 
       if (
         playAttempt &&
         typeof (playAttempt as Promise<void>).catch === 'function'
       ) {
-        (playAttempt as Promise<void>).catch(() => undefined);
+        (playAttempt as Promise<void>).catch(() => {
+          onPlaybackError();
+        });
       }
 
-      return () => {
-        player.pause();
-      };
+      return pause;
     }
 
-    player.pause();
-  }, [player, shouldPlay]);
+    pause();
+  }, [onPlaybackError, player, shouldPlay]);
 
   return (
     <VideoView

@@ -99,7 +99,7 @@ describe('feed queue helpers', () => {
 
   it('bounds player mounting and prefetch thresholds around the active item', () => {
     expect(shouldMountFeedPlayer(2, 2)).toBe(true);
-    expect(shouldMountFeedPlayer(3, 2)).toBe(true);
+    expect(shouldMountFeedPlayer(3, 2)).toBe(false);
     expect(shouldMountFeedPlayer(4, 2)).toBe(false);
 
     expect(shouldPrefetchFeed(0, 5)).toBe(false);

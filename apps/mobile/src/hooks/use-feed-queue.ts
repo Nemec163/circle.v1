@@ -23,6 +23,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
   const itemsRef = useRef<FeedItem[]>([]);
   const recentItemIdsRef = useRef<string[]>([]);
   const requestGenerationRef = useRef(0);
+  const activeSessionKeyRef = useRef<string | null>(sessionKey ?? null);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -125,6 +126,24 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
 
   useEffect(() => {
     if (!enabled) {
+      activeSessionKeyRef.current = sessionKey ?? null;
+      requestGenerationRef.current += 1;
+      prefetchInFlightRef.current = false;
+      setFeedState('idle');
+      setItems([]);
+      itemsRef.current = [];
+      useMobileShellStore.getState().setFeedSnapshot([]);
+      setActiveIndex(0);
+      setErrorMessage(null);
+      recentItemIdsRef.current = [];
+      return;
+    }
+
+    const nextSessionKey = sessionKey ?? null;
+    if (activeSessionKeyRef.current !== nextSessionKey) {
+      activeSessionKeyRef.current = nextSessionKey;
+      requestGenerationRef.current += 1;
+      prefetchInFlightRef.current = false;
       setFeedState('idle');
       setItems([]);
       itemsRef.current = [];
@@ -138,7 +157,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     if (feedState === 'idle') {
       void refresh();
     }
-  }, [enabled, feedState, refresh]);
+  }, [enabled, feedState, refresh, sessionKey]);
 
   useEffect(() => {
     if (

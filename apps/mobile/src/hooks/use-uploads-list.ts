@@ -11,6 +11,12 @@ import { uploadRecoveryStorage } from '../lib/upload-recovery-storage';
 import { mobileApiClient } from '../lib/circle-api-client';
 import { useMobileShellStore } from '../store/mobile-shell-store';
 
+const pollableUploadStates = new Set([
+  'waiting_for_upload',
+  'uploading',
+  'processing',
+]);
+
 export function useUploadsList(enabled = true) {
   const persistedUploads = useMobileShellStore((state) => state.uploadRecovery);
   const setLastUploadId = useMobileShellStore((state) => state.setLastUploadId);
@@ -27,7 +33,12 @@ export function useUploadsList(enabled = true) {
         ? { items: persistedUploads.map(persistedUploadToStatus) }
         : undefined,
     queryFn: () => mobileApiClient.listUploads(),
-    refetchInterval: 2_000,
+    refetchInterval: (query) =>
+      query.state.data?.items.some((item) =>
+        pollableUploadStates.has(item.status),
+      )
+        ? 2_000
+        : false,
   });
 
   useEffect(() => {

@@ -203,7 +203,8 @@ export default function HomeScreen() {
         initialNumToRender={2}
         maxToRenderPerBatch={2}
         windowSize={3}
-        removeClippedSubviews
+        removeClippedSubviews={false}
+        extraData={activeIndex}
         pagingEnabled
         showsVerticalScrollIndicator={false}
         onMomentumScrollEnd={(event) =>
