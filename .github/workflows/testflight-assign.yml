@@ -1,0 +1,41 @@
+name: testflight-assign
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_number:
+        description: 'App Store Connect iOS build number to assign.'
+        required: true
+        type: string
+      group_names:
+        description: 'Optional comma-separated Internal TestFlight group names. Defaults to all internal groups.'
+        required: false
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  assign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+
+      - name: Assign build to Internal TestFlight
+        env:
+          ASC_BETA_GROUPS: ${{ inputs.group_names || secrets.EXPO_TESTFLIGHT_GROUPS }}
+          ASC_BUILD_NUMBER: ${{ inputs.build_number }}
+          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+        run: node scripts/ci/assign-testflight-build.mjs
