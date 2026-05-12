@@ -26,6 +26,11 @@ on:
         required: false
         type: string
         default: ''
+      inspect_testflight_only:
+        description: 'Inspect App Store Connect TestFlight state for assign_testflight_build_number without changing it.'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: dev-vps-deploy
@@ -36,6 +41,7 @@ permissions:
 
 jobs:
   validate:
+    if: github.event_name != 'workflow_dispatch' || inputs.assign_testflight_build_number == '' || inputs.force_mobile_ota || inputs.force_mobile_ios_build
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -413,6 +419,7 @@ jobs:
         env:
           ASC_BETA_GROUPS: ${{ inputs.assign_testflight_group_names || secrets.EXPO_TESTFLIGHT_GROUPS }}
           ASC_BUILD_NUMBER: ${{ inputs.assign_testflight_build_number }}
+          ASC_INSPECT_ONLY: ${{ inputs.inspect_testflight_only }}
           EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
           EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
           EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}

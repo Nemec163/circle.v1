@@ -24,7 +24,7 @@ describe('assign TestFlight build helper', () => {
     );
   });
 
-  it('assigns a valid build to internal TestFlight groups', async () => {
+  it('assigns a valid build to assignable external TestFlight groups', async () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
 
     const fetchMock = vi
@@ -95,6 +95,87 @@ describe('assign TestFlight build helper', () => {
         },
       ],
     });
+  });
+
+  it('can inspect a valid build without assigning groups', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            {
+              id: 'build-7',
+              attributes: {
+                version: '7',
+                processingState: 'VALID',
+                uploadedDate: '2026-05-12T11:40:00Z',
+                expired: false,
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            {
+              id: 'internal-group',
+              attributes: {
+                name: 'App Store Connect Users',
+                isInternalGroup: true,
+                hasAccessToAllBuilds: true,
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            {
+              id: 'internal-group',
+              attributes: {
+                name: 'App Store Connect Users',
+                isInternalGroup: true,
+                hasAccessToAllBuilds: true,
+              },
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(
+      main(createEnv({ ASC_INSPECT_ONLY: 'true' })),
+    ).resolves.toMatchObject({
+      build: {
+        id: 'build-7',
+        number: '7',
+        processingState: 'VALID',
+      },
+      allBetaGroups: [
+        {
+          name: 'App Store Connect Users',
+          isInternalGroup: true,
+          hasAccessToAllBuilds: true,
+        },
+      ],
+      assignableBetaGroups: [],
+      assignedBetaGroups: [
+        {
+          name: 'App Store Connect Users',
+          isInternalGroup: true,
+          hasAccessToAllBuilds: true,
+        },
+      ],
+    });
+
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[2][0]).toBe(
+      'https://api.appstoreconnect.apple.com/v1/builds/build-7/betaGroups?limit=200',
+    );
   });
 });
 

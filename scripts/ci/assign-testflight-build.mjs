@@ -15,6 +15,7 @@ let buildNumber;
 let groupNames;
 let timeoutMs;
 let pollIntervalMs;
+let inspectOnly;
 let token;
 
 export async function main(env = process.env) {
@@ -28,9 +29,17 @@ export async function main(env = process.env) {
   );
   timeoutMs = Number(env.ASC_ASSIGN_TIMEOUT_SECONDS ?? 20 * 60) * 1000;
   pollIntervalMs = Number(env.ASC_ASSIGN_POLL_INTERVAL_SECONDS ?? 30) * 1000;
+  inspectOnly = parseBoolean(env.ASC_INSPECT_ONLY ?? '');
 
   token = createJwt();
   const build = await waitForBuild();
+
+  if (inspectOnly) {
+    const summary = await inspectTestFlightState(build);
+    console.log(JSON.stringify(summary, null, 2));
+    return summary;
+  }
+
   const groups = await resolveTargetGroups();
 
   await assignBuildToGroups(build.id, groups);
@@ -47,6 +56,31 @@ export async function main(env = process.env) {
   console.log(JSON.stringify(summary, null, 2));
 
   return summary;
+}
+
+async function inspectTestFlightState(build) {
+  const groups = await listBetaGroups();
+  let assignedGroups = [];
+  let assignedGroupsError = null;
+
+  try {
+    assignedGroups = await listBuildBetaGroups(build.id);
+  } catch (error) {
+    assignedGroupsError =
+      error instanceof Error ? error.message : String(error);
+  }
+
+  return {
+    build: describeBuild(build),
+    allBetaGroups: groups.map(describeBetaGroup),
+    assignableBetaGroups: groups
+      .filter(isAssignableBetaGroup)
+      .map(describeBetaGroup),
+    assignedBetaGroups: assignedGroups.map(describeBetaGroup),
+    ...(assignedGroupsError
+      ? { assignedBetaGroupsError: assignedGroupsError }
+      : {}),
+  };
 }
 
 async function waitForBuild() {
@@ -101,17 +135,15 @@ async function findBuild() {
 }
 
 async function resolveTargetGroups() {
-  const params = new URLSearchParams({
-    'filter[app]': appId,
-    limit: '200',
-  });
-  const groups = await paginate(`/v1/betaGroups?${params.toString()}`);
+  const groups = await listBetaGroups();
   const assignableGroups = groups.filter(isAssignableBetaGroup);
 
   if (groupNames.length === 0) {
     if (assignableGroups.length === 0) {
       throw new Error(
-        'No assignable external TestFlight beta groups found. Set EXPO_TESTFLIGHT_GROUPS to a specific group name if this build should be distributed manually.',
+        `No assignable external TestFlight beta groups found. Set EXPO_TESTFLIGHT_GROUPS to a specific group name if this build should be distributed manually. Available groups: ${formatGroupSummaries(
+          groups,
+        )}.`,
       );
     }
 
@@ -130,7 +162,11 @@ async function resolveTargetGroups() {
     .map((name) => {
       const group = groupsByName.get(name);
       if (!group) {
-        throw new Error(`TestFlight beta group "${name}" was not found.`);
+        throw new Error(
+          `TestFlight beta group "${name}" was not found. Available groups: ${formatGroupSummaries(
+            groups,
+          )}.`,
+        );
       }
       return group;
     })
@@ -147,11 +183,25 @@ async function resolveTargetGroups() {
 
   if (selectedGroups.length === 0) {
     throw new Error(
-      'All selected TestFlight beta groups are non-assignable. Choose an external group or leave EXPO_TESTFLIGHT_GROUPS empty.',
+      `All selected TestFlight beta groups are non-assignable. Choose an external group or leave EXPO_TESTFLIGHT_GROUPS empty. Available groups: ${formatGroupSummaries(
+        groups,
+      )}.`,
     );
   }
 
   return selectedGroups;
+}
+
+async function listBetaGroups() {
+  const params = new URLSearchParams({
+    'filter[app]': appId,
+    limit: '200',
+  });
+  return paginate(`/v1/betaGroups?${params.toString()}`);
+}
+
+async function listBuildBetaGroups(buildId) {
+  return paginate(`/v1/builds/${buildId}/betaGroups?limit=200`);
 }
 
 function isAssignableBetaGroup(group) {
@@ -159,6 +209,18 @@ function isAssignableBetaGroup(group) {
     group.attributes.isInternalGroup !== true &&
     group.attributes.hasAccessToAllBuilds !== true
   );
+}
+
+function describeBuild(build) {
+  return {
+    id: build.id,
+    number: build.attributes.version,
+    processingState: build.attributes.processingState,
+    uploadedDate: build.attributes.uploadedDate,
+    expirationDate: build.attributes.expirationDate,
+    expired: build.attributes.expired,
+    usesNonExemptEncryption: build.attributes.usesNonExemptEncryption,
+  };
 }
 
 function describeBetaGroup(group) {
@@ -339,10 +401,27 @@ function formatGroupNames(groups) {
   return groups.map((group) => `"${group.attributes.name}"`).join(', ');
 }
 
+function formatGroupSummaries(groups) {
+  if (groups.length === 0) {
+    return 'none';
+  }
+
+  return groups
+    .map((group) => {
+      const description = describeBetaGroup(group);
+      return `${description.name} (internal=${description.isInternalGroup}, allBuilds=${description.hasAccessToAllBuilds})`;
+    })
+    .join('; ');
+}
+
 function sleep(ms) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
   });
+}
+
+function parseBoolean(value) {
+  return value === '1' || value.toLowerCase() === 'true';
 }
 
 function normalizePrivateKey(value) {
