@@ -26,6 +26,7 @@ import { uploadRecordingDraft } from '../../src/lib/direct-upload';
 import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
+import { canRefreshUploadGrant } from '../../src/lib/upload-retry';
 import {
   getUploadModerationLabel,
   getUploadStatusTone,
@@ -63,10 +64,11 @@ export default function UploadDetailScreen() {
   const [isRefreshingUploadSlot, setIsRefreshingUploadSlot] = useState(false);
   const hasLinkedDraft = Boolean(linkedDraft);
   const hasExpiredUploadTarget = uploadDraftExpired(persistedUpload?.expiresAt);
-  const canRefreshExpiredUpload =
-    Boolean(linkedDraft) &&
-    (uploadStatus?.failureCode === 'upload_grant_expired' ||
-      hasExpiredUploadTarget);
+  const canRefreshExpiredUpload = canRefreshUploadGrant({
+    failureCode: uploadStatus?.failureCode,
+    hasExpiredUploadTarget,
+    hasLinkedDraft,
+  });
   const uploadDraft = useMutation({
     mutationFn: async () => {
       if (!id || !persistedUpload || !linkedDraft) {
