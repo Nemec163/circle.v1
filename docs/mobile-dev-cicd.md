@@ -14,7 +14,7 @@ The CI/CD shape follows current Expo/EAS guidance:
 - EAS environment variables are the source of truth for cloud builds and updates.
 - `eas update` runs with `--environment preview`, so OTA updates use the same `preview` variables as the `qa` build.
 - `runtimeVersion.policy = fingerprint` stays enabled, so native/runtime-affecting changes require a new binary instead of a risky OTA update.
-- GitHub Actions stores tokens and App Store Connect credentials only; public app config lives in EAS environments, not duplicated in workflow YAML.
+- GitHub Actions stores tokens, App Store Connect credentials, and the minimal non-secret QA bootstrap config needed to evaluate `app.config.js`; the complete runtime environment lives in EAS environments.
 
 ## Hard Prerequisite
 
@@ -129,7 +129,7 @@ Rules:
 - OTA is allowed only for JS-safe changes.
 - If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
 - OTA publication happens only after the VPS deploy succeeds.
-- Native builds use EAS-managed signing credentials. CI must not generate or revoke Apple distribution certificates on every run.
+- Native builds should use EAS-managed signing credentials once `com.nmc.circle.qa` credentials are configured. Until then, CI uses local credentials generated through the App Store Connect API and must fail instead of revoking existing Apple distribution certificates.
 
 ## Required EAS Environment Variables
 
@@ -183,8 +183,9 @@ Expo/EAS remains the source of truth for the complete mobile runtime environment
 3. Add yourself to Internal Testing in TestFlight.
 4. Turn on automatic distribution for the internal QA group if you want new builds to appear automatically.
 5. Configure the `preview` EAS environment with the dev VPS API URL.
-6. Configure EAS-managed iOS credentials for `com.nmc.circle.qa` from a trusted machine.
-7. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
+6. Prefer configuring EAS-managed iOS credentials for `com.nmc.circle.qa` from a trusted machine.
+7. If EAS-managed credentials are not ready, keep the CI local-credentials fallback enabled and monitor Apple distribution certificate limits.
+8. Run the first `qa` build manually if you want to validate credentials before relying on commit-driven CI.
 
 Recommended credential bootstrap:
 
@@ -193,7 +194,7 @@ cd apps/mobile
 eas build --platform ios --profile qa --non-interactive
 ```
 
-If EAS says credentials are missing, run the interactive credential setup from a trusted machine with Apple Developer access. After that, CI should reuse EAS-managed credentials and should not create new certificates per build.
+If EAS says credentials are missing, either run the interactive credential setup from a trusted machine with Apple Developer access, or let CI use `scripts/ci/create-eas-ios-local-credentials.mjs`. The CI fallback creates local `credentials.json` for the build and intentionally refuses to revoke Apple distribution certificates automatically when the Apple account is at its certificate limit.
 
 ## Daily Workflow
 
