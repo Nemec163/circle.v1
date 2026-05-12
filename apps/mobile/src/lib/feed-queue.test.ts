@@ -104,6 +104,7 @@ describe('feed queue helpers', () => {
     expect(shouldMountFeedPlayer(4, 2)).toBe(false);
 
     expect(shouldPrefetchFeed(0, 5)).toBe(false);
+    expect(shouldPrefetchFeed(1, 5)).toBe(false);
     expect(shouldPrefetchFeed(2, 5)).toBe(true);
   });
 

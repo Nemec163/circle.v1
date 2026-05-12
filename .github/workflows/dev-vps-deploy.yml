@@ -5,6 +5,12 @@ on:
     branches:
       - dev
   workflow_dispatch:
+    inputs:
+      force_mobile_ota:
+        description: 'Publish a QA OTA update even when the diff classifier sees no mobile files.'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: dev-vps-deploy
@@ -145,6 +151,7 @@ jobs:
         id: classify
         env:
           BASE_SHA: ${{ github.event.before }}
+          FORCE_MOBILE_OTA: ${{ inputs.force_mobile_ota || 'false' }}
           HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
@@ -181,6 +188,11 @@ jobs:
 
           ota_changed=false
           if [ "$mobile_changed" = true ] && [ "$native_changed" = false ]; then
+            ota_changed=true
+          fi
+
+          if [ "$FORCE_MOBILE_OTA" = true ] && [ "$native_changed" = false ]; then
+            mobile_changed=true
             ota_changed=true
           fi
 
