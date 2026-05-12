@@ -26,47 +26,22 @@ export default function UploadsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topRow}>
-          <View style={styles.topCopy}>
-            <Text style={styles.eyebrow}>Uploads</Text>
-            <Text style={styles.title}>Status and recovery</Text>
-          </View>
+          <Text style={styles.title}>Your uploads</Text>
           <Link href="/record" asChild>
             <Pressable
-              accessibilityHint="Starts a new recording."
               accessibilityLabel="New circle"
               accessibilityRole="button"
               style={styles.topAction}
               testID="uploads.new-circle"
             >
-              <Text style={styles.topActionText}>New circle</Text>
+              <Text style={styles.topActionText}>New</Text>
             </Pressable>
           </Link>
         </View>
 
-        <View style={styles.heroCard}>
-          <Text style={styles.heroTitle}>Every upload stays visible here.</Text>
-          <Text style={styles.heroBody}>
-            Track uploading, processing, review, published, rejected, or retry
-            states without guessing whether your draft disappeared.
-          </Text>
-          <View style={styles.heroMetaRow}>
-            <View style={styles.heroPill}>
-              <Text style={styles.heroPillText}>Session-scoped recovery</Text>
-            </View>
-            <View style={styles.heroPillMuted}>
-              <Text style={styles.heroPillMutedText}>
-                {uploads.length} saved
-              </Text>
-            </View>
-          </View>
-        </View>
-
         {uploadsQuery.isLoading ? (
           <View style={styles.messageCard}>
-            <Text style={styles.messageTitle}>Loading uploads…</Text>
-            <Text style={styles.messageBody}>
-              Recovering the latest known status for this device and session.
-            </Text>
+            <Text style={styles.messageTitle}>Loading…</Text>
           </View>
         ) : null}
 
@@ -83,12 +58,8 @@ export default function UploadsScreen() {
 
         {isShowingLocalRecovery ? (
           <View style={styles.recoveryCard}>
-            <Text style={styles.recoveryTitle}>
-              Showing last local recovery
-            </Text>
             <Text style={styles.recoveryBody}>
-              The network is unavailable, so this list uses the last status
-              saved on this device until the API is reachable again.
+              Showing the last saved status while you're offline.
             </Text>
           </View>
         ) : null}
@@ -97,7 +68,7 @@ export default function UploadsScreen() {
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No uploads yet</Text>
             <Text style={styles.emptyBody}>
-              Record a circle and publish it to start the recovery timeline.
+              Record your first circle to see it here.
             </Text>
             <Link href="/record" asChild>
               <Pressable
@@ -106,9 +77,7 @@ export default function UploadsScreen() {
                 style={styles.primaryButton}
                 testID="uploads.record-first"
               >
-                <Text style={styles.primaryButtonText}>
-                  Record your first circle
-                </Text>
+                <Text style={styles.primaryButtonText}>Record</Text>
               </Pressable>
             </Link>
           </View>
@@ -167,7 +136,6 @@ export default function UploadsScreen() {
                     )}
                   </Text>
                   <View style={styles.uploadCardFooter}>
-                    <Text style={styles.uploadIdLabel}>{upload.uploadId}</Text>
                     <Text style={styles.openLabel}>Open</Text>
                   </View>
                 </Pressable>
@@ -424,7 +392,7 @@ const styles = StyleSheet.create({
   },
   uploadCardFooter: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    justifyContent: 'flex-end',
     alignItems: 'center',
     gap: 12,
   },

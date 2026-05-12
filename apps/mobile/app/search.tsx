@@ -16,35 +16,8 @@ import { colors, shape } from '@circle/design-tokens';
 import { BottomNav } from '../src/components/bottom-nav';
 import { Icon } from '../src/components/mobile-chrome';
 import { useUploadsList } from '../src/hooks/use-uploads-list';
-import {
-  buildLocalSearchResults,
-  localSearchPromptChips,
-} from '../src/lib/search-screen-data';
+import { buildLocalSearchResults } from '../src/lib/search-screen-data';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
-
-const uploadStateRows = [
-  {
-    actionLabel: 'Open',
-    href: '/uploads',
-    icon: 'check_circle',
-    subtitle: 'Your circle is live in the feed',
-    title: 'Published',
-  },
-  {
-    actionLabel: 'Open',
-    href: '/uploads',
-    icon: 'hourglass_empty',
-    subtitle: 'Visible to you while review finishes',
-    title: 'Under review',
-  },
-  {
-    actionLabel: 'Open',
-    href: '/uploads',
-    icon: 'cameraswitch',
-    subtitle: 'Saved draft can be sent again',
-    title: 'Needs retry',
-  },
-] as const;
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -58,22 +31,12 @@ export default function SearchScreen() {
     uploadItems: uploadsQuery.data?.items ?? [],
   });
   const normalizedQuery = normalizeSearchQuery(query);
-  const visibleUploadStateRows = uploadStateRows.filter((item) => {
-    if (!normalizedQuery) {
-      return true;
-    }
-
-    return normalizeSearchQuery(`${item.title} ${item.subtitle}`).includes(
-      normalizedQuery,
-    );
-  });
   const isLoading = uploadsQuery.isLoading;
   const hasError = !uploadsQuery.data && uploadsQuery.isError;
   const hasNoMatches =
     Boolean(normalizedQuery) &&
     !isLoading &&
     !hasError &&
-    visibleUploadStateRows.length === 0 &&
     results.circles.length === 0;
 
   return (
@@ -115,129 +78,75 @@ export default function SearchScreen() {
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Local prompts</Text>
-          <View style={styles.chipRow}>
-            {localSearchPromptChips.map((chip) => (
-              <Pressable
-                key={chip}
-                onPress={() => setQuery(chip)}
-                style={({ pressed }) => [
-                  styles.chip,
-                  pressed && styles.buttonPressed,
-                ]}
-                testID={`search.prompt.${chip.toLowerCase().replaceAll(' ', '-')}`}
-              >
-                <Text style={styles.chipText}>{chip}</Text>
-              </Pressable>
-            ))}
+        {hasError ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>Search unavailable</Text>
+            <Text style={styles.messageBody}>Try again in a moment.</Text>
           </View>
-        </View>
+        ) : null}
 
-        <View style={styles.section}>
-          <Text style={styles.sectionLabel}>Upload states</Text>
-          {visibleUploadStateRows.map((item) => (
-            <Pressable
-              key={item.title}
-              onPress={() => router.push(item.href)}
-              style={({ pressed }) => [
-                styles.resultRow,
-                pressed && styles.buttonPressed,
-              ]}
-              testID={`search.upload-state.${item.title.toLowerCase().replaceAll(' ', '-')}`}
-            >
-              <View style={styles.resultThumb}>
+        {isLoading && results.circles.length === 0 ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>Loading…</Text>
+          </View>
+        ) : null}
+
+        {!normalizedQuery &&
+        !isLoading &&
+        !hasError &&
+        results.circles.length === 0 ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>Find your circles</Text>
+            <Text style={styles.messageBody}>
+              Search by caption or status.
+            </Text>
+          </View>
+        ) : null}
+
+        {results.circles.map((circle) => (
+          <Pressable
+            key={`${circle.source}-${circle.id}`}
+            onPress={() => router.push(circle.href)}
+            style={({ pressed }) => [
+              styles.resultRow,
+              pressed && styles.buttonPressed,
+            ]}
+          >
+            <View style={styles.resultThumb}>
+              {circle.imageUrl ? (
+                <Image
+                  source={{ uri: circle.imageUrl }}
+                  style={styles.resultImage}
+                />
+              ) : (
                 <View style={styles.resultFallback}>
-                  <Icon
-                    color={colors.textSecondary}
-                    name={item.icon}
-                    size={22}
-                  />
+                  <Text style={styles.resultFallbackText}>
+                    {circle.badge.slice(0, 1)}
+                  </Text>
                 </View>
-              </View>
-              <View style={styles.resultMain}>
-                <Text numberOfLines={1} style={styles.resultTitle}>
-                  {item.title}
-                </Text>
-                <Text numberOfLines={2} style={styles.resultSubtitle}>
-                  {item.subtitle}
-                </Text>
-              </View>
-              <View style={styles.stateAction}>
-                <Text style={styles.stateActionText}>{item.actionLabel}</Text>
-              </View>
-            </Pressable>
-          ))}
-
-          {hasError ? (
-            <View style={styles.messageCard}>
-              <Text style={styles.messageTitle}>Search is unavailable</Text>
-              <Text style={styles.messageBody}>
-                Local upload data could not be loaded right now.
+              )}
+            </View>
+            <View style={styles.resultMain}>
+              <Text style={styles.resultBadge}>{circle.badge}</Text>
+              <Text numberOfLines={1} style={styles.resultTitle}>
+                {circle.title}
+              </Text>
+              <Text numberOfLines={2} style={styles.resultSubtitle}>
+                {circle.subtitle}
               </Text>
             </View>
-          ) : null}
-
-          {isLoading && results.circles.length === 0 ? (
-            <View style={styles.messageCard}>
-              <Text style={styles.messageTitle}>Preparing local search</Text>
-              <Text style={styles.messageBody}>
-                Loading this session&apos;s upload history.
-              </Text>
+            <View style={styles.resultAction}>
+              <Text style={styles.resultActionText}>{circle.actionLabel}</Text>
             </View>
-          ) : null}
+          </Pressable>
+        ))}
 
-          {results.circles.map((circle) => (
-            <Pressable
-              key={`${circle.source}-${circle.id}`}
-              onPress={() => router.push(circle.href)}
-              style={({ pressed }) => [
-                styles.resultRow,
-                pressed && styles.buttonPressed,
-              ]}
-            >
-              <View style={styles.resultThumb}>
-                {circle.imageUrl ? (
-                  <Image
-                    source={{ uri: circle.imageUrl }}
-                    style={styles.resultImage}
-                  />
-                ) : (
-                  <View style={styles.resultFallback}>
-                    <Text style={styles.resultFallbackText}>
-                      {circle.badge.slice(0, 1)}
-                    </Text>
-                  </View>
-                )}
-              </View>
-              <View style={styles.resultMain}>
-                <Text style={styles.resultBadge}>{circle.badge}</Text>
-                <Text numberOfLines={1} style={styles.resultTitle}>
-                  {circle.title}
-                </Text>
-                <Text numberOfLines={2} style={styles.resultSubtitle}>
-                  {circle.subtitle}
-                </Text>
-              </View>
-              <View style={styles.resultAction}>
-                <Text style={styles.resultActionText}>
-                  {circle.actionLabel}
-                </Text>
-              </View>
-            </Pressable>
-          ))}
-
-          {hasNoMatches ? (
-            <View style={styles.messageCard}>
-              <Text style={styles.messageTitle}>No local matches</Text>
-              <Text style={styles.messageBody}>
-                Try a feed caption, creator, or upload state like
-                &quot;published&quot;, &quot;under review&quot;, or
-                &quot;rejected&quot;.
-              </Text>
-            </View>
-          ) : null}
-        </View>
+        {hasNoMatches ? (
+          <View style={styles.messageCard}>
+            <Text style={styles.messageTitle}>No matches</Text>
+            <Text style={styles.messageBody}>Try a different word.</Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       <BottomNav />

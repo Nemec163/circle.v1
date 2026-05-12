@@ -38,10 +38,6 @@ export default function SettingsScreen() {
   const queryClient = useQueryClient();
   const currentSession = useMobileShellStore((state) => state.currentSession);
   const appVersion = Constants.expoConfig?.version ?? 'development';
-  const appVariant = String(
-    Constants.expoConfig?.extra?.appVariant ?? 'development',
-  );
-  const buildVersion = Constants.nativeBuildVersion ?? 'local';
   const endSession = useMutation({
     mutationFn: async () => {
       await mobileApiClient.deleteSession();
@@ -104,10 +100,7 @@ export default function SettingsScreen() {
               />
             </View>
             <View style={styles.rowMain}>
-              <Text style={styles.rowLabel}>Upload recovery</Text>
-              <Text style={styles.rowSub}>
-                Reopen publishing, review, and rejection states.
-              </Text>
+              <Text style={styles.rowLabel}>Your uploads</Text>
             </View>
             <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
@@ -122,9 +115,6 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Notifications</Text>
-              <Text style={styles.rowSub}>
-                Review activity and moderation updates.
-              </Text>
             </View>
             <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
@@ -158,9 +148,6 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Privacy policy</Text>
-              <Text style={styles.rowSub}>
-                Data use, deletion scope, and privacy requests.
-              </Text>
             </View>
             <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
@@ -174,9 +161,6 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Terms of service</Text>
-              <Text style={styles.rowSub}>
-                The rules for using Circle during beta.
-              </Text>
             </View>
             <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
@@ -192,55 +176,34 @@ export default function SettingsScreen() {
             </View>
             <View style={styles.rowMain}>
               <Text style={styles.rowLabel}>Community guidelines</Text>
-              <Text style={styles.rowSub}>
-                What is allowed in public circles and moderation review.
-              </Text>
             </View>
             <Icon color={colors.textMuted} name="chevron_right" size={18} />
           </Pressable>
         </View>
 
-        <View style={styles.card}>
-          <Text style={styles.label}>Session</Text>
-          <Text style={styles.value}>
-            {currentSession?.user
-              ? 'This device is attached to your Circle profile right now. End the current session here before switching accounts.'
-              : 'Sign in again to restore access to feed, uploads, and notifications.'}
-          </Text>
-          <Pressable
-            disabled={endSession.isPending}
-            onPress={() => endSession.mutate()}
-            style={[
-              styles.sessionButton,
-              endSession.isPending && styles.sessionButtonDisabled,
-            ]}
-          >
-            <Text style={styles.sessionButtonText}>
-              {endSession.isPending
-                ? 'Ending current session...'
-                : currentSession?.user
-                  ? 'Sign out'
-                  : 'Sign in required'}
-            </Text>
-          </Pressable>
-          {endSession.isSuccess ? (
-            <Text style={styles.metaText}>
-              Current session ended. Circle will ask you to sign in before the
-              app opens again.
-            </Text>
-          ) : null}
-          {endSession.error instanceof Error ? (
-            <Text style={styles.errorText}>{endSession.error.message}</Text>
-          ) : null}
-        </View>
+        {currentSession?.user ? (
+          <View style={styles.card}>
+            <Pressable
+              disabled={endSession.isPending}
+              onPress={() => endSession.mutate()}
+              style={[
+                styles.sessionButton,
+                endSession.isPending && styles.sessionButtonDisabled,
+              ]}
+            >
+              <Text style={styles.sessionButtonText}>
+                {endSession.isPending ? 'Signing out…' : 'Sign out'}
+              </Text>
+            </Pressable>
+            {endSession.error instanceof Error ? (
+              <Text style={styles.errorText}>{endSession.error.message}</Text>
+            ) : null}
+          </View>
+        ) : null}
 
         <View style={styles.card}>
-          <Text style={styles.label}>App</Text>
+          <Text style={styles.label}>Version</Text>
           <Text style={styles.value}>Circle {appVersion}</Text>
-          <Text style={styles.metaText}>
-            Build {buildVersion}. Variant {appVariant}. Onboarding and sign-in
-            are required before app access.
-          </Text>
         </View>
       </ScrollView>
     </SafeAreaView>

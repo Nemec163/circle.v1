@@ -94,13 +94,11 @@ export default function HomeScreen() {
         }
         subtitle={
           shellState === 'auth-required'
-            ? 'Finish sign-in to unlock the feed, recording, uploads, and notifications.'
+            ? 'Sign in to start watching and recording.'
             : undefined
         }
         title={
-          shellState === 'auth-required'
-            ? 'Sign in to continue.'
-            : 'Preparing your circle...'
+          shellState === 'auth-required' ? 'Sign in' : 'Loading…'
         }
       />
     );
@@ -116,7 +114,7 @@ export default function HomeScreen() {
             </View>
           </CircleMediaFrame>
         }
-        title="Preparing your circle..."
+        title="Loading…"
       />
     );
   }
@@ -149,7 +147,7 @@ export default function HomeScreen() {
       <FeedStateScreen
         action={
           <Pressable onPress={() => void refresh()} style={styles.retryButton}>
-            <Text style={styles.retryText}>Retry feed</Text>
+            <Text style={styles.retryText}>Retry</Text>
           </Pressable>
         }
         body={
@@ -159,8 +157,7 @@ export default function HomeScreen() {
             </View>
           </CircleMediaFrame>
         }
-        subtitle="Use the explicit retry to restore the feed queue."
-        title={errorMessage ?? 'The feed could not load.'}
+        title={errorMessage ?? "Couldn't load the feed."}
       />
     );
   }
@@ -221,14 +218,6 @@ export default function HomeScreen() {
           </View>
         )}
       />
-      <View style={styles.hintWrap}>
-        <GlassPill>
-          <View style={styles.overlayRow}>
-            <Icon color={colors.textSecondary} name="chevronDown" size={16} />
-            <Text style={styles.overlayText}>Swipe for next</Text>
-          </View>
-        </GlassPill>
-      </View>
       <BottomNav />
     </SafeAreaView>
   );

@@ -19,7 +19,6 @@ import { colors, shape } from '@circle/design-tokens';
 
 import { Icon, TopNav } from '../../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../../src/hooks/use-create-upload-intent';
-import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
 import { mobileApiClient } from '../../src/lib/circle-api-client';
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
@@ -27,10 +26,7 @@ import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
 import { canRefreshUploadGrant } from '../../src/lib/upload-retry';
-import {
-  getUploadModerationLabel,
-  getUploadStatusTone,
-} from '../../src/lib/upload-status-ui';
+import { getUploadStatusTone } from '../../src/lib/upload-status-ui';
 import { buildUploadIntentRequestWithPreflight } from '../../src/lib/upload-preflight';
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
 import { useMobileShellStore } from '../../src/store/mobile-shell-store';
@@ -43,7 +39,6 @@ export default function UploadDetailScreen() {
   const queryClient = useQueryClient();
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const autoUploadStartedForIdRef = useRef<string | null>(null);
-  const configQuery = useRuntimeConfig(true);
   const createUploadIntent = useCreateUploadIntent();
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
@@ -281,60 +276,7 @@ export default function UploadDetailScreen() {
         contentContainerStyle={styles.content}
         showsVerticalScrollIndicator={false}
       >
-        <View style={[styles.topRow, styles.hiddenTopRow]}>
-          <Pressable
-            accessibilityHint="Returns to the feed."
-            accessibilityLabel="Close upload status"
-            accessibilityRole="button"
-            onPress={() => router.replace('/')}
-            style={styles.iconButton}
-            testID="upload-detail.close"
-          >
-            <Text style={styles.iconButtonText}>x</Text>
-          </Pressable>
-          <View style={styles.topCopy}>
-            <Text style={styles.topEyebrow}>Upload</Text>
-            <Text style={styles.topTitle}>Status march</Text>
-          </View>
-          <Link href="/uploads" asChild>
-            <Pressable
-              accessibilityHint="Opens your upload recovery list."
-              accessibilityLabel="My uploads"
-              accessibilityRole="button"
-              style={styles.topAction}
-              testID="upload-detail.my-uploads"
-            >
-              <Text style={styles.topActionText}>My uploads</Text>
-            </Pressable>
-          </Link>
-        </View>
-
         <View style={styles.heroCard}>
-          <View style={styles.heroStatusRow}>
-            <View
-              style={[
-                styles.heroStatusBadge,
-                statusTone === 'success' && styles.heroStatusBadgeSuccess,
-                isErrorTone && styles.heroStatusBadgeDanger,
-              ]}
-            >
-              <Text
-                style={[
-                  styles.heroStatusText,
-                  statusTone === 'success' && styles.heroStatusTextSuccess,
-                  isErrorTone && styles.heroStatusTextDanger,
-                ]}
-              >
-                {detailState.label}
-              </Text>
-            </View>
-            <Text style={styles.heroStatusHint}>
-              {uploadStatus
-                ? `Updated ${new Date(uploadStatus.updatedAt).toLocaleString()}`
-                : 'Waiting for the latest status'}
-            </Text>
-          </View>
-
           <View style={styles.ringWrap}>
             <View style={styles.ringTrack} />
             <View
@@ -369,31 +311,10 @@ export default function UploadDetailScreen() {
 
           <Text style={styles.heroTitle}>{detailState.title}</Text>
           <Text style={styles.heroBody}>{detailState.copy}</Text>
-          <View style={styles.heroMetaRow}>
-            <View style={styles.uploadIdPill}>
-              <Text style={styles.uploadIdText}>
-                {id ?? 'Missing upload id'}
-              </Text>
-            </View>
-            {linkedDraft ? (
-              <View style={styles.heroMetaPill}>
-                <Text style={styles.heroMetaPillText}>Local draft linked</Text>
-              </View>
-            ) : null}
-          </View>
           {isShowingLocalRecovery ? (
             <View style={styles.recoveryNote}>
               <Text style={styles.heroNote}>
-                Showing the last status saved on this device until the server is
-                reachable again.
-              </Text>
-            </View>
-          ) : null}
-          {uploadDraft.isSuccess && !uploadDraft.data.hintAccepted ? (
-            <View style={styles.recoveryNote}>
-              <Text style={styles.heroNote}>
-                The draft finished uploading. The final state may lag until the
-                server catches up to the webhook.
+                You're offline. Showing the last saved state.
               </Text>
             </View>
           ) : null}
@@ -442,35 +363,7 @@ export default function UploadDetailScreen() {
 
         {detailState.showLocalDraftCard ? (
           <View style={styles.infoCard}>
-            <Text style={styles.infoLabel}>Local draft</Text>
             <Text style={styles.infoValue}>{detailState.localDraftCopy}</Text>
-            {linkedDraft ? (
-              <Text style={styles.infoMono}>
-                {getDraftUriLabel(linkedDraft.uri)}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {uploadStatus ? (
-          <View style={styles.infoGrid}>
-            <View style={styles.infoCardHalf}>
-              <Text style={styles.infoLabel}>Moderation</Text>
-              <Text style={styles.infoValue}>
-                {getUploadModerationLabel(uploadStatus.moderationStatus)}
-              </Text>
-              <Text style={styles.infoBody}>
-                Creator-visible at every step.
-              </Text>
-            </View>
-            <View style={styles.infoCardHalf}>
-              <Text style={styles.infoLabel}>Visibility</Text>
-              <Text style={styles.infoValue}>Self-visible</Text>
-              <Text style={styles.infoBody}>
-                {configQuery.data?.copy.moderationNotice ??
-                  'Uploads may stay visible to you while under review.'}
-              </Text>
-            </View>
           </View>
         ) : null}
 
@@ -495,10 +388,10 @@ export default function UploadDetailScreen() {
           <Pressable
             accessibilityLabel={
               isUploading
-                ? `Uploading ${uploadProgressPercent}%`
+                ? `Publishing ${uploadProgressPercent}%`
                 : uploadDraft.isError
-                  ? 'Retry upload'
-                  : 'Send saved draft'
+                  ? 'Retry'
+                  : 'Publish'
             }
             accessibilityRole="button"
             disabled={isUploading}
@@ -511,17 +404,17 @@ export default function UploadDetailScreen() {
           >
             <Text style={styles.primaryButtonText}>
               {isUploading
-                ? `Uploading ${uploadProgressPercent}%`
+                ? `Publishing ${uploadProgressPercent}%`
                 : uploadDraft.isError
-                  ? 'Retry upload'
-                  : 'Send saved draft'}
+                  ? 'Retry'
+                  : 'Publish'}
             </Text>
           </Pressable>
         ) : null}
 
         {canRefreshExpiredUpload ? (
           <Pressable
-            accessibilityLabel="Create a fresh upload link"
+            accessibilityLabel="Try again"
             accessibilityRole="button"
             disabled={isRefreshingUploadSlot || createUploadIntent.isPending}
             onPress={() => {
@@ -536,8 +429,8 @@ export default function UploadDetailScreen() {
           >
             <Text style={styles.primaryButtonText}>
               {isRefreshingUploadSlot || createUploadIntent.isPending
-                ? 'Preparing...'
-                : 'Create fresh upload link'}
+                ? 'Preparing…'
+                : 'Try again'}
             </Text>
           </Pressable>
         ) : null}
@@ -548,9 +441,7 @@ export default function UploadDetailScreen() {
 
         <View style={styles.footerRow}>
           <Pressable
-            accessibilityLabel={
-              isPublished ? 'Back to feed' : 'Minimize upload'
-            }
+            accessibilityLabel={isPublished ? 'Back to feed' : 'Done'}
             accessibilityRole="button"
             onPress={() => router.replace('/')}
             style={isPublished ? styles.primaryButton : styles.secondaryButton}
@@ -563,20 +454,18 @@ export default function UploadDetailScreen() {
                   : styles.secondaryButtonText
               }
             >
-              {isPublished ? 'Back to feed' : 'Minimize'}
+              {isPublished ? 'Back to feed' : 'Done'}
             </Text>
           </Pressable>
           {detailState.showRecordNewDraftLink ? (
             <Link href="/record" asChild>
               <Pressable
-                accessibilityLabel="Record a new draft"
+                accessibilityLabel="Record again"
                 accessibilityRole="button"
                 style={styles.secondaryButton}
                 testID="upload-detail.record-new-draft"
               >
-                <Text style={styles.secondaryButtonText}>
-                  Record a new draft
-                </Text>
+                <Text style={styles.secondaryButtonText}>Record again</Text>
               </Pressable>
             </Link>
           ) : null}
@@ -592,11 +481,6 @@ function getCompactStatusLabel(label: string) {
   }
 
   return label.replace('Waiting for ', '');
-}
-
-function getDraftUriLabel(uri: string) {
-  const segments = uri.split('/');
-  return segments[segments.length - 1] ?? uri;
 }
 
 function uploadDraftExpired(expiresAt: string | null | undefined) {

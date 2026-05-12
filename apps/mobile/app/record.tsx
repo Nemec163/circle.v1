@@ -100,7 +100,6 @@ export default function RecordScreen() {
   const [elapsedMs, setElapsedMs] = useState(0);
   const [composeOpen, setComposeOpen] = useState(false);
   const [caption, setCaption] = useState('');
-  const [lookNote, setLookNote] = useState('');
   const [selectedPreset, setSelectedPreset] = useState<FilterPresetKey>('none');
   const durationOptions = useMemo(
     () => buildDurationOptions(maxDurationSeconds),
@@ -253,8 +252,7 @@ export default function RecordScreen() {
       >
         <View style={styles.topRow}>
           <Pressable
-            accessibilityHint="Returns to the feed."
-            accessibilityLabel="Close record screen"
+            accessibilityLabel="Close"
             accessibilityRole="button"
             onPress={() => router.replace('/')}
             style={styles.iconButton}
@@ -262,10 +260,6 @@ export default function RecordScreen() {
           >
             <Icon name="close" size={26} />
           </Pressable>
-          <View style={styles.topCopy}>
-            <Text style={styles.topEyebrow}>Record</Text>
-            <Text style={styles.topTitle}>Capture a new circle</Text>
-          </View>
           {lastUploadId ? (
             <Link
               href={
@@ -594,114 +588,22 @@ export default function RecordScreen() {
           </Pressable>
         </View>
 
-        <View style={styles.statusStrip}>
-          <View style={styles.statusChip}>
-            <Text style={styles.statusChipLabel}>
-              {permissionsReady ? 'Camera ready' : 'Permissions required'}
-            </Text>
-          </View>
-          <View style={styles.statusChip}>
-            <Text style={styles.statusChipLabel}>
-              {recordingDraft ? 'Draft saved' : 'No draft yet'}
-            </Text>
-          </View>
-          <View style={styles.statusChip}>
-            <Text style={styles.statusChipLabel}>Upload status opens next</Text>
-          </View>
-        </View>
-
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Device capture</Text>
-          <Text style={styles.infoBody}>
-            Max {maxDurationSeconds}s. Countdown {countdownSeconds}
-            s. Your recording stays on this device until you publish it.
+        {permissionsReady && cameraAvailable === false ? (
+          <Text style={styles.errorText}>
+            {recordError ??
+              getCameraUnavailableMessage(Platform.OS, Device.isDevice)}
           </Text>
-          <Text style={styles.infoBody}>
-            {getPermissionRequirementCopy(permissionState)}
+        ) : null}
+        {recordError && !(permissionsReady && cameraAvailable === false) ? (
+          <Text style={styles.errorText}>{recordError}</Text>
+        ) : null}
+        {createUploadIntent.isError ? (
+          <Text style={styles.errorText}>
+            {createUploadIntent.error instanceof Error
+              ? createUploadIntent.error.message
+              : 'Could not prepare the upload.'}
           </Text>
-          {!permissionsReady ? (
-            <Pressable
-              accessibilityHint="Requests camera and microphone permissions only when you intentionally start recording."
-              accessibilityLabel="Enable camera and microphone"
-              accessibilityRole="button"
-              onPress={() => void requestRecordPermissions()}
-              style={styles.primaryButton}
-              testID="record.enable-permissions.fallback"
-            >
-              <Text style={styles.primaryButtonText}>
-                Enable camera and mic
-              </Text>
-            </Pressable>
-          ) : null}
-          {permissionsReady && cameraAvailable === false ? (
-            <Text style={styles.errorText}>
-              {recordError ??
-                getCameraUnavailableMessage(Platform.OS, Device.isDevice)}
-            </Text>
-          ) : null}
-          {recordError && !(permissionsReady && cameraAvailable === false) ? (
-            <Text style={styles.errorText}>{recordError}</Text>
-          ) : null}
-        </View>
-
-        <View style={styles.infoCard}>
-          <Text style={styles.infoTitle}>Draft recovery</Text>
-          {recordingDraft ? (
-            <>
-              <Text style={styles.infoBody}>
-                Local draft saved. Add a caption or publish now to create the
-                upload slot.
-              </Text>
-              <Text style={styles.monoText}>
-                {getDraftUriLabel(recordingDraft.uri)}
-              </Text>
-              <View style={styles.inlineActionRow}>
-                <Pressable
-                  accessibilityHint="Opens the compose sheet for caption and local metadata."
-                  accessibilityLabel="Open compose sheet"
-                  accessibilityRole="button"
-                  onPress={() => setComposeOpen(true)}
-                  style={styles.secondaryButton}
-                  testID="record.compose-draft"
-                >
-                  <Text style={styles.secondaryButtonText}>Compose</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityHint="Prepares this saved draft for publishing and opens its upload status screen."
-                  accessibilityLabel="Publish draft"
-                  accessibilityRole="button"
-                  disabled={createUploadIntent.isPending}
-                  onPress={() => {
-                    void prepareUploadSlot();
-                  }}
-                  style={[
-                    styles.primaryButton,
-                    createUploadIntent.isPending &&
-                      styles.primaryButtonDisabled,
-                  ]}
-                  testID="record.create-upload-slot"
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {createUploadIntent.isPending
-                      ? 'Preparing...'
-                      : 'Create upload slot'}
-                  </Text>
-                </Pressable>
-              </View>
-            </>
-          ) : (
-            <Text style={styles.infoBody}>
-              Finish a recording to save a local draft first.
-            </Text>
-          )}
-          {createUploadIntent.isError ? (
-            <Text style={styles.errorText}>
-              {createUploadIntent.error instanceof Error
-                ? createUploadIntent.error.message
-                : 'Could not prepare the upload.'}
-            </Text>
-          ) : null}
-        </View>
+        ) : null}
       </ScrollView>
 
       <Modal
@@ -737,14 +639,6 @@ export default function RecordScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.sheetPreviewRow}>
-                <View style={styles.sheetPreviewCircle}>
-                  <Text style={styles.sheetPreviewTitle}>New circle</Text>
-                  <Text style={styles.sheetPreviewBody}>
-                    {recordingDraft
-                      ? getDraftUriLabel(recordingDraft.uri)
-                      : 'No draft yet'}
-                  </Text>
-                </View>
                 <View style={styles.sheetCaptionBlock}>
                   <Text style={styles.sheetLabel}>Caption</Text>
                   <TextInput
@@ -763,18 +657,7 @@ export default function RecordScreen() {
               </View>
 
               <View style={styles.lookCard}>
-                <Text style={styles.sheetLabel}>Look preset</Text>
-                <Text style={styles.sheetBody}>
-                  Filter notes stay local in this MVP port. Upload readiness and
-                  moderation still come from the real backend flow.
-                </Text>
-                <TextInput
-                  onChangeText={setLookNote}
-                  placeholder="Optional note for this look"
-                  placeholderTextColor={colors.textSecondary}
-                  style={styles.promptInput}
-                  value={lookNote}
-                />
+                <Text style={styles.sheetLabel}>Look</Text>
                 <View style={styles.presetGrid}>
                   {FILTER_PRESETS.map((preset) => (
                     <Pressable
@@ -804,25 +687,6 @@ export default function RecordScreen() {
                 </View>
               </View>
 
-              <View style={styles.metaList}>
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaLabel}>Who can see</Text>
-                  <Text style={styles.metaValue}>
-                    Review decides public visibility
-                  </Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaLabel}>Add location</Text>
-                  <Text style={styles.metaValue}>Off for MVP</Text>
-                </View>
-                <View style={styles.metaRow}>
-                  <Text style={styles.metaLabel}>Duration</Text>
-                  <Text style={styles.metaValue}>
-                    {effectiveDurationSeconds}s
-                  </Text>
-                </View>
-              </View>
-
               <View style={styles.sheetActionRow}>
                 <Pressable
                   accessibilityLabel="Discard draft"
@@ -831,7 +695,6 @@ export default function RecordScreen() {
                     discardRecordingDraft();
                     setComposeOpen(false);
                     setCaption('');
-                    setLookNote('');
                     setSelectedPreset('none');
                   }}
                   style={styles.secondaryButton}
@@ -840,7 +703,7 @@ export default function RecordScreen() {
                   <Text style={styles.secondaryButtonText}>Discard</Text>
                 </Pressable>
                 <Pressable
-                  accessibilityLabel="Create upload slot"
+                  accessibilityLabel="Publish"
                   accessibilityRole="button"
                   disabled={!recordingDraft || createUploadIntent.isPending}
                   onPress={() => {
@@ -855,8 +718,8 @@ export default function RecordScreen() {
                 >
                   <Text style={styles.primaryButtonText}>
                     {createUploadIntent.isPending
-                      ? 'Preparing...'
-                      : 'Create upload slot'}
+                      ? 'Publishing…'
+                      : 'Publish'}
                   </Text>
                 </Pressable>
               </View>
@@ -942,7 +805,6 @@ export default function RecordScreen() {
     discardRecordingDraft();
     setComposeOpen(false);
     setCaption('');
-    setLookNote('');
     setSelectedPreset('none');
     setElapsedMs(0);
     setRecordError(null);
@@ -1092,11 +954,6 @@ function formatRecordClock(elapsedMs: number, durationSeconds: number) {
     ).padStart(2, '0')}`,
     total: `00:${String(durationSeconds).padStart(2, '0')}`,
   };
-}
-
-function getDraftUriLabel(uri: string) {
-  const segments = uri.split('/');
-  return segments[segments.length - 1] ?? uri;
 }
 
 const styles = StyleSheet.create({

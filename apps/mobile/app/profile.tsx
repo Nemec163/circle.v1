@@ -162,12 +162,8 @@ export default function ProfileScreen() {
 
         {isShowingLocalRecovery ? (
           <View style={styles.noticeCard}>
-            <Text style={styles.noticeTitle}>
-              Showing last known local status
-            </Text>
             <Text style={styles.noticeCopy}>
-              This device kept your latest upload states while the network
-              reconnects.
+              You're offline. Showing your last saved state.
             </Text>
           </View>
         ) : null}
@@ -199,21 +195,13 @@ export default function ProfileScreen() {
         {uploadsQuery.isLoading && uploads.length === 0 ? (
           <View style={styles.messageCard}>
             <ActivityIndicator color={colors.textPrimary} />
-            <Text style={styles.messageTitle}>Loading your circles</Text>
-            <Text style={styles.messageBody}>
-              Pulling the latest upload and moderation states for this session.
-            </Text>
           </View>
         ) : null}
 
         {uploadsQuery.isError && uploads.length === 0 ? (
           <View style={styles.messageCard}>
-            <Text style={styles.messageTitle}>Could not load uploads</Text>
-            <Text style={styles.messageBody}>
-              {uploadsQuery.error instanceof Error
-                ? uploadsQuery.error.message
-                : 'Please retry in a moment.'}
-            </Text>
+            <Text style={styles.messageTitle}>Couldn't load</Text>
+            <Text style={styles.messageBody}>Try again in a moment.</Text>
           </View>
         ) : null}
 

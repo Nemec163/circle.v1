@@ -8,31 +8,20 @@ import { BottomNav } from '../src/components/bottom-nav';
 import { Icon, TopNav } from '../src/components/mobile-chrome';
 import { useMarkNotificationRead } from '../src/hooks/use-mark-notification-read';
 import { useNotificationsList } from '../src/hooks/use-notifications-list';
-import { useRegisterPushToken } from '../src/hooks/use-register-push-token';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
 import { resolveNotificationHref } from '../src/lib/notification-deep-link';
-import {
-  buildNotificationInboxGroups,
-  getNotificationInboxSummary,
-} from '../src/lib/notification-inbox-ui';
-import {
-  arePushNotificationsDisabled,
-  getPushNotificationsDisabledMessage,
-} from '../src/lib/push-notifications-config';
+import { buildNotificationInboxGroups } from '../src/lib/notification-inbox-ui';
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const configQuery = useRuntimeConfig(true);
   const notificationsEnabled =
     configQuery.data?.features.notificationsEnabled !== false;
-  const pushDisabled = arePushNotificationsDisabled();
   const notificationsQuery = useNotificationsList(notificationsEnabled);
   const markRead = useMarkNotificationRead();
-  const registerPushToken = useRegisterPushToken();
   const inboxItems = notificationsQuery.data?.items ?? [];
   const unreadItems = inboxItems.filter((item) => !item.readAt);
   const inboxGroups = buildNotificationInboxGroups(inboxItems);
-  const summary = getNotificationInboxSummary(inboxItems);
 
   async function handleMarkAllRead() {
     await Promise.all(
@@ -101,83 +90,19 @@ export default function NotificationsScreen() {
         {!notificationsEnabled ? (
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Notifications are paused</Text>
-            <Text style={styles.messageBody}>
-              Circle is running with inbox notifications turned off right now.
-            </Text>
           </View>
         ) : (
           <>
-            <View style={styles.pushCard}>
-              <Text style={styles.sectionEyebrow}>Push updates</Text>
-              <Text style={styles.pushTitle}>
-                {registerPushToken.data?.status === 'registered'
-                  ? 'Push updates are on'
-                  : pushDisabled
-                    ? 'Push updates are off'
-                    : 'Turn on device alerts'}
-              </Text>
-              <Text style={styles.pushBody}>
-                {registerPushToken.data?.message ??
-                  (pushDisabled
-                    ? getPushNotificationsDisabledMessage()
-                    : 'Ask only after the user sees the value. This registers the current device for upload updates after they allow notifications.')}
-              </Text>
-              {registerPushToken.data?.status === 'registered' ? (
-                <Text style={styles.pushMeta}>
-                  Registered for this Circle profile.
-                </Text>
-              ) : pushDisabled ? (
-                <Text style={styles.pushMeta}>
-                  Re-enable push only after moving off a personal Apple team.
-                </Text>
-              ) : (
-                <Pressable
-                  disabled={registerPushToken.isPending}
-                  onPress={() => void registerPushToken.mutateAsync()}
-                  style={({ pressed }) => [
-                    styles.pushButton,
-                    registerPushToken.isPending && styles.disabledButton,
-                    pressed && styles.buttonPressed,
-                  ]}
-                  testID="notifications.enable-push"
-                >
-                  <Text style={styles.pushButtonText}>
-                    {registerPushToken.isPending
-                      ? 'Enabling push...'
-                      : 'Enable push updates'}
-                  </Text>
-                </Pressable>
-              )}
-            </View>
-
-            <View style={styles.summaryRow}>
-              <View style={styles.summaryCard}>
-                <Text style={styles.sectionEyebrow}>Unread</Text>
-                <Text style={styles.summaryValue}>{summary.unreadCount}</Text>
-              </View>
-              <View style={styles.summaryCard}>
-                <Text style={styles.sectionEyebrow}>Total</Text>
-                <Text style={styles.summaryValue}>{summary.totalCount}</Text>
-              </View>
-            </View>
-
             {notificationsQuery.isLoading ? (
               <View style={styles.messageCard}>
-                <Text style={styles.messageTitle}>Loading your inbox</Text>
-                <Text style={styles.messageBody}>
-                  Pulling the latest upload and moderation updates for this
-                  session.
-                </Text>
+                <Text style={styles.messageTitle}>Loading…</Text>
               </View>
             ) : null}
 
             {notificationsQuery.isError ? (
               <View style={styles.messageCard}>
-                <Text style={styles.messageTitle}>Inbox is unavailable</Text>
-                <Text style={styles.messageBody}>
-                  Circle could not load notifications right now. Try again in a
-                  moment.
-                </Text>
+                <Text style={styles.messageTitle}>Couldn't load activity</Text>
+                <Text style={styles.messageBody}>Try again in a moment.</Text>
               </View>
             ) : null}
 
@@ -185,10 +110,9 @@ export default function NotificationsScreen() {
             !notificationsQuery.isError &&
             inboxGroups.length === 0 ? (
               <View style={styles.messageCard}>
-                <Text style={styles.messageTitle}>No notifications yet</Text>
+                <Text style={styles.messageTitle}>Nothing here yet</Text>
                 <Text style={styles.messageBody}>
-                  Upload status, moderation changes, and Circle updates will
-                  land here clearly.
+                  Your activity will show up here.
                 </Text>
               </View>
             ) : null}
