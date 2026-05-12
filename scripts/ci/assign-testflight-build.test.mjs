@@ -82,13 +82,13 @@ describe('assign TestFlight build helper', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(fetchMock.mock.calls[2][0]).toBe(
-      'https://api.appstoreconnect.apple.com/v1/betaGroups/internal-group/relationships/builds',
+      'https://api.appstoreconnect.apple.com/v1/builds/build-7/relationships/betaGroups',
     );
     expect(JSON.parse(fetchMock.mock.calls[2][1].body)).toEqual({
       data: [
         {
-          type: 'builds',
-          id: 'build-7',
+          type: 'betaGroups',
+          id: 'internal-group',
         },
       ],
     });

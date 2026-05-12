@@ -139,35 +139,33 @@ async function resolveTargetGroups() {
 }
 
 async function assignBuildToGroups(buildId, groups) {
-  for (const group of groups) {
-    const body = {
-      data: [
-        {
-          type: 'builds',
-          id: buildId,
-        },
-      ],
-    };
+  const body = {
+    data: groups.map((group) => ({
+      type: 'betaGroups',
+      id: group.id,
+    })),
+  };
 
-    try {
-      await ascRequest(`/v1/betaGroups/${group.id}/relationships/builds`, {
-        method: 'POST',
-        body,
-        expectedStatus: [204],
-      });
+  try {
+    await ascRequest(`/v1/builds/${buildId}/relationships/betaGroups`, {
+      method: 'POST',
+      body,
+      expectedStatus: [204],
+    });
+    console.log(
+      `Assigned build ${buildNumber} to ${formatGroupNames(groups)}.`,
+    );
+  } catch (error) {
+    if (error instanceof AscRequestError && error.status === 409) {
       console.log(
-        `Assigned build ${buildNumber} to "${group.attributes.name}".`,
+        `Build ${buildNumber} is already assigned to ${formatGroupNames(
+          groups,
+        )}.`,
       );
-    } catch (error) {
-      if (error instanceof AscRequestError && error.status === 409) {
-        console.log(
-          `Build ${buildNumber} is already assigned to "${group.attributes.name}".`,
-        );
-        continue;
-      }
-
-      throw error;
+      return;
     }
+
+    throw error;
   }
 }
 
@@ -303,6 +301,10 @@ function parseCsv(value) {
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function formatGroupNames(groups) {
+  return groups.map((group) => `"${group.attributes.name}"`).join(', ');
 }
 
 function sleep(ms) {
