@@ -16,6 +16,16 @@ on:
         required: false
         type: boolean
         default: false
+      testflight_ios_build_number:
+        description: 'Inspect an existing App Store Connect iOS build number without deploying or creating a new build.'
+        required: false
+        type: string
+        default: ''
+      assign_testflight_groups:
+        description: 'Assign the existing build to EXPO_TESTFLIGHT_GROUPS instead of only inspecting it.'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: dev-vps-deploy
@@ -35,6 +45,7 @@ env:
 
 jobs:
   validate:
+    if: github.event_name != 'workflow_dispatch' || inputs.testflight_ios_build_number == ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
 
@@ -456,6 +467,50 @@ jobs:
             export ASC_INSPECT_ONLY=false
             echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and assigning configured TestFlight groups."
           else
+            export ASC_INSPECT_ONLY=true
+            echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and inspecting TestFlight state."
+          fi
+
+          node scripts/ci/assign-testflight-build.mjs
+
+  testflight-existing-build:
+    if: github.event_name == 'workflow_dispatch' && inputs.testflight_ios_build_number != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.2
+
+      - name: Inspect existing TestFlight build
+        env:
+          ASC_ASSIGN_POLL_INTERVAL_SECONDS: '30'
+          ASC_ASSIGN_TIMEOUT_SECONDS: '2700'
+          ASC_BETA_GROUPS: ${{ secrets.EXPO_TESTFLIGHT_GROUPS }}
+          ASC_BUILD_NUMBER: ${{ inputs.testflight_ios_build_number }}
+          ASSIGN_TESTFLIGHT_GROUPS: ${{ inputs.assign_testflight_groups }}
+          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+        run: |
+          set -euo pipefail
+
+          if [ "$ASSIGN_TESTFLIGHT_GROUPS" = true ]; then
+            if [ -z "${ASC_BETA_GROUPS:-}" ]; then
+              echo "EXPO_TESTFLIGHT_GROUPS is required when assign_testflight_groups=true." >&2
+              exit 1
+            fi
+
+            export ASC_INSPECT_ONLY=false
+            echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and assigning configured TestFlight groups."
+          else
+            export ASC_BETA_GROUPS=""
             export ASC_INSPECT_ONLY=true
             echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and inspecting TestFlight state."
           fi

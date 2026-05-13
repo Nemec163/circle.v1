@@ -176,7 +176,7 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 - `EXPO_ASC_KEY_ID`
 - `EXPO_ASC_ISSUER_ID`
 - `EXPO_ASC_API_KEY_P8`
-- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated external TestFlight group names. When set, the native CI lane assigns the processed build to those groups after App Store Connect marks it valid. When unset, CI inspects TestFlight state without changing group assignments.
+- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated external TestFlight group names. When set, the native CI lane assigns the processed build to those groups after App Store Connect marks it valid. When unset, CI inspects TestFlight state without changing group assignments. Existing builds can be inspected with `workflow_dispatch` input `testflight_ios_build_number`; set `assign_testflight_groups=true` only when the named external groups should be updated.
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
 
