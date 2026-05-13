@@ -25,6 +25,10 @@ const maxDistributionCertificateRevocations = parsePositiveIntegerEnv(
   'IOS_DISTRIBUTION_CERT_ROTATION_MAX_REVOKE',
   1,
 );
+const distributionCertificateLimit = parsePositiveIntegerEnv(
+  'IOS_DISTRIBUTION_CERT_LIMIT',
+  3,
+);
 
 const keyId = requireEnv('EXPO_ASC_KEY_ID');
 const issuerId = requireEnv('EXPO_ASC_ISSUER_ID');
@@ -207,6 +211,18 @@ async function createCertificate() {
 }
 
 async function createCertificateWithLimitRecovery() {
+  if (allowDistributionCertificateRotation) {
+    const certificates = sortCertificatesForRotation(
+      await listDistributionCertificates(),
+    );
+    if (certificates.length >= distributionCertificateLimit) {
+      return createCertificateAfterRotating(
+        certificates,
+        `Apple already has ${certificates.length} current iOS Distribution certificate(s), which meets the configured limit ${distributionCertificateLimit}`,
+      );
+    }
+  }
+
   try {
     return await createCertificate();
   } catch (error) {
@@ -223,39 +239,46 @@ async function createCertificateWithLimitRecovery() {
     const certificates = sortCertificatesForRotation(
       await listDistributionCertificates(),
     );
-    if (certificates.length === 0) {
-      throw error;
-    }
-
-    const rotationCandidates = certificates.slice(
-      0,
-      maxDistributionCertificateRevocations,
-    );
-    console.warn(
-      `Apple has ${certificates.length} current iOS Distribution certificate(s). Revoking up to ${rotationCandidates.length} oldest certificate(s) because IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true.`,
-    );
-
-    let retryError = error;
-    for (const certificate of rotationCandidates) {
-      console.warn(
-        `Revoking iOS Distribution certificate ${formatCertificateForLog(certificate)} to free one signing slot.`,
-      );
-      await deleteCertificate(certificate.id);
-
-      try {
-        return await createCertificate();
-      } catch (nextError) {
-        if (!isCurrentDistributionCertificateLimitError(nextError)) {
-          throw nextError;
-        }
-        retryError = nextError;
-      }
-    }
-
-    throw new Error(
-      `Apple still reports the current iOS Distribution certificate limit after revoking ${rotationCandidates.length} certificate(s): ${retryError.message}`,
+    return createCertificateAfterRotating(
+      certificates,
+      'Apple still reports the current iOS Distribution certificate limit',
     );
   }
+}
+
+async function createCertificateAfterRotating(certificates, reason) {
+  if (certificates.length === 0) {
+    throw new Error(`${reason}, but no current certificates were returned.`);
+  }
+
+  const rotationCandidates = certificates.slice(
+    0,
+    maxDistributionCertificateRevocations,
+  );
+  console.warn(
+    `${reason}. Revoking up to ${rotationCandidates.length} oldest certificate(s) because IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true.`,
+  );
+
+  let retryError = null;
+  for (const certificate of rotationCandidates) {
+    console.warn(
+      `Revoking iOS Distribution certificate ${formatCertificateForLog(certificate)} to free one signing slot.`,
+    );
+    await deleteCertificate(certificate.id);
+
+    try {
+      return await createCertificate();
+    } catch (error) {
+      if (!isCurrentDistributionCertificateLimitError(error)) {
+        throw error;
+      }
+      retryError = error;
+    }
+  }
+
+  throw new Error(
+    `Apple still reports the current iOS Distribution certificate limit after revoking ${rotationCandidates.length} certificate(s): ${retryError?.message ?? reason}`,
+  );
 }
 
 async function listDistributionCertificates() {

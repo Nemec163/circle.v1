@@ -371,7 +371,7 @@ jobs:
           IOS_ALLOW_DISTRIBUTION_CERT_ROTATION: 'true'
           IOS_BUNDLE_IDENTIFIER: com.nmc.circle.qa
           IOS_BUNDLE_NAME: Circle QA
-          IOS_DISTRIBUTION_CERT_ROTATION_MAX_REVOKE: '1'
+          IOS_DISTRIBUTION_CERT_ROTATION_MAX_REVOKE: '2'
         run: node scripts/ci/create-eas-ios-local-credentials.mjs
 
       - name: Trigger iOS QA build and submit
