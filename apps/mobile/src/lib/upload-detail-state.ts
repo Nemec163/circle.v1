@@ -39,12 +39,14 @@ export function getUploadDetailState(
     params.status === 'waiting_for_upload' &&
     params.hasLinkedDraft &&
     params.hasUploadTarget;
-  const showLocalDraftCard = params.status === 'waiting_for_upload';
+  const showLocalDraftCard =
+    params.status === 'waiting_for_upload' &&
+    (!params.hasLinkedDraft || !params.hasUploadTarget);
 
   if (params.isUploading) {
     return {
-      copy: `Sending the saved draft now. ${params.progressPercent}% complete. Keep the app open until this step finishes.`,
-      label: `Uploading ${params.progressPercent}%`,
+      copy: `${params.progressPercent}% uploaded. Keep this screen open.`,
+      label: `${params.progressPercent}%`,
       localDraftCopy: getLocalDraftCopy(
         params.hasLinkedDraft,
         params.hasUploadTarget,
@@ -53,7 +55,7 @@ export function getUploadDetailState(
       showProgressBar: true,
       showRecordNewDraftLink: false,
       showUploadButton,
-      title: 'Uploading your circle…',
+      title: 'Publishing',
     };
   }
 
@@ -86,24 +88,24 @@ export function getUploadDetailState(
 function getLocalDraftCopy(hasLinkedDraft: boolean, hasUploadTarget: boolean) {
   if (hasLinkedDraft) {
     if (!hasUploadTarget) {
-      return 'This saved draft needs a fresh publishing link before it can be sent.';
+      return 'Create a fresh link to publish this saved circle.';
     }
 
-    return 'This saved draft is ready to publish.';
+    return 'Ready on this device.';
   }
 
-  return 'Return to record, save a clip, then publish the new draft.';
+  return 'Record again to publish.';
 }
 
 function createRecoveryState(label: string): UploadDetailState {
   return {
-    copy: 'We are recovering the latest known status now.',
+    copy: 'Checking status.',
     label,
     localDraftCopy: null,
     showLocalDraftCard: false,
     showProgressBar: false,
     showRecordNewDraftLink: false,
     showUploadButton: false,
-    title: 'Preparing your circle...',
+    title: 'Preparing',
   };
 }

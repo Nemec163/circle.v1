@@ -3,8 +3,8 @@ import type { Config } from '@circle/contracts';
 export const defaultRuntimeConfig: Config = {
   recording: {
     minDurationSeconds: 3,
-    maxDurationSeconds: 30,
-    countdownSeconds: 3,
+    maxDurationSeconds: 15,
+    countdownSeconds: 0,
   },
   feed: {
     batchSize: 3,

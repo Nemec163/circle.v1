@@ -96,8 +96,8 @@ export const apiEnvSchema = z
       .string()
       .optional()
       .default('com.nmc.circle,com.nmc.circle.qa,com.nmc.circle.dev'),
-    RUNTIME_MAX_RECORDING_DURATION_SECONDS: numberish(30),
-    RUNTIME_COUNTDOWN_SECONDS: numberish(3),
+    RUNTIME_MAX_RECORDING_DURATION_SECONDS: numberish(15),
+    RUNTIME_COUNTDOWN_SECONDS: numberish(0),
     RUNTIME_MAX_UPLOAD_SIZE_MB: numberish(200),
     RUNTIME_FEED_BATCH_SIZE: numberish(3),
     RUNTIME_PREFETCH_DEPTH: numberish(1),

@@ -15,11 +15,11 @@ describe('getUploadDetailState', () => {
         status: 'waiting_for_upload',
       }),
     ).toMatchObject({
-      label: 'Waiting for upload',
-      localDraftCopy: 'This saved draft is ready to publish.',
-      showLocalDraftCard: true,
+      label: 'Ready',
+      localDraftCopy: null,
+      showLocalDraftCard: false,
       showUploadButton: true,
-      title: 'Upload is ready to start',
+      title: 'Ready to publish',
     });
   });
 
@@ -35,8 +35,7 @@ describe('getUploadDetailState', () => {
         status: 'waiting_for_upload',
       }),
     ).toMatchObject({
-      localDraftCopy:
-        'Return to record, save a clip, then publish the new draft.',
+      localDraftCopy: 'Record again to publish.',
       showLocalDraftCard: true,
       showUploadButton: false,
     });
@@ -59,7 +58,7 @@ describe('getUploadDetailState', () => {
       label: 'Failed',
       showRecordNewDraftLink: true,
       showUploadButton: false,
-      title: 'Upload needs attention',
+      title: 'Upload failed',
     });
   });
 
@@ -78,7 +77,7 @@ describe('getUploadDetailState', () => {
     ).toMatchObject({
       label: 'Published',
       showRecordNewDraftLink: false,
-      title: 'Your circle is published',
+      title: 'Published',
     });
 
     expect(
@@ -94,7 +93,7 @@ describe('getUploadDetailState', () => {
       }),
     ).toMatchObject({
       label: 'Rejected',
-      title: 'Your circle was rejected',
+      title: 'Not published',
     });
   });
 
@@ -110,12 +109,12 @@ describe('getUploadDetailState', () => {
         status: 'waiting_for_upload',
       }),
     ).toMatchObject({
-      copy: expect.stringContaining('42% complete'),
-      label: 'Uploading 42%',
-      showLocalDraftCard: true,
+      copy: expect.stringContaining('42% uploaded'),
+      label: '42%',
+      showLocalDraftCard: false,
       showProgressBar: true,
       showUploadButton: true,
-      title: 'Uploading your circle…',
+      title: 'Publishing',
     });
   });
 
@@ -133,7 +132,7 @@ describe('getUploadDetailState', () => {
       label: 'Unavailable',
       showLocalDraftCard: false,
       showUploadButton: false,
-      title: 'Preparing your circle...',
+      title: 'Preparing',
     });
   });
 
@@ -149,8 +148,7 @@ describe('getUploadDetailState', () => {
         status: 'waiting_for_upload',
       }),
     ).toMatchObject({
-      localDraftCopy:
-        'This saved draft needs a fresh publishing link before it can be sent.',
+      localDraftCopy: 'Create a fresh link to publish this saved circle.',
       showUploadButton: false,
     });
   });

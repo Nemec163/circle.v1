@@ -38,8 +38,6 @@ tags:
 - assertVisible:
     id: 'record.toggle-flash'
 - assertVisible:
-    id: 'record.toggle-timer'
-- assertVisible:
     id: 'record.shutter'
 - takeScreenshot: 'record-surface'
 - tapOn:

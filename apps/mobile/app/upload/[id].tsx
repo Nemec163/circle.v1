@@ -31,7 +31,7 @@ import { buildUploadIntentRequestWithPreflight } from '../../src/lib/upload-pref
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
 import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
-const RING_SIZE = 200;
+const RING_SIZE = 188;
 
 export default function UploadDetailScreen() {
   const router = useRouter();
@@ -301,9 +301,9 @@ export default function UploadDetailScreen() {
                       ? `${uploadProgressPercent}%`
                       : getCompactStatusLabel(detailState.label)}
                   </Text>
-                  <Text style={styles.thumbFallbackBody}>
-                    {linkedDraft ? 'Draft linked' : 'Waiting for server truth'}
-                  </Text>
+                  {linkedDraft ? (
+                    <Text style={styles.thumbFallbackBody}>Saved</Text>
+                  ) : null}
                 </View>
               )}
             </View>
@@ -320,45 +320,27 @@ export default function UploadDetailScreen() {
           ) : null}
         </View>
 
-        <View style={styles.stepCard}>
-          {journeyState.steps.map((step) => (
+        <View style={styles.statusPanel}>
+          <View style={styles.statusPanelTop}>
+            <Text style={styles.statusLabel}>{detailState.label}</Text>
+            {isUploading ? (
+              <Text style={styles.statusPercent}>{uploadProgressPercent}%</Text>
+            ) : null}
+          </View>
+          <View style={styles.progressTrack}>
             <View
-              key={step.key}
               style={[
-                styles.stepRow,
-                step.state === 'pending' && styles.stepRowPending,
+                styles.progressFill,
+                isPublished && styles.progressFillPublished,
+                isErrorTone && styles.progressFillDanger,
+                {
+                  width: `${Math.round(
+                    Math.max(journeyState.progress, 0.04) * 100,
+                  )}%`,
+                },
               ]}
-            >
-              <View
-                style={[
-                  styles.stepIndicator,
-                  step.state === 'complete' && styles.stepIndicatorComplete,
-                  step.state === 'current' && styles.stepIndicatorCurrent,
-                  step.state === 'current' &&
-                    isErrorTone &&
-                    styles.stepIndicatorCurrentDanger,
-                ]}
-              >
-                {step.state === 'complete' ? (
-                  <Icon color={colors.background} name="check" size={14} />
-                ) : step.state === 'current' ? (
-                  <View style={styles.stepIndicatorDot} />
-                ) : null}
-              </View>
-              <View style={styles.stepCopy}>
-                <Text
-                  style={[
-                    styles.stepTitle,
-                    step.state === 'pending' && styles.stepTitlePending,
-                  ]}
-                >
-                  {step.label}
-                </Text>
-                <Text style={styles.stepBody}>{step.sub}</Text>
-              </View>
-              <Text style={styles.stepDetail}>{step.detail}</Text>
-            </View>
-          ))}
+            />
+          </View>
         </View>
 
         {detailState.showLocalDraftCard ? (
@@ -369,22 +351,16 @@ export default function UploadDetailScreen() {
 
         {uploadDraft.isError ? (
           <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Upload needs attention</Text>
+            <Text style={styles.errorTitle}>Upload failed</Text>
             <Text style={styles.errorBody}>
               {uploadDraft.error instanceof Error
                 ? uploadDraft.error.message
                 : 'The draft could not be uploaded.'}
             </Text>
-            {detailState.showUploadButton ? (
-              <Text style={styles.errorBody}>
-                Keep the draft on this screen. Circle retries when you return to
-                the app with connectivity, or you can retry manually now.
-              </Text>
-            ) : null}
           </View>
         ) : null}
 
-        {canSendCurrentUploadTarget ? (
+        {canSendCurrentUploadTarget && uploadDraft.isError ? (
           <Pressable
             accessibilityLabel={
               isUploading
@@ -498,9 +474,9 @@ const styles = StyleSheet.create({
   },
   content: {
     alignItems: 'center',
-    gap: 16,
+    gap: 14,
     paddingHorizontal: 20,
-    paddingTop: 56,
+    paddingTop: 36,
     paddingBottom: 44,
   },
   navIconButton: {
@@ -593,9 +569,9 @@ const styles = StyleSheet.create({
   },
   heroCard: {
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
     paddingHorizontal: 0,
-    paddingTop: 20,
+    paddingTop: 8,
     paddingBottom: 8,
     width: '100%',
   },
@@ -670,9 +646,9 @@ const styles = StyleSheet.create({
     borderColor: colors.glassBorderStrong,
     borderRadius: shape.circleRadius,
     borderWidth: StyleSheet.hairlineWidth,
-    height: 176,
+    height: 164,
     overflow: 'hidden',
-    width: 176,
+    width: 164,
     shadowColor: '#000',
     shadowOffset: { height: 18, width: 0 },
     shadowOpacity: 0.36,
@@ -756,74 +732,48 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 19,
   },
-  stepCard: {
-    backgroundColor: 'transparent',
-    borderRadius: 0,
+  statusPanel: {
+    backgroundColor: colors.surface1,
+    borderRadius: 22,
+    gap: 12,
     maxWidth: 340,
-    paddingHorizontal: 4,
-    paddingVertical: 10,
+    padding: 16,
     width: '100%',
   },
-  stepRow: {
+  statusPanelTop: {
     alignItems: 'center',
     flexDirection: 'row',
+    justifyContent: 'space-between',
     gap: 12,
-    paddingVertical: 12,
   },
-  stepRowPending: {
-    opacity: 0.46,
-  },
-  stepIndicator: {
-    alignItems: 'center',
-    borderColor: colors.textSecondary,
-    borderRadius: shape.circleRadius,
-    borderWidth: 1,
-    height: 24,
-    justifyContent: 'center',
-    width: 24,
-  },
-  stepIndicatorComplete: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
-  },
-  stepIndicatorCurrent: {
-    borderColor: colors.textPrimary,
-  },
-  stepIndicatorCurrentDanger: {
-    borderColor: colors.destructive,
-  },
-  stepIndicatorCheck: {
-    color: colors.background,
-    fontSize: 8,
-    fontWeight: '700',
-  },
-  stepIndicatorDot: {
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.circleRadius,
-    height: 8,
-    width: 8,
-  },
-  stepCopy: {
-    flex: 1,
-    gap: 3,
-  },
-  stepTitle: {
+  statusLabel: {
     color: colors.textPrimary,
     fontSize: 15,
     fontWeight: '600',
   },
-  stepTitlePending: {
-    color: colors.textSecondary,
-  },
-  stepBody: {
+  statusPercent: {
     color: colors.textSecondary,
     fontSize: 13,
-    lineHeight: 18,
-  },
-  stepDetail: {
-    color: colors.textSecondary,
-    fontSize: 12,
+    fontVariant: ['tabular-nums'],
     fontWeight: '600',
+  },
+  progressTrack: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderRadius: shape.buttonRadius,
+    height: 6,
+    overflow: 'hidden',
+    width: '100%',
+  },
+  progressFill: {
+    backgroundColor: colors.textPrimary,
+    borderRadius: shape.buttonRadius,
+    height: '100%',
+  },
+  progressFillPublished: {
+    backgroundColor: 'rgba(255,255,255,0.9)',
+  },
+  progressFillDanger: {
+    backgroundColor: colors.destructive,
   },
   infoGrid: {
     display: 'none',

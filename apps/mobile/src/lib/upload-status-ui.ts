@@ -11,17 +11,17 @@ export function getUploadStatusTitle(
 ) {
   switch (status) {
     case 'failed':
-      return 'Upload needs attention';
+      return 'Upload failed';
     case 'processing':
-      return 'Processing your circle…';
+      return 'Publishing';
     case 'ready':
       return getModerationAwareTitle(moderationStatus);
     case 'waiting_for_upload':
-      return 'Upload is ready to start';
+      return 'Ready to publish';
     case 'uploading':
-      return 'Uploading your circle…';
+      return 'Publishing';
     default:
-      return 'Preparing your circle...';
+      return 'Preparing';
   }
 }
 
@@ -33,15 +33,15 @@ export function getUploadStatusLabel(
     case 'failed':
       return 'Failed';
     case 'processing':
-      return 'Processing';
+      return 'Publishing';
     case 'ready':
       return getUploadModerationLabel(moderationStatus);
     case 'uploading':
-      return 'Uploading';
+      return 'Publishing';
     case 'waiting_for_upload':
-      return 'Waiting for upload';
+      return 'Ready';
     default:
-      return 'Preparing…';
+      return 'Preparing';
   }
 }
 
@@ -52,17 +52,17 @@ export function getUploadStatusCopy(
 ) {
   switch (status) {
     case 'failed':
-      return failureMessage ?? 'The upload needs to be retried.';
+      return failureMessage ?? 'Check your connection and try again.';
     case 'processing':
-      return 'Playback and moderation assets are being prepared now.';
+      return 'Your circle is saved. Review will start shortly.';
     case 'ready':
       return getModerationAwareCopy(moderationStatus);
     case 'waiting_for_upload':
-      return 'Your draft is ready to send. Keep this screen open while publishing starts.';
+      return 'Send this circle now.';
     case 'uploading':
-      return 'This device is sending your circle now.';
+      return 'Keep this screen open until upload finishes.';
     default:
-      return 'We are recovering the latest known status now.';
+      return 'Checking status.';
   }
 }
 
@@ -97,21 +97,21 @@ export function getUploadModerationLabel(
 function getModerationAwareTitle(moderationStatus?: UploadModerationStatus) {
   switch (moderationStatus) {
     case 'published':
-      return 'Your circle is published';
+      return 'Published';
     case 'rejected':
-      return 'Your circle was rejected';
+      return 'Not published';
     default:
-      return 'Your circle is waiting for review';
+      return 'Under review';
   }
 }
 
 function getModerationAwareCopy(moderationStatus?: UploadModerationStatus) {
   switch (moderationStatus) {
     case 'published':
-      return 'This circle is published. You can still reopen its status here.';
+      return 'Your circle is live in the feed.';
     case 'rejected':
-      return 'This circle was rejected and stays out of the public feed.';
+      return 'This circle was not approved.';
     default:
-      return 'Under review. You can still see it here while it stays out of the public feed.';
+      return 'Your circle is saved and waiting for moderation.';
   }
 }

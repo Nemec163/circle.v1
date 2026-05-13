@@ -27,8 +27,8 @@ const baseEnv = {
   GOOGLE_CLIENT_SECRET: '',
   GOOGLE_AUTH_CLIENT_IDS: '',
   APPLE_AUTH_AUDIENCES: 'com.nmc.circle,com.nmc.circle.qa,com.nmc.circle.dev',
-  RUNTIME_MAX_RECORDING_DURATION_SECONDS: 30,
-  RUNTIME_COUNTDOWN_SECONDS: 3,
+  RUNTIME_MAX_RECORDING_DURATION_SECONDS: 15,
+  RUNTIME_COUNTDOWN_SECONDS: 0,
   RUNTIME_MAX_UPLOAD_SIZE_MB: 200,
   RUNTIME_FEED_BATCH_SIZE: 3,
   RUNTIME_PREFETCH_DEPTH: 1,
@@ -87,7 +87,7 @@ describe('circle api', () => {
     expect(config.statusCode).toBe(200);
     expect(config.json()).toMatchObject({
       recording: {
-        maxDurationSeconds: 30,
+        maxDurationSeconds: 15,
       },
       feed: {
         batchSize: 3,

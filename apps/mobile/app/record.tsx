@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   CameraView,
@@ -16,7 +16,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   useWindowDimensions,
   View,
 } from 'react-native';
@@ -41,32 +40,20 @@ import {
 import { buildUploadIntentRequestWithPreflight } from '../src/lib/upload-preflight';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
-type FilterPresetKey = 'none' | 'warm' | 'mono' | 'vivid' | 'film';
-
-const FILTER_PRESETS: Array<{ key: FilterPresetKey; label: string }> = [
-  { key: 'none', label: 'Original' },
-  { key: 'warm', label: 'Golden' },
-  { key: 'mono', label: 'Mono' },
-  { key: 'vivid', label: 'Vivid' },
-  { key: 'film', label: 'Film' },
-];
-
-const DURATION_PRESETS = [10, 15, 30] as const;
+const RECORDING_CAP_SECONDS = 15;
 const RECORD_PREVIEW_IMAGE =
   'https://images.unsplash.com/photo-1529333166437-7750a6dd5a70?w=900&auto=format&fit=crop';
 
 export default function RecordScreen() {
   const router = useRouter();
   const cameraRef = useRef<CameraView | null>(null);
-  const countdownTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
-    null,
-  );
-  const recordingStartedAtRef = useRef<number | null>(null);
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const configQuery = useRuntimeConfig(true);
   const config = configQuery.data;
-  const maxDurationSeconds = config?.recording.maxDurationSeconds ?? 30;
-  const defaultCountdownSeconds = config?.recording.countdownSeconds ?? 3;
+  const maxDurationSeconds = Math.min(
+    config?.recording.maxDurationSeconds ?? RECORDING_CAP_SECONDS,
+    RECORDING_CAP_SECONDS,
+  );
   const lastUploadId = useMobileShellStore((state) => state.lastUploadId);
   const recordingDraft = useMobileShellStore((state) => state.recordingDraft);
   const clearRecordingDraftState = useMobileShellStore(
@@ -87,10 +74,6 @@ export default function RecordScreen() {
   const [facing, setFacing] = useState<CameraType>('front');
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(null);
   const [cameraReady, setCameraReady] = useState(false);
-  const [countdownSeconds, setCountdownSeconds] = useState(
-    defaultCountdownSeconds,
-  );
-  const [countdownRemaining, setCountdownRemaining] = useState(0);
   const [torchEnabled, setTorchEnabled] = useState(false);
   const [recordError, setRecordError] = useState<string | null>(null);
   const [recordingState, setRecordingState] = useState<
@@ -99,49 +82,20 @@ export default function RecordScreen() {
   const recordingStateRef = useRef(recordingState);
   const [elapsedMs, setElapsedMs] = useState(0);
   const [composeOpen, setComposeOpen] = useState(false);
-  const [caption, setCaption] = useState('');
-  const [selectedPreset, setSelectedPreset] = useState<FilterPresetKey>('none');
-  const durationOptions = useMemo(
-    () => buildDurationOptions(maxDurationSeconds),
-    [maxDurationSeconds],
-  );
-  const [selectedDuration, setSelectedDuration] = useState(
-    getPreferredDuration(durationOptions, maxDurationSeconds),
-  );
   const isRecording = recordingState !== 'idle';
-  const isCountingDown = countdownRemaining > 0;
   const canShowCamera = permissionsReady && cameraAvailable !== false;
-  const effectiveDurationSeconds = Math.min(
-    selectedDuration,
-    maxDurationSeconds,
-  );
+  const effectiveDurationSeconds = maxDurationSeconds;
   const recordProgress = Math.min(
     elapsedMs / Math.max(effectiveDurationSeconds * 1000, 1),
     1,
   );
   const timeLabel = formatRecordClock(elapsedMs, effectiveDurationSeconds);
   const viewfinderSize = Math.min(
-    Math.max(windowWidth - 72, 248),
-    360,
-    Math.max(windowHeight * 0.38, 260),
+    Math.max(windowWidth - 116, 246),
+    332,
+    Math.max(windowHeight * 0.36, 260),
   );
   const viewfinderShellSize = viewfinderSize + 28;
-
-  useEffect(() => {
-    setCountdownSeconds((current) =>
-      current === 0 ? 0 : Math.min(current, defaultCountdownSeconds || 3),
-    );
-  }, [defaultCountdownSeconds]);
-
-  useEffect(() => {
-    setSelectedDuration((current) => {
-      if (durationOptions.includes(current)) {
-        return current;
-      }
-
-      return getPreferredDuration(durationOptions, maxDurationSeconds);
-    });
-  }, [durationOptions, maxDurationSeconds]);
 
   useEffect(() => {
     if (!recordingDraft && composeOpen) {
@@ -155,10 +109,6 @@ export default function RecordScreen() {
 
   useEffect(() => {
     return () => {
-      if (countdownTimeoutRef.current) {
-        clearTimeout(countdownTimeoutRef.current);
-      }
-
       if (recordingStateRef.current !== 'idle') {
         cameraRef.current?.stopRecording();
       }
@@ -173,12 +123,10 @@ export default function RecordScreen() {
 
   useEffect(() => {
     if (recordingState !== 'recording') {
-      recordingStartedAtRef.current = null;
       return;
     }
 
     const startedAt = Date.now();
-    recordingStartedAtRef.current = startedAt;
 
     const interval = setInterval(() => {
       setElapsedMs(
@@ -247,7 +195,10 @@ export default function RecordScreen() {
       <View style={styles.backgroundOrbSecondary} />
       <ScrollView
         bounces={false}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { minHeight: Math.max(windowHeight - 72, 680) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topRow}>
@@ -289,229 +240,153 @@ export default function RecordScreen() {
           </Text>
         </View>
 
-        <View style={styles.viewfinderWrap}>
-          <View
-            style={[
-              styles.viewfinderShell,
-              { height: viewfinderShellSize, width: viewfinderShellSize },
-            ]}
-          >
+        <View
+          style={[
+            styles.viewfinderStage,
+            { minHeight: Math.max(viewfinderShellSize, 318) },
+          ]}
+        >
+          <View style={styles.viewfinderWrap}>
             <View
               style={[
-                styles.viewfinderRing,
-                {
-                  borderRadius: (viewfinderSize + 20) / 2,
-                  height: viewfinderSize + 20,
-                  width: viewfinderSize + 20,
-                },
-              ]}
-            />
-            <View
-              style={[
-                styles.viewfinderProgressRing,
-                isRecording && styles.viewfinderProgressRingRecording,
-                {
-                  borderRadius: (viewfinderSize + 10) / 2,
-                  height: viewfinderSize + 10,
-                  width: viewfinderSize + 10,
-                },
-                { opacity: Math.max(recordProgress, 0.18) },
-              ]}
-            />
-            <View
-              style={[
-                styles.viewfinderClip,
-                { height: viewfinderSize, width: viewfinderSize },
+                styles.viewfinderShell,
+                { height: viewfinderShellSize, width: viewfinderShellSize },
               ]}
             >
-              {canShowCamera ? (
-                <CameraView
-                  ref={cameraRef}
-                  enableTorch={torchEnabled && facing === 'back'}
-                  facing={facing}
-                  mirror={facing === 'front'}
-                  mode="video"
-                  mute={false}
-                  onCameraReady={() => setCameraReady(true)}
-                  onMountError={(event) => {
-                    setRecordError(event.message);
-                    setCameraAvailable(false);
-                    setCameraReady(false);
-                  }}
-                  responsiveOrientationWhenOrientationLocked
-                  style={styles.camera}
-                  videoQuality="720p"
-                />
-              ) : (
-                <ImageBackground
-                  source={{ uri: RECORD_PREVIEW_IMAGE }}
-                  style={styles.placeholderPreview}
-                >
-                  <View
-                    style={[styles.placeholderTextureA, styles.nonInteractive]}
-                  />
-                  <View
-                    style={[styles.placeholderTextureB, styles.nonInteractive]}
-                  />
-                  <View
-                    style={[styles.placeholderTextureC, styles.nonInteractive]}
-                  />
-                  {!permissionsReady ? (
-                    <View style={styles.placeholderCenter}>
-                      <Text style={styles.placeholderLabel}>Enable camera</Text>
-                      <Text style={styles.placeholderBody}>
-                        {getPermissionRequirementCopy(permissionState)}
-                      </Text>
-                      <Pressable
-                        accessibilityHint="Requests camera and microphone permissions."
-                        accessibilityLabel="Enable camera and microphone"
-                        accessibilityRole="button"
-                        onPress={() => void requestRecordPermissions()}
-                        style={styles.placeholderButton}
-                        testID="record.enable-permissions"
-                      >
-                        <Text style={styles.placeholderButtonText}>
-                          Enable camera and mic
-                        </Text>
-                      </Pressable>
-                    </View>
-                  ) : null}
-                </ImageBackground>
-              )}
               <View
                 style={[
-                  styles.previewOverlay,
-                  selectedPreset !== 'none' && styles.previewOverlayActive,
-                  styles.nonInteractive,
+                  styles.viewfinderRing,
+                  {
+                    borderRadius: (viewfinderSize + 20) / 2,
+                    height: viewfinderSize + 20,
+                    width: viewfinderSize + 20,
+                  },
                 ]}
               />
-              {selectedPreset !== 'none' ? (
-                <View style={styles.previewPresetBadge}>
-                  <Text style={styles.previewPresetText}>
-                    {FILTER_PRESETS.find(
-                      (preset) => preset.key === selectedPreset,
-                    )?.label ?? 'Preset'}
-                  </Text>
-                </View>
-              ) : null}
-              {isCountingDown ? (
-                <View style={[styles.countdownOverlay, styles.nonInteractive]}>
-                  <Text style={styles.countdownText}>{countdownRemaining}</Text>
-                </View>
-              ) : null}
+              <View
+                style={[
+                  styles.viewfinderProgressRing,
+                  isRecording && styles.viewfinderProgressRingRecording,
+                  {
+                    borderRadius: (viewfinderSize + 10) / 2,
+                    height: viewfinderSize + 10,
+                    width: viewfinderSize + 10,
+                  },
+                  { opacity: Math.max(recordProgress, 0.18) },
+                ]}
+              />
+              <View
+                style={[
+                  styles.viewfinderClip,
+                  { height: viewfinderSize, width: viewfinderSize },
+                ]}
+              >
+                {canShowCamera ? (
+                  <CameraView
+                    ref={cameraRef}
+                    enableTorch={torchEnabled && facing === 'back'}
+                    facing={facing}
+                    mirror={facing === 'front'}
+                    mode="video"
+                    mute={false}
+                    onCameraReady={() => setCameraReady(true)}
+                    onMountError={(event) => {
+                      setRecordError(event.message);
+                      setCameraAvailable(false);
+                      setCameraReady(false);
+                    }}
+                    responsiveOrientationWhenOrientationLocked
+                    style={styles.camera}
+                    videoQuality="720p"
+                  />
+                ) : (
+                  <ImageBackground
+                    source={{ uri: RECORD_PREVIEW_IMAGE }}
+                    style={styles.placeholderPreview}
+                  >
+                    <View
+                      style={[
+                        styles.placeholderTextureA,
+                        styles.nonInteractive,
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.placeholderTextureB,
+                        styles.nonInteractive,
+                      ]}
+                    />
+                    <View
+                      style={[
+                        styles.placeholderTextureC,
+                        styles.nonInteractive,
+                      ]}
+                    />
+                    {!permissionsReady ? (
+                      <View style={styles.placeholderCenter}>
+                        <Text style={styles.placeholderLabel}>
+                          Enable camera
+                        </Text>
+                        <Text style={styles.placeholderBody}>
+                          {getPermissionRequirementCopy(permissionState)}
+                        </Text>
+                        <Pressable
+                          accessibilityHint="Requests camera and microphone permissions."
+                          accessibilityLabel="Enable camera and microphone"
+                          accessibilityRole="button"
+                          onPress={() => void requestRecordPermissions()}
+                          style={styles.placeholderButton}
+                          testID="record.enable-permissions"
+                        >
+                          <Text style={styles.placeholderButtonText}>
+                            Enable camera and mic
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ) : null}
+                  </ImageBackground>
+                )}
+                <View style={[styles.previewOverlay, styles.nonInteractive]} />
+              </View>
             </View>
           </View>
-        </View>
 
-        <View style={styles.toolsRow}>
-          <Pressable
-            accessibilityHint="Switches between the front and back cameras."
-            accessibilityLabel="Flip camera"
-            accessibilityRole="button"
-            onPress={() =>
-              setFacing((current) => (current === 'back' ? 'front' : 'back'))
-            }
-            style={styles.toolButton}
-            testID="record.flip-camera"
-          >
-            <Icon name="cameraswitch" size={23} />
-          </Pressable>
-          <Pressable
-            accessibilityHint="Toggles the rear camera torch."
-            accessibilityLabel={
-              torchEnabled ? 'Turn flash off' : 'Turn flash on'
-            }
-            accessibilityRole="button"
-            disabled={!permissionsReady || isRecording}
-            onPress={toggleTorch}
-            style={[
-              styles.toolButton,
-              torchEnabled && styles.toolButtonActive,
-              (!permissionsReady || isRecording) && styles.toolButtonDisabled,
-            ]}
-            testID="record.toggle-flash"
-          >
-            <Icon
-              color={torchEnabled ? colors.background : colors.textPrimary}
-              name="bolt"
-              size={23}
-            />
-          </Pressable>
-          <Pressable
-            accessibilityHint="Cycles the recording countdown timer."
-            accessibilityLabel={`Recording timer ${
-              countdownSeconds === 0 ? 'off' : `${countdownSeconds} seconds`
-            }`}
-            accessibilityRole="button"
-            disabled={isRecording}
-            onPress={cycleCountdown}
-            style={[
-              styles.toolButton,
-              countdownSeconds > 0 && styles.toolButtonActive,
-              isRecording && styles.toolButtonDisabled,
-            ]}
-            testID="record.toggle-timer"
-          >
-            <Icon
-              color={
-                countdownSeconds > 0 ? colors.background : colors.textPrimary
+          <View style={styles.toolsRow}>
+            <Pressable
+              accessibilityHint="Switches between the front and back cameras."
+              accessibilityLabel="Flip camera"
+              accessibilityRole="button"
+              onPress={() =>
+                setFacing((current) => (current === 'back' ? 'front' : 'back'))
               }
-              name="timer"
-              size={21}
-            />
-            <Text
-              style={[
-                styles.toolBadgeText,
-                countdownSeconds > 0 && styles.toolBadgeTextActive,
-              ]}
+              style={styles.toolButton}
+              testID="record.flip-camera"
             >
-              {countdownSeconds === 0 ? 'off' : countdownSeconds}
-            </Text>
-          </Pressable>
-          <Pressable
-            accessibilityHint="Opens the compose sheet for caption and local look notes."
-            accessibilityLabel="Open compose sheet"
-            accessibilityRole="button"
-            disabled={!recordingDraft}
-            onPress={() => setComposeOpen(true)}
-            style={[
-              styles.toolButton,
-              !recordingDraft && styles.toolButtonDisabled,
-            ]}
-            testID="record.open-compose"
-          >
-            <Icon name="auto_fix_high" size={23} />
-          </Pressable>
-        </View>
-
-        {!isRecording ? (
-          <View style={styles.durationRow}>
-            {durationOptions.map((option) => (
-              <Pressable
-                accessibilityHint={`Sets the recording cap to ${option} seconds.`}
-                accessibilityLabel={`${option} second recording`}
-                accessibilityRole="button"
-                key={option}
-                onPress={() => setSelectedDuration(option)}
-                style={[
-                  styles.durationChip,
-                  selectedDuration === option && styles.durationChipActive,
-                ]}
-                testID={`record.duration.${option}`}
-              >
-                <Text
-                  style={[
-                    styles.durationChipText,
-                    selectedDuration === option &&
-                      styles.durationChipTextActive,
-                  ]}
-                >
-                  {option}s
-                </Text>
-              </Pressable>
-            ))}
+              <Icon name="cameraswitch" size={23} />
+            </Pressable>
+            <Pressable
+              accessibilityHint="Toggles the rear camera torch."
+              accessibilityLabel={
+                torchEnabled ? 'Turn flash off' : 'Turn flash on'
+              }
+              accessibilityRole="button"
+              disabled={!permissionsReady || isRecording}
+              onPress={toggleTorch}
+              style={[
+                styles.toolButton,
+                torchEnabled && styles.toolButtonActive,
+                (!permissionsReady || isRecording) && styles.toolButtonDisabled,
+              ]}
+              testID="record.toggle-flash"
+            >
+              <Icon
+                color={torchEnabled ? colors.background : colors.textPrimary}
+                name="bolt"
+                size={23}
+              />
+            </Pressable>
           </View>
-        ) : null}
+        </View>
 
         <View style={styles.dockRow}>
           <Pressable
@@ -527,38 +402,33 @@ export default function RecordScreen() {
           <Pressable
             accessibilityHint={
               isRecording
-                ? 'Stops the current recording and saves the local draft.'
-                : 'Starts recording a short local draft.'
+                ? 'Release to stop recording and save the local draft.'
+                : 'Hold to record a short circle.'
             }
             accessibilityLabel={
               isRecording
                 ? recordingState === 'stopping'
                   ? 'Finishing recording'
-                  : 'Stop recording'
+                  : 'Release to stop recording'
                 : cameraReady
-                  ? 'Start recording'
+                  ? 'Hold to record'
                   : 'Preparing camera'
             }
             accessibilityRole="button"
             disabled={
-              isCountingDown ||
               recordingState === 'stopping' ||
               (!isRecording && permissionsReady && !cameraReady)
             }
-            onPress={() => {
-              if (isRecording) {
-                stopRecording();
-                return;
+            onPressIn={() => {
+              if (!isRecording) {
+                void beginRecording();
               }
-
-              void beginRecording();
             }}
+            onPressOut={stopRecording}
             style={[
               styles.shutterButton,
               isRecording && styles.shutterButtonRecording,
-              isCountingDown && styles.shutterButtonCountdown,
               (recordingState === 'stopping' ||
-                isCountingDown ||
                 (!isRecording && permissionsReady && !cameraReady)) &&
                 styles.shutterButtonDisabled,
             ]}
@@ -568,24 +438,23 @@ export default function RecordScreen() {
               style={[
                 styles.shutterInner,
                 isRecording && styles.shutterInnerRecording,
-                isCountingDown && styles.shutterInnerCountdown,
               ]}
             />
           </Pressable>
-          <Pressable
-            accessibilityHint="Opens the compose sheet for the saved local draft."
-            accessibilityLabel="Open draft details"
-            accessibilityRole="button"
-            disabled={!recordingDraft}
-            onPress={() => setComposeOpen(true)}
-            style={[
-              styles.sideDockButton,
-              !recordingDraft && styles.sideDockButtonDisabled,
-            ]}
-            testID="record.open-draft"
-          >
-            <Icon name={recordingDraft ? 'edit' : 'tune'} size={22} />
-          </Pressable>
+          {recordingDraft ? (
+            <Pressable
+              accessibilityHint="Opens publishing for the saved circle."
+              accessibilityLabel="Publish saved circle"
+              accessibilityRole="button"
+              onPress={() => setComposeOpen(true)}
+              style={styles.sideDockButton}
+              testID="record.publish-draft"
+            >
+              <Icon name="check" size={23} />
+            </Pressable>
+          ) : (
+            <View style={styles.sideDockSpacer} />
+          )}
         </View>
 
         {permissionsReady && cameraAvailable === false ? (
@@ -622,7 +491,7 @@ export default function RecordScreen() {
           <View style={styles.sheetPanel}>
             <View style={styles.sheetGrip} />
             <View style={styles.sheetHeader}>
-              <Text style={styles.sheetTitle}>New circle</Text>
+              <Text style={styles.sheetTitle}>Ready to publish</Text>
               <Pressable
                 accessibilityLabel="Close compose sheet"
                 accessibilityRole="button"
@@ -639,51 +508,12 @@ export default function RecordScreen() {
               showsVerticalScrollIndicator={false}
             >
               <View style={styles.sheetPreviewRow}>
-                <View style={styles.sheetCaptionBlock}>
-                  <Text style={styles.sheetLabel}>Caption</Text>
-                  <TextInput
-                    maxLength={140}
-                    multiline
-                    onChangeText={setCaption}
-                    placeholder="Say something about this moment..."
-                    placeholderTextColor={colors.textSecondary}
-                    style={styles.captionInput}
-                    value={caption}
-                  />
-                  <Text style={styles.characterCount}>
-                    {caption.length}/140
+                <View style={styles.sheetPreviewCircle}>
+                  <Text style={styles.sheetPreviewTitle}>Circle saved</Text>
+                  <Text style={styles.sheetPreviewBody}>
+                    Publish now. It will stay under review until moderation
+                    finishes.
                   </Text>
-                </View>
-              </View>
-
-              <View style={styles.lookCard}>
-                <Text style={styles.sheetLabel}>Look</Text>
-                <View style={styles.presetGrid}>
-                  {FILTER_PRESETS.map((preset) => (
-                    <Pressable
-                      accessibilityHint={`Sets the local ${preset.label} preview preset.`}
-                      accessibilityLabel={`${preset.label} preset`}
-                      accessibilityRole="button"
-                      key={preset.key}
-                      onPress={() => setSelectedPreset(preset.key)}
-                      style={[
-                        styles.presetChip,
-                        selectedPreset === preset.key &&
-                          styles.presetChipActive,
-                      ]}
-                      testID={`record.preset.${preset.key}`}
-                    >
-                      <Text
-                        style={[
-                          styles.presetChipText,
-                          selectedPreset === preset.key &&
-                            styles.presetChipTextActive,
-                        ]}
-                      >
-                        {preset.label}
-                      </Text>
-                    </Pressable>
-                  ))}
                 </View>
               </View>
 
@@ -694,8 +524,6 @@ export default function RecordScreen() {
                   onPress={() => {
                     discardRecordingDraft();
                     setComposeOpen(false);
-                    setCaption('');
-                    setSelectedPreset('none');
                   }}
                   style={styles.secondaryButton}
                   testID="record.discard-draft"
@@ -796,17 +624,15 @@ export default function RecordScreen() {
       return;
     }
 
-    if (!cameraRef.current || recordingState !== 'idle') {
+    if (!cameraRef.current || recordingStateRef.current !== 'idle') {
       return;
     }
 
     discardRecordingDraft();
     setComposeOpen(false);
-    setCaption('');
-    setSelectedPreset('none');
     setElapsedMs(0);
     setRecordError(null);
-    setRecordingState('recording');
+    setRecordingStatus('recording');
 
     try {
       const clip = await cameraRef.current.recordAsync({
@@ -832,7 +658,7 @@ export default function RecordScreen() {
           : 'The recording could not be saved.',
       );
     } finally {
-      setRecordingState('idle');
+      setRecordingStatus('idle');
     }
   }
 
@@ -842,60 +668,27 @@ export default function RecordScreen() {
       return;
     }
 
-    if (countdownSeconds <= 0) {
-      await startRecording();
-      return;
-    }
-
-    if (isCountingDown || recordingState !== 'idle') {
+    if (recordingStateRef.current !== 'idle') {
       return;
     }
 
     setRecordError(null);
     setElapsedMs(0);
-    runCountdown(countdownSeconds);
-  }
-
-  function runCountdown(remaining: number) {
-    setCountdownRemaining(remaining);
-
-    if (remaining <= 0) {
-      countdownTimeoutRef.current = null;
-      void startRecording();
-      return;
-    }
-
-    countdownTimeoutRef.current = setTimeout(() => {
-      runCountdown(remaining - 1);
-    }, 1000);
+    await startRecording();
   }
 
   function stopRecording() {
-    if (!cameraRef.current || recordingState !== 'recording') {
+    if (!cameraRef.current || recordingStateRef.current !== 'recording') {
       return;
     }
 
-    setRecordingState('stopping');
+    setRecordingStatus('stopping');
     cameraRef.current.stopRecording();
   }
 
   function discardRecordingDraft() {
     clearRecordingDraftState();
     void recordingDraftStorage.clearDraft();
-  }
-
-  function cycleCountdown() {
-    setCountdownSeconds((current) => {
-      if (current === 0) {
-        return defaultCountdownSeconds || 3;
-      }
-
-      if (current <= 3) {
-        return 10;
-      }
-
-      return 0;
-    });
   }
 
   function toggleTorch() {
@@ -911,35 +704,11 @@ export default function RecordScreen() {
 
     setTorchEnabled((current) => !current);
   }
-}
 
-function buildDurationOptions(maxDurationSeconds: number) {
-  const filtered: number[] = DURATION_PRESETS.filter(
-    (option) => option <= maxDurationSeconds,
-  );
-
-  if (filtered.length === 0) {
-    return [maxDurationSeconds];
+  function setRecordingStatus(nextState: 'idle' | 'recording' | 'stopping') {
+    recordingStateRef.current = nextState;
+    setRecordingState(nextState);
   }
-
-  if (!filtered.includes(maxDurationSeconds)) {
-    return [...filtered, maxDurationSeconds].sort(
-      (left, right) => left - right,
-    );
-  }
-
-  return filtered;
-}
-
-function getPreferredDuration(
-  durationOptions: number[],
-  maxDurationSeconds: number,
-) {
-  if (durationOptions.includes(15)) {
-    return 15;
-  }
-
-  return durationOptions[0] ?? maxDurationSeconds;
 }
 
 function formatRecordClock(elapsedMs: number, durationSeconds: number) {
@@ -961,10 +730,10 @@ const styles = StyleSheet.create({
   },
   content: {
     flexGrow: 1,
-    minHeight: 760,
+    justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingTop: 4,
-    paddingBottom: 20,
+    paddingTop: 6,
+    paddingBottom: 24,
   },
   backgroundOrbPrimary: {
     position: 'absolute',
@@ -1049,10 +818,9 @@ const styles = StyleSheet.create({
     borderRadius: shape.buttonRadius,
     flexDirection: 'row',
     gap: 8,
+    marginTop: 14,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    position: 'absolute',
-    top: 18,
     zIndex: 25,
   },
   timerPillRecording: {
@@ -1076,11 +844,18 @@ const styles = StyleSheet.create({
   timerMuted: {
     color: colors.textSecondary,
   },
+  viewfinderStage: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 20,
+    position: 'relative',
+    width: '100%',
+    zIndex: 5,
+  },
   viewfinderWrap: {
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 46,
-    minHeight: 376,
+    minHeight: 318,
     zIndex: 5,
   },
   viewfinderShell: {
@@ -1187,41 +962,13 @@ const styles = StyleSheet.create({
     ...StyleSheet.absoluteFillObject,
     backgroundColor: 'transparent',
   },
-  previewOverlayActive: {
-    backgroundColor: 'rgba(255,255,255,0.05)',
-  },
-  previewPresetBadge: {
-    backgroundColor: 'rgba(12,12,14,0.82)',
-    borderRadius: shape.buttonRadius,
-    bottom: 18,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    position: 'absolute',
-    right: 18,
-  },
-  previewPresetText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  countdownOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.32)',
-    justifyContent: 'center',
-  },
-  countdownText: {
-    color: colors.textPrimary,
-    fontSize: 72,
-    fontVariant: ['tabular-nums'],
-    fontWeight: '700',
-  },
   toolsRow: {
     flexDirection: 'column',
     gap: 12,
     position: 'absolute',
-    right: 10,
-    top: 210,
+    right: 0,
+    top: '50%',
+    marginTop: -50,
     zIndex: 30,
   },
   toolButton: {
@@ -1242,51 +989,12 @@ const styles = StyleSheet.create({
   toolButtonDisabled: {
     opacity: 0.45,
   },
-  toolBadgeText: {
-    bottom: 4,
-    color: colors.textPrimary,
-    fontSize: 8,
-    fontWeight: '700',
-    position: 'absolute',
-    textTransform: 'uppercase',
-  },
-  toolBadgeTextActive: {
-    color: colors.background,
-  },
-  durationRow: {
-    flexDirection: 'row',
-    gap: 2,
-    justifyContent: 'center',
-    alignSelf: 'center',
-    backgroundColor: colors.glassChip,
-    borderRadius: shape.buttonRadius,
-    marginTop: 10,
-    padding: 4,
-    zIndex: 20,
-  },
-  durationChip: {
-    backgroundColor: 'transparent',
-    borderRadius: shape.buttonRadius,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-  },
-  durationChipActive: {
-    backgroundColor: colors.textPrimary,
-  },
-  durationChipText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  durationChipTextActive: {
-    color: colors.background,
-  },
   dockRow: {
     alignItems: 'center',
     flexDirection: 'row',
     justifyContent: 'space-between',
     gap: 16,
-    marginTop: 18,
+    marginTop: 14,
     zIndex: 20,
   },
   sideDockButton: {
@@ -1300,8 +1008,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 52,
   },
-  sideDockButtonDisabled: {
-    opacity: 0.45,
+  sideDockSpacer: {
+    height: 52,
+    width: 52,
   },
   sideDockLabel: {
     color: colors.textPrimary,
@@ -1323,9 +1032,6 @@ const styles = StyleSheet.create({
     backgroundColor: 'transparent',
     borderColor: colors.textPrimary,
   },
-  shutterButtonCountdown: {
-    borderColor: colors.textSecondary,
-  },
   shutterButtonDisabled: {
     opacity: 0.55,
   },
@@ -1340,9 +1046,6 @@ const styles = StyleSheet.create({
     borderRadius: 7,
     height: 28,
     width: 28,
-  },
-  shutterInnerCountdown: {
-    opacity: 0.72,
   },
   statusStrip: {
     flexDirection: 'row',
@@ -1506,85 +1209,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     textAlign: 'center',
-  },
-  sheetCaptionBlock: {
-    gap: 8,
-  },
-  sheetLabel: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  captionInput: {
-    backgroundColor: colors.surface1,
-    borderRadius: shape.cardRadius,
-    color: colors.textPrimary,
-    fontSize: 15,
-    lineHeight: 22,
-    minHeight: 112,
-    paddingHorizontal: 14,
-    paddingVertical: 14,
-    textAlignVertical: 'top',
-  },
-  characterCount: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    textAlign: 'right',
-  },
-  lookCard: {
-    backgroundColor: colors.surface1,
-    borderRadius: shape.cardRadius,
-    gap: 12,
-    padding: 16,
-  },
-  sheetBody: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
-  },
-  promptInput: {
-    backgroundColor: colors.surface2,
-    borderRadius: shape.buttonRadius,
-    color: colors.textPrimary,
-    fontSize: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-  },
-  presetGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  presetChip: {
-    backgroundColor: colors.surface2,
-    borderRadius: shape.buttonRadius,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  presetChipActive: {
-    backgroundColor: colors.textPrimary,
-  },
-  presetChipText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
-  },
-  presetChipTextActive: {
-    color: colors.background,
-  },
-  metaList: {
-    backgroundColor: colors.surface1,
-    borderRadius: shape.cardRadius,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
-  },
-  metaRow: {
-    alignItems: 'center',
-    borderBottomColor: colors.surface2,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: 14,
   },
   metaLabel: {
     color: colors.textPrimary,

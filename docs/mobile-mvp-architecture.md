@@ -542,6 +542,8 @@ For MVP:
 - portrait capture
 - max duration controlled by backend config
 - default max duration: `15s`
+- record by press-and-hold; release saves the draft
+- no duration selector or countdown control in the MVP recording surface
 - target capture resolution: `720x1280`
 - target bitrate: conservative, tuned for fast upload over unstable mobile networks
 - front camera default
