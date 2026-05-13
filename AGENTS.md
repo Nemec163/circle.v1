@@ -257,3 +257,33 @@ When asked to implement:
 When unsure:
 - choose the simpler option that matches this file and the architecture doc
 - document the tradeoff briefly in code comments or docs if needed
+
+## 17. Mobile Release Contract For Agents
+
+The Canonical iPhone QA release path is the TestFlight `qa` lane documented in [`docs/mobile-dev-cicd.md`](./docs/mobile-dev-cicd.md) and enforced by [`.github/workflows/dev-vps-deploy.yml`](./.github/workflows/dev-vps-deploy.yml).
+
+When the user asks to release an iPhone dev/QA build:
+- use the `dev` branch and the `dev-vps-deploy.yml` workflow
+- for normal code changes, commit and push to `dev`, then monitor the workflow to completion
+- for an explicit rebuild without a native diff, dispatch `dev-vps-deploy.yml` with `force_mobile_ios_build=true`
+- for an already-submitted build, dispatch `dev-vps-deploy.yml` with `testflight_ios_build_number=<number>` and `assign_testflight_groups=false`
+- set `assign_testflight_groups=true` only when the user explicitly asks to update configured external TestFlight groups
+
+Forbidden agent release paths:
+- do not use iOS Simulator, downloaded simulator runtimes, Expo Go, Metro, local dev-client, or Xcode install as a TestFlight release path
+- do not run ad hoc local `eas build`/`eas submit` for the shared QA lane when GitHub Actions can run the canonical workflow
+- do not use the `development` or `production` EAS profile to satisfy an iPhone QA/TestFlight request
+- do not add `--no-wait`; the release is not done until EAS Build, EAS Submit, and App Store Connect processing finish
+- do not add `--what-to-test`; EAS maps it to a submission changelog and can block delivery on non-Enterprise accounts
+- do not create new bundle IDs, App Store Connect apps, certificates, or profiles unless the user explicitly asks for setup rather than release
+- do not rotate production signing assets from the QA recovery path
+
+Required release evidence before claiming completion:
+- GitHub Actions run URL and conclusion
+- EAS iOS build id, build number, and `FINISHED` status
+- EAS submission id and `FINISHED` status
+- App Store Connect build id with `processingState=VALID`
+- TestFlight beta detail with `internalBuildState=IN_BETA_TESTING`
+- the target internal QA group is visible as all-build access, or configured external groups were assigned explicitly
+
+If the canonical path fails, fix the pipeline or credentials and rerun the canonical path. Do not switch to simulator/dev-client/local install as a substitute for TestFlight delivery.

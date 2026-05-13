@@ -55,6 +55,62 @@ Without it:
 
 `qa` is the lane you keep installed on the iPhone for commit-driven manual testing.
 
+## Agent-Safe Release Contract
+
+This section is the release contract for both humans and AI agents. If it conflicts with an improvised command, this section wins.
+
+Canonical release path:
+
+1. Make the code change on `dev`.
+2. Commit and push to `dev`.
+3. Monitor `.github/workflows/dev-vps-deploy.yml` until it reaches `success`.
+4. For JS-safe mobile changes, verify the `mobile-ota-update` job published to channel `qa`.
+5. For native-affecting mobile changes, verify the `mobile-ios-qa-build` job completed EAS Build, EAS Submit, and App Store Connect/TestFlight processing.
+6. Open the already-installed `circle QA` app from TestFlight and test against `https://api.circle.nemec.app`.
+
+Manual dispatches allowed for this lane:
+
+```sh
+gh workflow run dev-vps-deploy.yml \
+  --repo Nemec163/circle.v1 \
+  --ref dev \
+  -f force_mobile_ios_build=true
+```
+
+Use that only when a fresh QA TestFlight binary is needed even though the diff classifier does not see native-affecting files.
+
+```sh
+gh workflow run dev-vps-deploy.yml \
+  --repo Nemec163/circle.v1 \
+  --ref dev \
+  -f testflight_ios_build_number=<build-number> \
+  -f assign_testflight_groups=false
+```
+
+Use that only to inspect an existing App Store Connect/TestFlight build without deploying backend code or creating another IPA. Set `assign_testflight_groups=true` only when the user explicitly wants configured external TestFlight groups updated.
+
+Forbidden release paths:
+
+- iOS simulator is not a TestFlight release path.
+- Expo Go is not a TestFlight release path.
+- Metro/dev-client/Xcode install is not a TestFlight release path.
+- Local ad hoc `eas build` / `eas submit` is not the shared QA release path when GitHub Actions can run.
+- `development` and `production` EAS profiles must not be used to satisfy a QA TestFlight request.
+- Do not use `--no-wait`; green release evidence requires terminal build, submit, and Apple processing states.
+- Do not use `--what-to-test`; EAS maps it to a submission changelog and can block non-Enterprise accounts.
+- Do not create new bundle IDs, App Store Connect apps, certificates, profiles, or simulator runtimes to release an existing QA app update.
+
+Completion evidence:
+
+- GitHub Actions run URL and `success` conclusion.
+- EAS iOS build id, build number, and `FINISHED` status.
+- EAS submission id and `FINISHED` status.
+- App Store Connect build id with `processingState=VALID`.
+- TestFlight beta detail with `internalBuildState=IN_BETA_TESTING`.
+- QA internal group visible with `hasAccessToAllBuilds=true`, or configured external groups assigned through the explicit group-assignment path.
+
+If a release fails, fix the canonical workflow, credentials, or config and rerun the canonical workflow. Do not switch to simulator/dev-client/local install as a substitute for TestFlight delivery.
+
 ## If You Currently Install From Xcode
 
 That build is still valid. It becomes the `development` lane, not the `qa` lane.

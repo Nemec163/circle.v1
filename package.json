@@ -46,7 +46,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "pnpm -r --if-present typecheck",
-    "validate": "pnpm lint && pnpm typecheck && pnpm test && pnpm format",
+    "validate": "pnpm validate:release && pnpm lint && pnpm typecheck && pnpm test && pnpm format",
+    "validate:release": "node scripts/ci/validate-mobile-release-policy.mjs",
     "validate:migrations": "node scripts/validate-migrations.mjs"
   },
   "devDependencies": {
