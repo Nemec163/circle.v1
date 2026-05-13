@@ -388,5 +388,4 @@ jobs:
             --profile "$MOBILE_QA_EAS_PROFILE" \
             --auto-submit-with-profile "$MOBILE_QA_EAS_PROFILE" \
             --non-interactive \
-            --no-wait \
-            --what-to-test "Dev QA ${GITHUB_SHA}"
+            --no-wait
