@@ -159,9 +159,9 @@ describe('assign TestFlight build helper', () => {
       );
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(
-      main(createEnv({ ASC_INSPECT_ONLY: 'true' })),
-    ).resolves.toMatchObject({
+    const result = await main(createEnv({ ASC_INSPECT_ONLY: 'true' }));
+
+    expect(result).toMatchObject({
       build: {
         id: 'build-7',
         number: '7',
@@ -173,6 +173,13 @@ describe('assign TestFlight build helper', () => {
         externalBuildState: 'NOT_AVAILABLE_FOR_BETA_TESTING',
       },
       allBetaGroups: [
+        {
+          name: 'App Store Connect Users',
+          isInternalGroup: true,
+          hasAccessToAllBuilds: true,
+        },
+      ],
+      autoAccessBetaGroups: [
         {
           name: 'App Store Connect Users',
           isInternalGroup: true,
@@ -196,6 +203,89 @@ describe('assign TestFlight build helper', () => {
     expect(fetchMock.mock.calls[3][0]).toBe(
       'https://api.appstoreconnect.apple.com/v1/builds/build-7/betaGroups?limit=200',
     );
+  });
+
+  it('treats unsupported direct beta-group reads as unavailable inspect data', async () => {
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            {
+              id: 'build-7',
+              attributes: {
+                version: '7',
+                processingState: 'VALID',
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: [
+            {
+              id: 'qa-group',
+              attributes: {
+                name: 'QA',
+                isInternalGroup: true,
+                hasAccessToAllBuilds: true,
+              },
+            },
+          ],
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(200, {
+          data: {
+            id: 'build-7',
+            attributes: {
+              autoNotifyEnabled: true,
+              internalBuildState: 'IN_BETA_TESTING',
+              externalBuildState: 'READY_FOR_BETA_SUBMISSION',
+            },
+          },
+        }),
+      )
+      .mockResolvedValueOnce(
+        jsonResponse(403, {
+          errors: [
+            {
+              detail:
+                "The relationship 'betaGroups' does not allow 'GET_RELATED'.",
+            },
+          ],
+        }),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await main(createEnv({ ASC_INSPECT_ONLY: 'true' }));
+
+    expect(result).toMatchObject({
+      build: {
+        id: 'build-7',
+        number: '7',
+        processingState: 'VALID',
+      },
+      buildBetaDetail: {
+        autoNotifyEnabled: true,
+        internalBuildState: 'IN_BETA_TESTING',
+        externalBuildState: 'READY_FOR_BETA_SUBMISSION',
+      },
+      autoAccessBetaGroups: [
+        {
+          name: 'QA',
+          isInternalGroup: true,
+          hasAccessToAllBuilds: true,
+        },
+      ],
+      assignedBetaGroups: [],
+      assignedBetaGroupsUnavailableReason:
+        'App Store Connect does not expose direct build beta-group reads for this build relationship.',
+    });
+    expect(result).not.toHaveProperty('assignedBetaGroupsError');
   });
 });
 

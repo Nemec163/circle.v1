@@ -64,6 +64,7 @@ async function inspectTestFlightState(build) {
   let buildBetaDetailError = null;
   let assignedGroups = [];
   let assignedGroupsError = null;
+  let assignedGroupsUnavailableReason = null;
 
   try {
     buildBetaDetail = await getBuildBetaDetail(build.id);
@@ -75,8 +76,13 @@ async function inspectTestFlightState(build) {
   try {
     assignedGroups = await listBuildBetaGroups(build.id);
   } catch (error) {
-    assignedGroupsError =
-      error instanceof Error ? error.message : String(error);
+    if (isBuildBetaGroupsReadUnsupported(error)) {
+      assignedGroupsUnavailableReason =
+        'App Store Connect does not expose direct build beta-group reads for this build relationship.';
+    } else {
+      assignedGroupsError =
+        error instanceof Error ? error.message : String(error);
+    }
   }
 
   return {
@@ -86,14 +92,29 @@ async function inspectTestFlightState(build) {
       : {}),
     ...(buildBetaDetailError ? { buildBetaDetailError } : {}),
     allBetaGroups: groups.map(describeBetaGroup),
+    autoAccessBetaGroups: groups
+      .filter((group) => group.attributes.hasAccessToAllBuilds === true)
+      .map(describeBetaGroup),
     assignableBetaGroups: groups
       .filter(isAssignableBetaGroup)
       .map(describeBetaGroup),
     assignedBetaGroups: assignedGroups.map(describeBetaGroup),
+    ...(assignedGroupsUnavailableReason
+      ? { assignedBetaGroupsUnavailableReason: assignedGroupsUnavailableReason }
+      : {}),
     ...(assignedGroupsError
       ? { assignedBetaGroupsError: assignedGroupsError }
       : {}),
   };
+}
+
+function isBuildBetaGroupsReadUnsupported(error) {
+  return (
+    error instanceof AscRequestError &&
+    error.status === 403 &&
+    error.message.includes('/betaGroups') &&
+    error.message.includes('GET_RELATED')
+  );
 }
 
 async function waitForBuild() {
