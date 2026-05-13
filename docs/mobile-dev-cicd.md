@@ -129,13 +129,13 @@ Native-affecting changes:
 Rules:
 
 - OTA is allowed only for JS-safe changes.
-- If a commit touches the native-affecting surface, skip OTA and wait for the new TestFlight build.
+- If a commit touches the native-affecting surface, skip OTA and let CI wait for the new TestFlight build.
 - OTA publication happens only after the VPS deploy succeeds.
 - Native builds produce a fresh `qa` TestFlight binary for the already-installed iPhone app.
-- The current CI path generates ephemeral App Store signing files from the App Store Connect API key, injects `credentialsSource=local` only inside the runner, and auto-submits the build through EAS.
+- The current CI path generates ephemeral App Store signing files from the App Store Connect API key, injects `credentialsSource=local` only inside the runner, waits for the EAS build, waits for EAS Submit, and then waits for the App Store Connect build to become TestFlight-valid.
 - The CI build trigger intentionally does not pass `--what-to-test`; EAS maps that value to a submission changelog, which is plan-gated and can block TestFlight delivery.
 - If Apple reports the current iOS Distribution certificate limit, the QA signing job may rotate a small configured number of oldest current iOS Distribution certificates when `IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true`. The workflow currently caps that at `2` for QA. Do not use this recovery path for production signing; long-lived production signing should use stored encrypted credentials or EAS-managed credentials.
-- CI must fail clearly when App Store Connect secrets are missing or certificate rotation still cannot free a signing slot.
+- CI must fail clearly when App Store Connect secrets are missing, certificate rotation still cannot free a signing slot, EAS build or submit fails, or App Store Connect never marks the build valid for TestFlight.
 
 ## Required EAS Environment Variables
 
@@ -176,7 +176,7 @@ If `APP_VARIANT`, `EXPO_PUBLIC_API_BASE_URL`, or `EXPO_PUBLIC_EAS_PROJECT_ID` is
 - `EXPO_ASC_KEY_ID`
 - `EXPO_ASC_ISSUER_ID`
 - `EXPO_ASC_API_KEY_P8`
-- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated, only for the manual build-assignment workflow
+- `EXPO_TESTFLIGHT_GROUPS` optional, comma-separated external TestFlight group names. When set, the native CI lane assigns the processed build to those groups after App Store Connect marks it valid. When unset, CI inspects TestFlight state without changing group assignments.
 
 The existing VPS deploy secrets remain required for the backend half of the pipeline.
 
@@ -198,7 +198,7 @@ Recommended credential bootstrap:
 ```sh
 cd apps/mobile
 eas credentials --platform ios
-eas build --platform ios --profile qa --auto-submit-with-profile qa --non-interactive --no-wait
+eas build --platform ios --profile qa --auto-submit-with-profile qa --non-interactive --wait
 ```
 
 If EAS says remote credentials are missing, keep using the CI local-signing lane until the remote credentials are fixed from a trusted machine with Apple Developer access.
@@ -206,13 +206,12 @@ If EAS says remote credentials are missing, keep using the CI local-signing lane
 ## Daily Workflow
 
 1. Commit and push to `dev`.
-2. Wait for `.github/workflows/dev-vps-deploy.yml` to finish.
+2. Wait for `.github/workflows/dev-vps-deploy.yml` to finish; for native changes this includes EAS build, EAS Submit, and App Store Connect/TestFlight processing.
 3. If the commit was JS-safe:
    - relaunch the installed `qa` app
    - accept/download the update if prompted
    - test against the fresh VPS deploy
 4. If the commit was native-affecting:
-   - wait for TestFlight processing
    - install/update the new `qa` build
    - test against the same VPS deploy
 

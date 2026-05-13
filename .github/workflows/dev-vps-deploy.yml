@@ -282,7 +282,7 @@ jobs:
     needs: mobile-delivery-plan
     if: needs.mobile-delivery-plan.outputs.native_changed == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 120
 
     steps:
       - name: Checkout
@@ -374,7 +374,8 @@ jobs:
           IOS_DISTRIBUTION_CERT_ROTATION_MAX_REVOKE: '2'
         run: node scripts/ci/create-eas-ios-local-credentials.mjs
 
-      - name: Trigger iOS QA build and submit
+      - name: Build and submit iOS QA binary
+        id: ios-build
         working-directory: apps/mobile
         env:
           APP_VARIANT: ${{ env.MOBILE_QA_APP_VARIANT }}
@@ -383,9 +384,80 @@ jobs:
           EXPO_PUBLIC_EAS_PROJECT_ID: ${{ env.MOBILE_QA_EAS_PROJECT_ID }}
         run: |
           set -euo pipefail
+
+          build_json="$RUNNER_TEMP/eas-ios-qa-build.json"
           eas build \
             --platform ios \
             --profile "$MOBILE_QA_EAS_PROFILE" \
             --auto-submit-with-profile "$MOBILE_QA_EAS_PROFILE" \
             --non-interactive \
-            --no-wait
+            --wait \
+            --json | tee "$build_json"
+
+          node - "$build_json" "$GITHUB_ENV" <<'NODE'
+          const fs = require('node:fs');
+
+          const [buildJsonPath, githubEnvPath] = process.argv.slice(2);
+          const builds = JSON.parse(fs.readFileSync(buildJsonPath, 'utf8'));
+          const build = (Array.isArray(builds) ? builds : [builds]).find(
+            (candidate) => candidate.platform === 'IOS',
+          );
+
+          if (!build) {
+            throw new Error('EAS did not return an iOS build.');
+          }
+
+          if (build.status !== 'FINISHED') {
+            throw new Error(
+              `EAS iOS build ${build.id} finished with status ${build.status}.`,
+            );
+          }
+
+          const submission = build.submissions?.[0];
+          if (!submission) {
+            throw new Error(`EAS iOS build ${build.id} has no submission.`);
+          }
+
+          if (submission.status !== 'FINISHED') {
+            throw new Error(
+              `EAS iOS submission ${submission.id} finished with status ${submission.status}.`,
+            );
+          }
+
+          if (!build.appBuildVersion) {
+            throw new Error(`EAS iOS build ${build.id} has no build number.`);
+          }
+
+          fs.appendFileSync(
+            githubEnvPath,
+            [
+              `EAS_QA_IOS_BUILD_ID=${build.id}`,
+              `EAS_QA_IOS_BUILD_NUMBER=${build.appBuildVersion}`,
+              `EAS_QA_IOS_SUBMISSION_ID=${submission.id}`,
+              '',
+            ].join('\n'),
+          );
+          NODE
+
+      - name: Verify TestFlight processing
+        env:
+          ASC_ASSIGN_POLL_INTERVAL_SECONDS: '30'
+          ASC_ASSIGN_TIMEOUT_SECONDS: '2700'
+          ASC_BETA_GROUPS: ${{ secrets.EXPO_TESTFLIGHT_GROUPS }}
+          EXPO_ASC_API_KEY_P8: ${{ secrets.EXPO_ASC_API_KEY_P8 }}
+          EXPO_ASC_APP_ID: ${{ secrets.EXPO_ASC_APP_ID }}
+          EXPO_ASC_ISSUER_ID: ${{ secrets.EXPO_ASC_ISSUER_ID }}
+          EXPO_ASC_KEY_ID: ${{ secrets.EXPO_ASC_KEY_ID }}
+        run: |
+          set -euo pipefail
+          export ASC_BUILD_NUMBER="$EAS_QA_IOS_BUILD_NUMBER"
+
+          if [ -n "${ASC_BETA_GROUPS:-}" ]; then
+            export ASC_INSPECT_ONLY=false
+            echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and assigning configured TestFlight groups."
+          else
+            export ASC_INSPECT_ONLY=true
+            echo "Waiting for App Store Connect build $ASC_BUILD_NUMBER and inspecting TestFlight state."
+          fi
+
+          node scripts/ci/assign-testflight-build.mjs
