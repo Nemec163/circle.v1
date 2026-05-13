@@ -124,6 +124,7 @@ Native-affecting changes:
 - `apps/mobile/package.json`
 - `apps/mobile/ios/**`
 - `apps/mobile/android/**`
+- `scripts/ci/create-eas-ios-local-credentials.mjs`
 
 Rules:
 
@@ -132,7 +133,8 @@ Rules:
 - OTA publication happens only after the VPS deploy succeeds.
 - Native builds produce a fresh `qa` TestFlight binary for the already-installed iPhone app.
 - The current CI path generates ephemeral App Store signing files from the App Store Connect API key, injects `credentialsSource=local` only inside the runner, and auto-submits the build through EAS.
-- CI must fail clearly when App Store Connect secrets are missing or Apple certificate limits require manual cleanup. Do not silently revoke existing Apple Distribution certificates from the GitHub runner.
+- If Apple reports the current iOS Distribution certificate limit, the QA signing job may rotate exactly one oldest current iOS Distribution certificate when `IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true`. Do not broaden that rotation for production signing; long-lived production signing should use stored encrypted credentials or EAS-managed credentials.
+- CI must fail clearly when App Store Connect secrets are missing or certificate rotation still cannot free a signing slot.
 
 ## Required EAS Environment Variables
 

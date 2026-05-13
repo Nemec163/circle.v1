@@ -18,6 +18,13 @@ const profileName = `${bundleName} App Store ${new Date()
   .toISOString()
   .replace(/[-:T.Z]/g, '')
   .slice(0, 14)}`;
+const allowDistributionCertificateRotation = parseBooleanEnv(
+  'IOS_ALLOW_DISTRIBUTION_CERT_ROTATION',
+);
+const maxDistributionCertificateRevocations = parsePositiveIntegerEnv(
+  'IOS_DISTRIBUTION_CERT_ROTATION_MAX_REVOKE',
+  1,
+);
 
 const keyId = requireEnv('EXPO_ASC_KEY_ID');
 const issuerId = requireEnv('EXPO_ASC_ISSUER_ID');
@@ -207,10 +214,95 @@ async function createCertificateWithLimitRecovery() {
       throw error;
     }
 
+    if (!allowDistributionCertificateRotation) {
+      throw new Error(
+        'Apple has reached the current iOS Distribution certificate limit. Set IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true for the QA signing job or rotate signing credentials manually, then rerun.',
+      );
+    }
+
+    const certificates = sortCertificatesForRotation(
+      await listDistributionCertificates(),
+    );
+    if (certificates.length === 0) {
+      throw error;
+    }
+
+    const rotationCandidates = certificates.slice(
+      0,
+      maxDistributionCertificateRevocations,
+    );
+    console.warn(
+      `Apple has ${certificates.length} current iOS Distribution certificate(s). Revoking up to ${rotationCandidates.length} oldest certificate(s) because IOS_ALLOW_DISTRIBUTION_CERT_ROTATION=true.`,
+    );
+
+    let retryError = error;
+    for (const certificate of rotationCandidates) {
+      console.warn(
+        `Revoking iOS Distribution certificate ${formatCertificateForLog(certificate)} to free one signing slot.`,
+      );
+      await deleteCertificate(certificate.id);
+
+      try {
+        return await createCertificate();
+      } catch (nextError) {
+        if (!isCurrentDistributionCertificateLimitError(nextError)) {
+          throw nextError;
+        }
+        retryError = nextError;
+      }
+    }
+
     throw new Error(
-      'Apple has reached the current iOS Distribution certificate limit. CI must not revoke existing certificates automatically; clean up or rotate signing credentials manually, then rerun.',
+      `Apple still reports the current iOS Distribution certificate limit after revoking ${rotationCandidates.length} certificate(s): ${retryError.message}`,
     );
   }
+}
+
+async function listDistributionCertificates() {
+  const params = new URLSearchParams({
+    'filter[certificateType]': 'IOS_DISTRIBUTION',
+    limit: '200',
+  });
+  const response = await ascRequest(`/v1/certificates?${params.toString()}`);
+
+  return response.data ?? [];
+}
+
+async function deleteCertificate(certificateId) {
+  await ascRequest(`/v1/certificates/${certificateId}`, {
+    method: 'DELETE',
+  });
+}
+
+function sortCertificatesForRotation(certificates) {
+  return [...certificates].sort(
+    (left, right) =>
+      certificateExpirationTime(left) - certificateExpirationTime(right),
+  );
+}
+
+function certificateExpirationTime(certificate) {
+  const expirationTime = Date.parse(
+    certificate.attributes?.expirationDate ?? '',
+  );
+
+  return Number.isNaN(expirationTime)
+    ? Number.MAX_SAFE_INTEGER
+    : expirationTime;
+}
+
+function formatCertificateForLog(certificate) {
+  const attributes = certificate.attributes ?? {};
+  const name =
+    attributes.displayName ?? attributes.name ?? attributes.certificateType;
+  const serialNumber = attributes.serialNumber
+    ? `serial ${attributes.serialNumber}`
+    : `id ${certificate.id}`;
+  const expirationDate = attributes.expirationDate
+    ? `expires ${attributes.expirationDate}`
+    : 'expiration unknown';
+
+  return `${name ?? 'iOS Distribution'} (${serialNumber}, ${expirationDate})`;
 }
 
 function isCurrentDistributionCertificateLimitError(error) {
@@ -383,6 +475,24 @@ function base64Url(value) {
 
 function normalizePrivateKey(value) {
   return value.replaceAll('\\n', '\n').trim();
+}
+
+function parseBooleanEnv(name) {
+  return process.env[name]?.trim().toLowerCase() === 'true';
+}
+
+function parsePositiveIntegerEnv(name, fallback) {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    return fallback;
+  }
+
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isInteger(parsed) || parsed < 1) {
+    throw new Error(`${name} must be a positive integer.`);
+  }
+
+  return parsed;
 }
 
 function requireEnv(name) {
