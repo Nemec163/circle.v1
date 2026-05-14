@@ -10,6 +10,8 @@ const apiBaseUrl = resolveMobileApiBaseUrl({
   envApiBaseUrl: process.env.EXPO_PUBLIC_API_BASE_URL,
 });
 
+export const mobileApiBaseUrl = apiBaseUrl;
+
 export const mobileApiClient = createApiClient({
   baseUrl: apiBaseUrl,
   getSessionToken: () => useMobileShellStore.getState().sessionToken,

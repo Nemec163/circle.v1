@@ -155,6 +155,31 @@ describe('upload routes', () => {
     });
   });
 
+  it('accepts dev stub uploads up to the configured upload size limit', async () => {
+    app = await buildApp({ env });
+    const token = await createSessionToken(app);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const { uploadId } = created.json();
+
+    const stubUpload = await app.inject({
+      method: 'PUT',
+      url: `/v1/uploads/${uploadId}/stub-upload`,
+      payload: Buffer.alloc(2 * 1024 * 1024, 1),
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/octet-stream',
+      },
+    });
+
+    expect(stubUpload.statusCode).toBe(200);
+    expect(stubUpload.json()).toEqual({ accepted: true });
+  });
+
   it('enforces a simple per-session active-upload quota', async () => {
     app = await buildApp({ env });
     const token = await createSessionToken(app);

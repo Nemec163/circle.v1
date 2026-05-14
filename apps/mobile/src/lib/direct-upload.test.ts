@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { uploadRecordingDraft } from './direct-upload';
+import {
+  buildDirectUploadHeaders,
+  uploadRecordingDraft,
+} from './direct-upload';
 
 describe('uploadRecordingDraft', () => {
   it('uploads a linked draft to the direct upload URL with PUT', async () => {
@@ -12,11 +15,13 @@ describe('uploadRecordingDraft', () => {
         async (
           url: string,
           fileUri: string,
+          options: { headers?: Record<string, string> },
           progressCallback?: (progress: number) => void,
         ) => {
           progressCallback?.(0.5);
 
           return {
+            options,
             uploadAsync,
             url,
             fileUri,
@@ -27,6 +32,7 @@ describe('uploadRecordingDraft', () => {
     await expect(
       uploadRecordingDraft(
         {
+          apiBaseUrl: 'https://api.circle.invalid',
           draft: {
             uri: 'file:///cache/circle-draft.mov',
             linkedUploadId: 'upload-123',
@@ -42,6 +48,7 @@ describe('uploadRecordingDraft', () => {
     expect(createUploadTask).toHaveBeenCalledWith(
       'https://upload.circle.invalid/upload-123',
       'file:///cache/circle-draft.mov',
+      { headers: undefined },
       onProgress,
     );
     expect(uploadAsync).toHaveBeenCalled();
@@ -67,5 +74,27 @@ describe('uploadRecordingDraft', () => {
     ).rejects.toThrow('expired');
 
     expect(createUploadTask).not.toHaveBeenCalled();
+  });
+
+  it('adds auth only for first-party upload targets', () => {
+    expect(
+      buildDirectUploadHeaders({
+        apiBaseUrl: 'https://api.circle.invalid',
+        sessionToken: 'session-token',
+        uploadUrl:
+          'https://api.circle.invalid/v1/uploads/upload-123/stub-upload',
+      }),
+    ).toEqual({
+      Authorization: 'Bearer session-token',
+      'Content-Type': 'application/octet-stream',
+    });
+
+    expect(
+      buildDirectUploadHeaders({
+        apiBaseUrl: 'https://api.circle.invalid',
+        sessionToken: 'session-token',
+        uploadUrl: 'https://storage.mux.test/upload-123',
+      }),
+    ).toBeUndefined();
   });
 });

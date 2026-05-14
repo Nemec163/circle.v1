@@ -31,39 +31,45 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     rawUploadBodyParser,
   );
 
-  app.put('/:id/stub-upload', async (request, reply) => {
-    const session = await requireSession(app.services, request, reply);
-    const uploadId = readUuidParam(
-      request,
-      reply,
-      'id',
-      'UPLOAD_ID_INVALID',
-      'Upload id must be a valid UUID.',
-    );
+  app.put(
+    '/:id/stub-upload',
+    {
+      bodyLimit: Math.max(app.env.RUNTIME_MAX_UPLOAD_SIZE_MB, 1) * 1024 * 1024,
+    },
+    async (request, reply) => {
+      const session = await requireSession(app.services, request, reply);
+      const uploadId = readUuidParam(
+        request,
+        reply,
+        'id',
+        'UPLOAD_ID_INVALID',
+        'Upload id must be a valid UUID.',
+      );
 
-    if (!session || !uploadId) {
-      return reply;
-    }
+      if (!session || !uploadId) {
+        return reply;
+      }
 
-    const upload = await app.services.uploads.getUpload(
-      toSessionViewer(session),
-      uploadId,
-    );
+      const upload = await app.services.uploads.getUpload(
+        toSessionViewer(session),
+        uploadId,
+      );
 
-    if (!upload) {
-      return sendUploadNotFound(request, reply);
-    }
+      if (!upload) {
+        return sendUploadNotFound(request, reply);
+      }
 
-    const accepted = await app.services.uploads.acceptStubUpload(uploadId);
+      const accepted = await app.services.uploads.acceptStubUpload(uploadId);
 
-    if (!accepted) {
-      return sendUploadNotFound(request, reply);
-    }
+      if (!accepted) {
+        return sendUploadNotFound(request, reply);
+      }
 
-    void app.services.uploadJobs.scheduleReconciliation(uploadId, 3_000);
+      void app.services.uploadJobs.scheduleReconciliation(uploadId, 3_000);
 
-    return reply.status(200).send({ accepted: true });
-  });
+      return reply.status(200).send({ accepted: true });
+    },
+  );
 
   app.post('/', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);

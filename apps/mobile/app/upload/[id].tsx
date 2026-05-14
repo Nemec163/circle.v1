@@ -20,7 +20,10 @@ import { colors, shape } from '@circle/design-tokens';
 import { Icon, TopNav } from '../../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../../src/hooks/use-create-upload-intent';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
-import { mobileApiClient } from '../../src/lib/circle-api-client';
+import {
+  mobileApiBaseUrl,
+  mobileApiClient,
+} from '../../src/lib/circle-api-client';
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
 import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
@@ -49,6 +52,7 @@ export default function UploadDetailScreen() {
   const persistedUpload = useMobileShellStore((state) =>
     state.uploadRecovery.find((upload) => upload.uploadId === id),
   );
+  const sessionToken = useMobileShellStore((state) => state.sessionToken);
   const clearRecordingDraft = useMobileShellStore(
     (state) => state.clearRecordingDraft,
   );
@@ -73,9 +77,11 @@ export default function UploadDetailScreen() {
       }
 
       await uploadRecordingDraft({
+        apiBaseUrl: mobileApiBaseUrl,
         draft: linkedDraft,
         expiresAt: persistedUpload.expiresAt,
         onProgress: setUploadProgress,
+        sessionToken,
         uploadUrl: persistedUpload.uploadUrl,
       });
 

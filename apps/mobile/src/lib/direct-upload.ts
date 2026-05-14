@@ -4,14 +4,21 @@ type DirectUploadDeps = {
   createUploadTask?: (
     url: string,
     fileUri: string,
+    options: DirectUploadTaskOptions,
     onProgress?: (progress: number) => void,
   ) => Promise<{ uploadAsync: () => Promise<{ status: number } | null> }>;
 };
 
+type DirectUploadTaskOptions = {
+  headers?: Record<string, string>;
+};
+
 type DirectUploadParams = {
+  apiBaseUrl?: string | null;
   draft: RecordingDraft;
   expiresAt: string | null;
   onProgress?: (progress: number) => void;
+  sessionToken?: string | null;
   uploadUrl: string | null;
 };
 
@@ -33,6 +40,13 @@ export async function uploadRecordingDraft(
   const uploadTask = await createUploadTask(
     params.uploadUrl,
     params.draft.uri,
+    {
+      headers: buildDirectUploadHeaders({
+        apiBaseUrl: params.apiBaseUrl,
+        sessionToken: params.sessionToken,
+        uploadUrl: params.uploadUrl,
+      }),
+    },
     params.onProgress,
   );
   const response = await uploadTask.uploadAsync();
@@ -47,6 +61,7 @@ export async function uploadRecordingDraft(
 async function createExpoUploadTask(
   url: string,
   fileUri: string,
+  options: DirectUploadTaskOptions,
   onProgress?: (progress: number) => void,
 ) {
   const FileSystem = await import('expo-file-system/legacy');
@@ -55,6 +70,7 @@ async function createExpoUploadTask(
     url,
     fileUri,
     {
+      ...(options.headers ? { headers: options.headers } : {}),
       httpMethod: 'PUT',
       uploadType: FileSystem.FileSystemUploadType.BINARY_CONTENT,
     },
@@ -68,6 +84,23 @@ async function createExpoUploadTask(
       onProgress?.(progress.totalBytesSent / total);
     },
   );
+}
+
+export function buildDirectUploadHeaders(params: {
+  apiBaseUrl?: string | null;
+  sessionToken?: string | null;
+  uploadUrl: string;
+}) {
+  if (!isSameOrigin(params.uploadUrl, params.apiBaseUrl)) {
+    return undefined;
+  }
+
+  return {
+    ...(params.sessionToken
+      ? { Authorization: `Bearer ${params.sessionToken}` }
+      : {}),
+    'Content-Type': 'application/octet-stream',
+  };
 }
 
 function isExpiredUploadGrant(expiresAt: string | null) {
@@ -92,4 +125,19 @@ function getDirectUploadErrorMessage(status: number | null) {
   }
 
   return `The upload target rejected the draft (${status}).`;
+}
+
+function isSameOrigin(
+  uploadUrl: string,
+  apiBaseUrl: string | null | undefined,
+) {
+  if (!apiBaseUrl) {
+    return false;
+  }
+
+  try {
+    return new URL(uploadUrl).origin === new URL(apiBaseUrl).origin;
+  } catch {
+    return false;
+  }
 }
