@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { UploadModerationStatusSchema } from './upload.js';
+
 export const FeedItemSchema = z.object({
   id: z.uuid(),
   playbackId: z.string().min(1),
@@ -13,6 +15,14 @@ export const FeedItemSchema = z.object({
     displayName: z.string().trim().min(1).nullable(),
   }),
   publishedAt: z.iso.datetime(),
+  viewerContext: z
+    .object({
+      moderationStatus: UploadModerationStatusSchema,
+      relation: z.enum(['own_upload']),
+      uploadId: z.uuid(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export const FeedResponseSchema = z.object({

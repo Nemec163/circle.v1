@@ -14,7 +14,11 @@ import { useMobileShellStore } from '../store/mobile-shell-store';
 
 type FeedState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
-export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
+export function useFeedQueue(
+  enabled: boolean,
+  sessionKey?: string | null,
+  focusUploadId?: string | null,
+) {
   const [feedState, setFeedState] = useState<FeedState>('idle');
   const [items, setItems] = useState<FeedItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
@@ -24,6 +28,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
   const recentItemIdsRef = useRef<string[]>([]);
   const requestGenerationRef = useRef(0);
   const activeSessionKeyRef = useRef<string | null>(sessionKey ?? null);
+  const activeFocusUploadIdRef = useRef<string | null>(focusUploadId ?? null);
 
   useEffect(() => {
     itemsRef.current = items;
@@ -59,7 +64,9 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     }
 
     try {
-      const response = await retryRequest(() => mobileApiClient.getFeed());
+      const response = await retryRequest(() =>
+        mobileApiClient.getFeed({ focusUploadId }),
+      );
 
       if (requestGenerationRef.current !== requestGeneration) {
         return;
@@ -91,7 +98,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
         error instanceof Error ? error.message : 'Could not load the feed.',
       );
     }
-  }, [enabled, sessionKey]);
+  }, [enabled, focusUploadId, sessionKey]);
 
   const prefetch = useCallback(async () => {
     if (!enabled || prefetchInFlightRef.current) {
@@ -127,6 +134,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
   useEffect(() => {
     if (!enabled) {
       activeSessionKeyRef.current = sessionKey ?? null;
+      activeFocusUploadIdRef.current = focusUploadId ?? null;
       requestGenerationRef.current += 1;
       prefetchInFlightRef.current = false;
       setFeedState('idle');
@@ -140,8 +148,13 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     }
 
     const nextSessionKey = sessionKey ?? null;
-    if (activeSessionKeyRef.current !== nextSessionKey) {
+    const nextFocusUploadId = focusUploadId ?? null;
+    if (
+      activeSessionKeyRef.current !== nextSessionKey ||
+      activeFocusUploadIdRef.current !== nextFocusUploadId
+    ) {
       activeSessionKeyRef.current = nextSessionKey;
+      activeFocusUploadIdRef.current = nextFocusUploadId;
       requestGenerationRef.current += 1;
       prefetchInFlightRef.current = false;
       setFeedState('idle');
@@ -157,7 +170,7 @@ export function useFeedQueue(enabled: boolean, sessionKey?: string | null) {
     if (feedState === 'idle') {
       void refresh();
     }
-  }, [enabled, feedState, refresh, sessionKey]);
+  }, [enabled, feedState, focusUploadId, refresh, sessionKey]);
 
   useEffect(() => {
     if (

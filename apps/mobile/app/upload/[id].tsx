@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import * as Network from 'expo-network';
-import { Link, useLocalSearchParams, useRouter } from 'expo-router';
+import { Link, type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AppState,
@@ -42,6 +42,8 @@ export default function UploadDetailScreen() {
   const queryClient = useQueryClient();
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const autoUploadStartedForIdRef = useRef<string | null>(null);
+  const autoReturnToFeedRef = useRef(false);
+  const autoReturnedForIdRef = useRef<string | null>(null);
   const createUploadIntent = useCreateUploadIntent();
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
@@ -99,6 +101,7 @@ export default function UploadDetailScreen() {
       setUploadProgress(0);
     },
     onSuccess: async () => {
+      autoReturnToFeedRef.current = true;
       setUploadProgress(1);
       await queryClient.invalidateQueries({ queryKey: ['uploads'] });
       await queryClient.invalidateQueries({ queryKey: ['upload-status', id] });
@@ -130,11 +133,35 @@ export default function UploadDetailScreen() {
     status: uploadStatus?.status,
   });
   const isPublished = uploadStatus?.moderationStatus === 'published';
+  const canFocusUploadInFeed = Boolean(
+    id && uploadStatus?.status === 'ready' && uploadStatus.playbackUrl,
+  );
   const statusTone = getUploadStatusTone(
     uploadStatus?.status,
     uploadStatus?.moderationStatus,
   );
   const isErrorTone = statusTone === 'danger' || uploadDraft.isError;
+
+  useEffect(() => {
+    if (id && hasLinkedDraft) {
+      autoReturnToFeedRef.current = true;
+    }
+  }, [hasLinkedDraft, id]);
+
+  useEffect(() => {
+    if (
+      !id ||
+      !isPublished ||
+      !canFocusUploadInFeed ||
+      !autoReturnToFeedRef.current ||
+      autoReturnedForIdRef.current === id
+    ) {
+      return;
+    }
+
+    autoReturnedForIdRef.current = id;
+    goToFeed();
+  }, [canFocusUploadInFeed, id, isPublished]);
 
   useEffect(() => {
     if (
@@ -245,6 +272,18 @@ export default function UploadDetailScreen() {
     }
   }
 
+  function goToFeed() {
+    if (id && canFocusUploadInFeed) {
+      router.replace({
+        pathname: '/',
+        params: { focusUploadId: id },
+      } as unknown as Href);
+      return;
+    }
+
+    router.replace('/');
+  }
+
   return (
     <SafeAreaView style={styles.safeArea} testID="screen.upload-detail">
       <View style={styles.backgroundOrbPrimary} />
@@ -255,7 +294,7 @@ export default function UploadDetailScreen() {
             accessibilityHint="Returns to the feed."
             accessibilityLabel="Close upload status"
             accessibilityRole="button"
-            onPress={() => router.replace('/')}
+            onPress={goToFeed}
             style={styles.navIconButton}
             testID="upload-detail.close"
           >
@@ -425,7 +464,7 @@ export default function UploadDetailScreen() {
           <Pressable
             accessibilityLabel={isPublished ? 'Back to feed' : 'Done'}
             accessibilityRole="button"
-            onPress={() => router.replace('/')}
+            onPress={goToFeed}
             style={isPublished ? styles.primaryButton : styles.secondaryButton}
             testID="upload-detail.back-to-feed"
           >

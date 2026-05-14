@@ -131,6 +131,56 @@ describe('createFeedService', () => {
     await service.close();
   });
 
+  it('prepends a focused viewer-owned upload to the feed list', async () => {
+    const focusedItem = {
+      ...createFeedItem(
+        'a3b5fa91-5392-48d2-9c88-1cbf0d4ca123',
+        'focused-playback',
+      ),
+      caption: 'Your circle is live.',
+      creator: {
+        id: 'f18f08e6-409e-4d58-8c51-68887c3b1f10',
+        displayName: 'You',
+      },
+      viewerContext: {
+        moderationStatus: 'published' as const,
+        relation: 'own_upload' as const,
+        uploadId: '44ecf6f4-6db4-4f47-aefa-fc2745788c31',
+      },
+    };
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      loadDatabaseInventory: async () => createLiveInventory(4),
+      loadFocusedUpload: async ({ uploadId, viewer }) =>
+        uploadId === focusedItem.viewerContext.uploadId &&
+        viewer.sessionId === 'session-focused'
+          ? focusedItem
+          : null,
+    });
+
+    const response = await service.getList('session-focused', {
+      focusUploadId: focusedItem.viewerContext.uploadId,
+      viewer: {
+        sessionId: 'session-focused',
+        userProfileId: null,
+      },
+    });
+
+    expect(response.items[0]).toMatchObject({
+      id: focusedItem.id,
+      viewerContext: {
+        moderationStatus: 'published',
+        relation: 'own_upload',
+        uploadId: focusedItem.viewerContext.uploadId,
+      },
+    });
+    expect(new Set(response.items.map((item) => item.id)).size).toBe(
+      response.items.length,
+    );
+
+    await service.close();
+  });
+
   it('marks the bootstrap batch as served so /next can extend the queue', async () => {
     const service = createFeedService(env, {
       cache: createInMemoryCache([]),
@@ -182,6 +232,37 @@ describe('createFeedService', () => {
       },
     ]);
     expect(query).toHaveBeenCalledTimes(2);
+
+    await service.close();
+  });
+
+  it('serves local stub-backed eligible uploads from persisted inventory', async () => {
+    const query = vi.fn().mockResolvedValue({
+      rows: [
+        {
+          id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
+          local_object_key: 'stub:a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
+          mux_playback_id: null,
+          duration_seconds: 12,
+          published_at: '2026-04-09T00:00:00.000Z',
+        },
+      ],
+    });
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toMatchObject([
+      {
+        id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
+        playbackId: 'stub-a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
+        playbackUrl:
+          'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+        fallbackPlaybackUrl:
+          'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+      },
+    ]);
 
     await service.close();
   });
@@ -297,6 +378,9 @@ function createInMemoryCache(seedPool: ReturnType<typeof createFeedItem>[]) {
     },
     async getSeen(sessionId) {
       return new Set(seen.get(sessionId) ?? []);
+    },
+    async invalidatePool() {
+      pool.splice(0, pool.length);
     },
     async markServed(sessionId, itemId) {
       const nextSeen = new Set(seen.get(sessionId) ?? []);

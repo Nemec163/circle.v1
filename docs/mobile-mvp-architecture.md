@@ -924,6 +924,7 @@ Rules:
 - keep the key shape expandable to `feed_pool:{region}:{language}:{cohort}` only when product reality needs that complexity
 - keep a per-session seen-set in Redis, capped to recent history, target default: last `200` video ids
 - `GET /v1/feed` should return a finite session-scoped feed list for the current client render
+- `GET /v1/feed?focusUploadId=<id>` may prepend that viewer-owned ready upload, including `shadow` uploads that are self-visible only to the uploader, so the post-upload journey can land directly on the playable circle without exposing it publicly
 - `GET /v1/feed/next` may remain as a compatibility/incremental path, but mobile clients should not depend on it for correctness
 - feed reads should use Redis in the common path, not build the feed from scratch on every request
 - exclude recently seen items from normal selection where inventory allows
@@ -1210,7 +1211,7 @@ Initial moderation mode:
 - no ML moderation dependency for launch
 - new uploads default to `shadow` visibility until manual review or a later trust rule explicitly promotes them
 - admin must be able to force all new uploads back to `shadow` instantly with a kill switch
-- shadowed uploads should be self-visible to the uploader immediately through the upload-status flow and any later creator-owned surfaces
+- shadowed uploads should be self-visible to the uploader immediately through the upload-status flow and creator-owned feed focus surfaces
 - do not make the uploader guess what happened; always show explicit state labels such as `Under review`
 
 Operational moderation rules:

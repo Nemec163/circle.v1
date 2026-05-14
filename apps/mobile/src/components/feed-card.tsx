@@ -29,6 +29,9 @@ type FeedCardProps = {
 };
 
 type FeedReaction = 'liked' | 'disliked' | null;
+type ViewerModerationStatus = NonNullable<
+  NonNullable<FeedItem['viewerContext']>['moderationStatus']
+>;
 type SharePayload = {
   message: string;
   title: string;
@@ -73,6 +76,9 @@ export function FeedCard({
   const caption = item.caption?.trim();
   const creatorName = item.creator.displayName ?? 'circle creator';
   const avatarLabel = creatorName.trim().charAt(0).toLowerCase() || 'c';
+  const viewerStatusLabel = getViewerStatusLabel(
+    item.viewerContext?.moderationStatus,
+  );
 
   useEffect(() => {
     setFailedPlaybackSource(null);
@@ -358,6 +364,11 @@ export function FeedCard({
           </View>
         </View>
 
+        {viewerStatusLabel ? (
+          <GlassPill>
+            <Text style={styles.ownerStatusText}>{viewerStatusLabel}</Text>
+          </GlassPill>
+        ) : null}
         {caption ? (
           <Text style={styles.caption}>{caption}</Text>
         ) : (
@@ -684,6 +695,13 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     letterSpacing: 0.4,
   },
+  ownerStatusText: {
+    color: colors.textPrimary,
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+  },
   statusRow: {
     alignItems: 'center',
     flexDirection: 'row',
@@ -749,4 +767,19 @@ function formatRelativeTime(value: string) {
   }
 
   return `${Math.floor(deltaHours / 24)}d ago`;
+}
+
+function getViewerStatusLabel(
+  moderationStatus: ViewerModerationStatus | undefined,
+) {
+  switch (moderationStatus) {
+    case 'published':
+      return 'Published';
+    case 'under_review':
+      return 'Under review';
+    case 'rejected':
+      return 'Rejected';
+    default:
+      return null;
+  }
 }

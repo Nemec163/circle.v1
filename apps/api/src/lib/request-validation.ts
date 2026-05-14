@@ -28,6 +28,33 @@ export function readUuidParam(
   return null;
 }
 
+export function readUuidQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  queryName: string,
+  errorCode: string,
+  message: string,
+) {
+  const value = (request.query as Record<string, unknown> | undefined)?.[
+    queryName
+  ];
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string' && uuidPattern.test(value)) {
+    return value;
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(errorCode, message, undefined, {
+      requestId: getRequestId(request),
+    }),
+  );
+  return null;
+}
+
 export function readPositiveIntegerQuery(
   request: FastifyRequest,
   reply: FastifyReply,

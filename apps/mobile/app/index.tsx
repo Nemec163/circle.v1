@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
@@ -29,6 +29,7 @@ import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const { focusUploadId } = useLocalSearchParams<{ focusUploadId?: string }>();
   const listRef = useRef<FlatList>(null);
   const [pageHeight, setPageHeight] = useState(0);
   const hydrated = useMobileShellStore((state) => state.hydrated);
@@ -47,6 +48,15 @@ export default function HomeScreen() {
   } = useFeedQueue(
     hydrated && Boolean(sessionToken) && feedEnabled,
     sessionToken,
+    typeof focusUploadId === 'string' ? focusUploadId : null,
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (typeof focusUploadId === 'string') {
+        void refresh();
+      }
+    }, [focusUploadId, refresh]),
   );
 
   const onMomentumScrollEnd = useCallback(

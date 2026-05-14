@@ -129,6 +129,38 @@ describe('api client transport', () => {
     );
   });
 
+  it('passes a focused upload id to the finite feed endpoint', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          items: [],
+          emptyReason: 'inventory_empty',
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await client.getFeed({
+      focusUploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/feed?focusUploadId=0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      expect.objectContaining({
+        method: 'GET',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
+
   it('marks notifications as read through the typed client', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(

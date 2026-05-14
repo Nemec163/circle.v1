@@ -57,6 +57,10 @@ export type CircleApiClientOptions = {
   transport?: ApiTransport;
 };
 
+export type FeedListRequestOptions = {
+  focusUploadId?: string | null;
+};
+
 export type CircleApiClient = ReturnType<typeof createApiClient>;
 
 export class ApiClientError extends Error {
@@ -85,7 +89,10 @@ export function createApiClient(options: CircleApiClientOptions) {
 
   const getFeedNext = () =>
     request(FeedResponseSchema, { path: '/v1/feed/next' });
-  const getFeed = () => request(FeedListResponseSchema, { path: '/v1/feed' });
+  const getFeed = (options?: FeedListRequestOptions) =>
+    request(FeedListResponseSchema, {
+      path: buildFeedListPath(options),
+    });
 
   return {
     deleteSession(): Promise<null> {
@@ -125,8 +132,8 @@ export function createApiClient(options: CircleApiClientOptions) {
     getFeedNext(): Promise<FeedResponse> {
       return getFeedNext();
     },
-    getFeed(): Promise<FeedListResponse> {
-      return getFeed();
+    getFeed(options?: FeedListRequestOptions): Promise<FeedListResponse> {
+      return getFeed(options);
     },
     getNextFeed(): Promise<FeedResponse> {
       return getFeedNext();
@@ -219,6 +226,16 @@ function createFetchTransport(options: CircleApiClientOptions): ApiTransport {
 
 function joinUrl(baseUrl: string, path: string): string {
   return `${baseUrl.replace(/\/$/, '')}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function buildFeedListPath(options?: FeedListRequestOptions) {
+  if (!options?.focusUploadId) {
+    return '/v1/feed';
+  }
+
+  const params = new URLSearchParams();
+  params.set('focusUploadId', options.focusUploadId);
+  return `/v1/feed?${params.toString()}`;
 }
 
 async function parseResponsePayloadSafely(response: Response) {

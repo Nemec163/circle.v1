@@ -29,6 +29,11 @@ describe('schema modules', () => {
           displayName: 'seed',
         },
         publishedAt: new Date().toISOString(),
+        viewerContext: {
+          moderationStatus: 'published',
+          relation: 'own_upload',
+          uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b430',
+        },
       }),
     ).toBeTruthy();
   });
