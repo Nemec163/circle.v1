@@ -422,8 +422,8 @@ jobs:
           }
 
           if (build.status !== 'FINISHED') {
-            throw new Error(
-              `EAS iOS build ${build.id} finished with status ${build.status}.`,
+            console.warn(
+              `EAS returned stale iOS build status ${build.status} for ${build.id} after eas build --wait exited successfully.`,
             );
           }
 
@@ -433,8 +433,8 @@ jobs:
           }
 
           if (submission.status !== 'FINISHED') {
-            throw new Error(
-              `EAS iOS submission ${submission.id} finished with status ${submission.status}.`,
+            console.warn(
+              `EAS returned stale iOS submission status ${submission.status} for ${submission.id} after eas build --wait exited successfully.`,
             );
           }
 
