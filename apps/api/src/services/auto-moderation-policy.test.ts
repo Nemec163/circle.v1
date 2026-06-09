@@ -71,6 +71,34 @@ describe('auto moderation policy', () => {
     );
   });
 
+  it('routes unavailable enabled transcript checks to manual review even when visuals are clear', () => {
+    const transcript = aggregateTranscriptModeration({
+      reviewedAt: '2026-04-22T00:00:00.000Z',
+      skippedReason: 'transcript_daily_budget_exhausted',
+      vendor: 'none',
+    });
+    const risk = combineModerationSummaries({
+      transcript,
+      visual: aggregateVisualModeration({
+        frames: [
+          {
+            actualTimeSeconds: null,
+            categories: [],
+            requestedTimeSeconds: 2,
+            thumbnailUrl: 'https://image.example/frame-safe.jpg',
+          },
+        ],
+        reviewedAt: '2026-04-22T00:00:00.000Z',
+        vendor: 'openai',
+      }),
+    });
+
+    expect(transcript.status).toBe('skipped');
+    expect(risk.outcome).toBe('gray');
+    expect(risk.reasons).toContain('transcript_daily_budget_exhausted');
+    expect(risk.reasons).not.toContain('all_signals_clear');
+  });
+
   it('keeps early, middle, and late frame anchors in the fallback sampler', () => {
     const frameTimes = buildModerationFrameTimes(15, 6);
 

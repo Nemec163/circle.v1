@@ -358,7 +358,7 @@ describe('runModerationEnrichment', () => {
     );
 
     expect(result).toMatchObject({
-      moderationOutcome: 'green',
+      moderationOutcome: 'gray',
       outcome: 'completed',
     });
     expect(spendCounter.incrby).toHaveBeenCalledWith(

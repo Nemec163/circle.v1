@@ -323,12 +323,18 @@ export function combineModerationSummaries(params: {
   ]);
   const transcriptOutcome =
     params.transcript.status === 'completed' ? params.transcript.outcome : null;
+  const transcriptNeedsManualReview =
+    params.transcript.status === 'failed' ||
+    params.transcript.status === 'pending' ||
+    params.transcript.status === 'skipped';
   const visualOutcome =
     params.visual.status === 'completed' ? params.visual.outcome : null;
   const outcome =
     visualOutcome === 'red' || transcriptOutcome === 'red'
       ? ('red' as const)
-      : visualOutcome === 'gray' || transcriptOutcome === 'gray'
+      : visualOutcome === 'gray' ||
+          transcriptOutcome === 'gray' ||
+          transcriptNeedsManualReview
         ? ('gray' as const)
         : visualOutcome === 'green'
           ? ('green' as const)
