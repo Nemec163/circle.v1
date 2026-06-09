@@ -11,6 +11,7 @@ Status update: 2026-06-10 — shared dev currently has `1` live playable upload,
 ## Intake Path
 - Primary path: use the same mobile record/upload flow as external creators.
 - Recovery path: if the mobile flow is blocked, use a small admin-assisted import only to restore the minimum healthy inventory.
+- Operator tool: `pnpm seed:inventory -- --dir ./seed-clips --target 30` creates uploads from a local directory using the deployed API. Add `--publish-reviewed` only when the seed owner has already reviewed the clips and wants the tool to approve them through the admin moderation action. Without that flag, the clips remain in the normal moderation queue.
 
 ## Launch Target
 - Minimum before first external tester: 30 clips.
@@ -27,6 +28,7 @@ Status update: 2026-06-10 — shared dev currently has `1` live playable upload,
 - admin queue confirms clips are approved or otherwise in the intended visible state
 - feed returns non-empty playable inventory for a clean signed-in session
 - at least one recent device smoke run confirms seeded content renders as expected
+- `pnpm seed:inventory -- --dir ./seed-clips --dry-run` shows how many additional clips are needed before importing anything
 
 ## Related Docs
 

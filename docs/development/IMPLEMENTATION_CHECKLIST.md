@@ -4,8 +4,8 @@ This file is the execution backlog for the MVP.
 
 Use it together with:
 
-- [`AGENTS.md`](./AGENTS.md)
-- [`docs/mobile-mvp-architecture.md`](./docs/mobile-mvp-architecture.md)
+- [`AGENTS.md`](../../AGENTS.md)
+- [`docs/mobile-mvp-architecture.md`](../mobile-mvp-architecture.md)
 
 This is not a product wishlist.
 It is the ordered build plan for getting from empty repo to private beta readiness, without overbuilding.

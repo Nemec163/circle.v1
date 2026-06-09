@@ -47,6 +47,7 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 - Live auto-moderation is not active yet: safe-frame preflight returns `decision=manual_allow`, `outcome=gray`, `reasonCodes=["visual_vendor_unavailable"]`; admin moderation stats show `totalRuns30d=0`.
 - Current shared dev upload provider is `stub-api`, not Mux direct upload, because the deployed env has no Mux credentials.
 - Live inventory is `1`, below the private beta seed minimum of `30` and public launch target of `100+`; the admin product-ready QA gate exposes this as `seed_inventory_below_private_beta_minimum`.
+- Seed recovery now has an executable operator path: `pnpm seed:inventory -- --dir ./seed-clips --target 30` imports local reviewed clips through the deployed upload API; add `--publish-reviewed` only after human seed-owner review.
 
 ---
 
