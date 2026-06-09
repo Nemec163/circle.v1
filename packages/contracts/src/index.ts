@@ -70,6 +70,28 @@ export {
   PushTokenRegistrationResponseSchema as pushTokenRegistrationResponseSchema,
 } from './push-token.js';
 export {
+  ModerationReportListSchema,
+  ModerationReportSchema,
+  ReportResolutionRequestSchema,
+  ReportSchema,
+  ReportStatusSchema,
+  ReportSubmissionRequestSchema,
+  ReportSubmissionResponseSchema,
+  type ModerationReport,
+  type ModerationReportList,
+  type Report,
+  type ReportResolutionRequest,
+  type ReportStatus,
+  type ReportSubmissionRequest,
+  type ReportSubmissionResponse,
+} from './report.js';
+export {
+  ReportResolutionRequestSchema as reportResolutionRequestSchema,
+  ReportSchema as reportSchema,
+  ReportSubmissionRequestSchema as reportSubmissionRequestSchema,
+  ReportSubmissionResponseSchema as reportSubmissionResponseSchema,
+} from './report.js';
+export {
   ClaimSessionRequestSchema,
   ClaimSessionProfileSchema,
   LoginEmailSessionRequestSchema,

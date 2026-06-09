@@ -50,6 +50,12 @@ import {
   createPostgresRuntimeConfigService,
   type RuntimeConfigService,
 } from './runtime-config-service.js';
+import {
+  createInMemoryReportService,
+  createPostgresReportService,
+  createSeedReportVideoAssets,
+  type ReportService,
+} from './report-service.js';
 
 export interface AppServices {
   runtimeConfig: RuntimeConfigService;
@@ -59,6 +65,7 @@ export interface AppServices {
   notifications: NotificationService;
   pushDispatcher: PushDispatcher;
   pushTokens: PushTokenService;
+  reports: ReportService;
   sessions: SessionStore;
   uploadModeration: UploadModerationService;
   uploads: UploadService;
@@ -92,6 +99,10 @@ export function createAppServices(env: ApiEnv): AppServices {
       notifications,
       pushDispatcher,
       pushTokens,
+      reports: createInMemoryReportService({
+        runtimeConfig,
+        videoAssets: createSeedReportVideoAssets(testEnv),
+      }),
       sessions: createInMemorySessionStore(),
       uploadModeration,
       uploads: createUploadService(testEnv, {
@@ -131,6 +142,7 @@ export function createAppServices(env: ApiEnv): AppServices {
     notifications,
     pushDispatcher,
     pushTokens,
+    reports: createPostgresReportService(database.pool, { runtimeConfig }),
     sessions: createPostgresSessionStore(database.pool),
     uploadModeration,
     uploads: createPostgresUploadService(env, database.pool, {

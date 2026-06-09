@@ -5,6 +5,7 @@ import { registerFeedRoutes } from './feed.js';
 import { registerModerationRoutes } from './moderation.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerPushTokenRoutes } from './push-tokens.js';
+import { registerReportRoutes } from './reports.js';
 import { registerSessionRoutes } from './session.js';
 import { registerUploadRoutes } from './uploads.js';
 import { registerWebhookRoutes } from './webhooks.js';
@@ -24,6 +25,7 @@ export async function registerRoutes(app: FastifyInstance) {
     prefix: '/v1/notifications',
   });
   await app.register(registerPushTokenRoutes, { prefix: '/v1/push-tokens' });
+  await app.register(registerReportRoutes, { prefix: '/v1/reports' });
   await app.register(registerWebhookRoutes, { prefix: '/v1/webhooks' });
   await app.register(registerModerationRoutes, { prefix: '/v1/moderation' });
 }

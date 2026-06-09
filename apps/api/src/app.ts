@@ -233,6 +233,13 @@ function createRateLimiter(env: AppEnv): RateLimiter {
       windowMs: 60_000,
     },
     {
+      name: 'report-submit',
+      methods: ['POST'],
+      path: /^\/v1\/reports$/,
+      limit: 10,
+      windowMs: 60_000,
+    },
+    {
       name: 'admin-write',
       methods: ['DELETE', 'PATCH', 'POST', 'PUT'],
       path: /^\/v1\/(?:config|moderation|notifications\/broadcast)(?:\/|$)/,
