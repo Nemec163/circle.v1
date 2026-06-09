@@ -27,6 +27,7 @@ import { DraftPreview } from '../src/components/draft-preview';
 import { Icon } from '../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../src/hooks/use-create-upload-intent';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
+import { triggerImpact, triggerNotification } from '../src/lib/haptics';
 import {
   getCameraUnavailableMessage,
   shouldProbeCameraAvailability,
@@ -613,6 +614,7 @@ export default function RecordScreen() {
             uploadIntent.uploadId,
           );
 
+          void triggerNotification('success');
           setRecordingDraft(linkedDraft);
           await recordingDraftStorage.setDraft(linkedDraft);
           setComposeOpen(false);
@@ -646,6 +648,7 @@ export default function RecordScreen() {
     setElapsedMs(0);
     setRecordError(null);
     setRecordingStatus('recording');
+    void triggerImpact('medium');
 
     try {
       const clip = await cameraRef.current.recordAsync({
@@ -696,6 +699,7 @@ export default function RecordScreen() {
     }
 
     setRecordingStatus('stopping');
+    void triggerImpact('light');
     cameraRef.current.stopRecording();
   }
 

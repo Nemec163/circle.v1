@@ -20,6 +20,7 @@ import { colors, motion, shape, spacing } from '@circle/design-tokens';
 
 import { useRuntimeConfig } from '../hooks/use-runtime-config';
 import { mobileApiClient } from '../lib/circle-api-client';
+import { triggerImpact, triggerNotification } from '../lib/haptics';
 import { supportsNativeFeedPlayback } from '../lib/video-runtime';
 import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
 import { ReportSheet } from './report-sheet';
@@ -119,6 +120,7 @@ export function FeedCard({
 
   const commitReaction = useCallback(
     (nextReaction: Exclude<FeedReaction, null>) => {
+      void triggerImpact('light');
       setReaction((currentReaction) =>
         currentReaction === nextReaction ? null : nextReaction,
       );
@@ -227,6 +229,7 @@ export function FeedCard({
         videoAssetId: item.id,
         ...body,
       });
+      void triggerNotification('success');
       setReportSheetOpen(false);
       showShareNotice('Report sent. Thank you.');
     },
