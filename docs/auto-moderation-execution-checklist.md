@@ -62,7 +62,7 @@ Companion docs:
   - 2026-06-10: `POST /v1/feed/creators/:creatorId/hide` stores viewer-scoped hidden creators and feed selection filters them out; the mobile feed menu removes hidden creators from the visible queue.
   - 2026-06-10: live acceptance on the shared dev API passed: a fresh session hid creator `c2371ddf-6b38-4cfd-89b8-732b67ca0b54`; subsequent `/v1/feed` and `/v1/feed/next` responses did not return that creator.
 - [x] Add recurring live Apple 1.2 smoke evidence
-  - 2026-06-10: `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls` creates an isolated smoke session, submits one report, hides the reported creator, and verifies that viewer no longer receives the hidden creator.
+  - 2026-06-10: `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls` creates an isolated smoke session, submits one report, verifies that report appears in the admin reports queue, dismisses the smoke report, hides the reported creator, and verifies that viewer no longer receives the hidden creator.
 - [x] Ensure support contact and guidelines are reachable from settings/legal surfaces
 
 ## Phase 4: Selective Auto-Reject

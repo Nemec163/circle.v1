@@ -126,6 +126,7 @@ describe('product-ready smoke helpers', () => {
 
   it('exercises report and hide controls with an isolated smoke session', async () => {
     const calls = [];
+    let adminReportCalls = 0;
     let feedCalls = 0;
 
     const result = await exerciseUgcControls(
@@ -185,6 +186,52 @@ describe('product-ready smoke helpers', () => {
           });
         }
 
+        if (url.endsWith('/v1/moderation/reports?limit=100')) {
+          adminReportCalls += 1;
+
+          return jsonResponse(200, {
+            items:
+              adminReportCalls === 1
+                ? [
+                    {
+                      createdAt: new Date(0).toISOString(),
+                      details: 'Product-ready smoke UGC controls probe.',
+                      id: '44444444-4444-4444-8444-444444444444',
+                      playbackId: 'playback-id',
+                      playbackUrl: 'https://stream.example.test/video.m3u8',
+                      posterUrl: null,
+                      reason: 'spam',
+                      reporterSessionId: '11111111-1111-4111-8111-111111111111',
+                      status: 'open',
+                      uploadId: null,
+                      videoAssetId: '33333333-3333-4333-8333-333333333333',
+                    },
+                  ]
+                : [],
+            nextCursor: null,
+          });
+        }
+
+        if (
+          url.endsWith(
+            '/v1/moderation/reports/44444444-4444-4444-8444-444444444444/resolve',
+          )
+        ) {
+          return jsonResponse(200, {
+            createdAt: new Date(0).toISOString(),
+            details: 'Product-ready smoke UGC controls probe.',
+            id: '44444444-4444-4444-8444-444444444444',
+            playbackId: 'playback-id',
+            playbackUrl: 'https://stream.example.test/video.m3u8',
+            posterUrl: null,
+            reason: 'spam',
+            reporterSessionId: '11111111-1111-4111-8111-111111111111',
+            status: 'dismissed',
+            uploadId: null,
+            videoAssetId: '33333333-3333-4333-8333-333333333333',
+          });
+        }
+
         if (
           url.endsWith(
             '/v1/feed/creators/22222222-2222-4222-8222-222222222222/hide',
@@ -209,6 +256,8 @@ describe('product-ready smoke helpers', () => {
       },
       {
         apiBaseUrl: 'https://api.example.test',
+        adminActor: 'ops@circle.test',
+        adminSecret: 'admin-secret',
       },
       {
         body: {
@@ -224,9 +273,12 @@ describe('product-ready smoke helpers', () => {
     );
 
     expect(result).toEqual({
+      adminReportVisible: true,
       creatorId: '22222222-2222-4222-8222-222222222222',
       hiddenCreatorAbsentFromFeed: true,
       hiddenCreatorAbsentFromNext: true,
+      reportAbsentAfterDismiss: true,
+      reportDismissed: true,
       reportId: '44444444-4444-4444-8444-444444444444',
       status: 'passed',
     });
@@ -234,6 +286,9 @@ describe('product-ready smoke helpers', () => {
       'POST https://api.example.test/v1/session',
       'GET https://api.example.test/v1/feed',
       'POST https://api.example.test/v1/reports',
+      'GET https://api.example.test/v1/moderation/reports?limit=100',
+      'POST https://api.example.test/v1/moderation/reports/44444444-4444-4444-8444-444444444444/resolve',
+      'GET https://api.example.test/v1/moderation/reports?limit=100',
       'POST https://api.example.test/v1/feed/creators/22222222-2222-4222-8222-222222222222/hide',
       'GET https://api.example.test/v1/feed',
       'GET https://api.example.test/v1/feed/next',
@@ -245,6 +300,18 @@ describe('product-ready smoke helpers', () => {
     expect(JSON.parse(calls[2].body)).toMatchObject({
       reason: 'spam',
       videoAssetId: '33333333-3333-4333-8333-333333333333',
+    });
+    expect(calls[3].headers).toMatchObject({
+      'x-circle-admin-actor': 'ops@circle.test',
+      'x-circle-admin-secret': 'admin-secret',
+    });
+    expect(calls[4].headers).toMatchObject({
+      'Content-Type': 'application/json',
+      'x-circle-admin-actor': 'ops@circle.test',
+      'x-circle-admin-secret': 'admin-secret',
+    });
+    expect(JSON.parse(calls[4].body)).toEqual({
+      status: 'dismissed',
     });
   });
 });

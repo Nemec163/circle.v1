@@ -50,7 +50,7 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 - Commit `dd5a43d` fixed the feed-health metric so `liveInventoryCount` counts full eligible inventory instead of the bounded feed sample, and updated `seed:inventory` to satisfy required upload preflight frames.
 - Seed recovery now has an executable operator path: `pnpm seed:inventory -- --dir ./seed-clips --target 30` imports local reviewed clips through the deployed upload API; add `--publish-reviewed` only after human seed-owner review.
 - Product-ready live verification has a single operator command: `pnpm smoke:product-ready`. It fails when API health, admin ingress protection, AI/Mux readiness, seed inventory, playback integrity, or moderation calibration gates are not met; use `-- --allow-blocked` only to collect evidence from a known-blocked dev stack.
-- Pre-release Apple 1.2 evidence uses the opt-in mutating probe: `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls`. It creates a fresh anonymous smoke session, submits one report for the first feed item, hides that creator for the same viewer, and verifies the creator is absent from both `/v1/feed` and `/v1/feed/next`.
+- Pre-release Apple 1.2 evidence uses the opt-in mutating probe: `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls`. It creates a fresh anonymous smoke session, submits one report for the first feed item, verifies the report appears in the admin reports queue, dismisses that smoke report, hides the creator for the same viewer, and verifies the creator is absent from both `/v1/feed` and `/v1/feed/next`.
 
 ---
 
@@ -88,7 +88,7 @@ Exit criteria: fresh install on a physical iPhone → record/upload → permissi
 
 ## Phase C — Reports & block (Apple 1.2 + admin queue input, ~3–4 days)
 
-This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete with live hide-creator acceptance evidence as of 2026-06-10; keep live report/hide evidence current with `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls` before treating Apple 1.2 as launch-ready.
+This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete with live hide-creator acceptance evidence as of 2026-06-10; keep live report/admin-queue/hide evidence current with `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls` before treating Apple 1.2 as launch-ready.
 
 C1. API
 - `POST /v1/reports` — body `{ videoAssetId, reason, details? }`, session-authenticated, rate-limited (e.g. 10/min/session), dedupe per (session, video). Persist to `report`, bump report counts used by the moderation queue ordering.

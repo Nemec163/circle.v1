@@ -293,11 +293,15 @@ export function buildProductReadySmokeReport(snapshot) {
     },
     ugcControls: ugcControls
       ? {
+          adminReportVisible: ugcControls.adminReportVisible ?? null,
           creatorId: ugcControls.creatorId ?? null,
           hiddenCreatorAbsentFromFeed:
             ugcControls.hiddenCreatorAbsentFromFeed ?? null,
           hiddenCreatorAbsentFromNext:
             ugcControls.hiddenCreatorAbsentFromNext ?? null,
+          reportAbsentAfterDismiss:
+            ugcControls.reportAbsentAfterDismiss ?? null,
+          reportDismissed: ugcControls.reportDismissed ?? null,
           reportId: ugcControls.reportId ?? null,
           status: ugcControls.status,
         }
@@ -434,6 +438,79 @@ export async function exerciseUgcControls(
     });
   }
 
+  const adminHeadersValue = adminHeaders(config);
+  const adminReports = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/moderation/reports?limit=100`,
+    {
+      headers: adminHeadersValue,
+    },
+  );
+
+  if (!statusOk(adminReports)) {
+    return failedUgcControls(['ugc_controls_admin_report_queue_unavailable'], {
+      creatorId,
+      reportId,
+    });
+  }
+
+  const adminReportVisible = containsReport(adminReports.body?.items, reportId);
+
+  if (!adminReportVisible) {
+    return failedUgcControls(['ugc_controls_report_missing_from_admin_queue'], {
+      adminReportVisible,
+      creatorId,
+      reportId,
+    });
+  }
+
+  const dismissedReport = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/moderation/reports/${encodeURIComponent(reportId)}/resolve`,
+    {
+      body: JSON.stringify({
+        status: 'dismissed',
+      }),
+      headers: {
+        ...adminHeadersValue,
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    },
+  );
+  const reportDismissed =
+    statusOk(dismissedReport) && dismissedReport.body?.status === 'dismissed';
+
+  if (!reportDismissed) {
+    return failedUgcControls(['ugc_controls_report_dismiss_failed'], {
+      adminReportVisible,
+      creatorId,
+      reportDismissed,
+      reportId,
+    });
+  }
+
+  const adminReportsAfterDismiss = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/moderation/reports?limit=100`,
+    {
+      headers: adminHeadersValue,
+    },
+  );
+  const reportAbsentAfterDismiss =
+    statusOk(adminReportsAfterDismiss) &&
+    !containsReport(adminReportsAfterDismiss.body?.items, reportId);
+
+  if (!reportAbsentAfterDismiss) {
+    return failedUgcControls(['ugc_controls_report_still_open_after_dismiss'], {
+      adminReportVisible,
+      creatorId,
+      reportAbsentAfterDismiss,
+      reportDismissed,
+      reportId,
+    });
+  }
+
   const hide = await request(
     fetchImpl,
     `${config.apiBaseUrl}/v1/feed/creators/${encodeURIComponent(creatorId)}/hide`,
@@ -445,7 +522,10 @@ export async function exerciseUgcControls(
 
   if (!statusOk(hide) || hide.body?.hidden !== true) {
     return failedUgcControls(['ugc_controls_creator_hide_failed'], {
+      adminReportVisible,
       creatorId,
+      reportAbsentAfterDismiss,
+      reportDismissed,
       reportId,
     });
   }
@@ -461,7 +541,10 @@ export async function exerciseUgcControls(
 
   if (!statusOk(feedAfterHide) || !statusOk(nextAfterHide)) {
     return failedUgcControls(['ugc_controls_creator_hide_verify_failed'], {
+      adminReportVisible,
       creatorId,
+      reportAbsentAfterDismiss,
+      reportDismissed,
       reportId,
     });
   }
@@ -475,17 +558,23 @@ export async function exerciseUgcControls(
 
   if (!hiddenCreatorAbsentFromFeed || !hiddenCreatorAbsentFromNext) {
     return failedUgcControls(['ugc_controls_hidden_creator_still_visible'], {
+      adminReportVisible,
       creatorId,
       hiddenCreatorAbsentFromFeed,
       hiddenCreatorAbsentFromNext,
+      reportAbsentAfterDismiss,
+      reportDismissed,
       reportId,
     });
   }
 
   return {
+    adminReportVisible,
     creatorId,
     hiddenCreatorAbsentFromFeed,
     hiddenCreatorAbsentFromNext,
+    reportAbsentAfterDismiss,
+    reportDismissed,
     reportId,
     status: 'passed',
   };
@@ -502,6 +591,12 @@ function failedUgcControls(blockers, extras = {}) {
 function containsCreator(items, creatorId) {
   return Array.isArray(items)
     ? items.some((item) => item?.creator?.id === creatorId)
+    : false;
+}
+
+function containsReport(items, reportId) {
+  return Array.isArray(items)
+    ? items.some((item) => item?.id === reportId)
     : false;
 }
 
