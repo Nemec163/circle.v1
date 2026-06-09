@@ -17,6 +17,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
+import { DraftPreview } from '../../src/components/draft-preview';
 import { Icon, TopNav } from '../../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../../src/hooks/use-create-upload-intent';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
@@ -27,7 +28,10 @@ import {
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
 import { ensurePushNotificationsRegistered } from '../../src/lib/push-notifications';
 import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
-import { getUploadDetailState } from '../../src/lib/upload-detail-state';
+import {
+  getUploadDetailState,
+  shouldShowUploadDraftPreview,
+} from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
 import { canRefreshUploadGrant } from '../../src/lib/upload-retry';
 import { getUploadStatusTone } from '../../src/lib/upload-status-ui';
@@ -148,6 +152,11 @@ export default function UploadDetailScreen() {
     uploadStatus?.moderationStatus,
   );
   const isErrorTone = statusTone === 'danger' || uploadDraft.isError;
+  const showDraftPreview = shouldShowUploadDraftPreview({
+    hasLinkedDraft,
+    isUploading,
+    status: uploadStatus?.status,
+  });
 
   useEffect(() => {
     if (id && hasLinkedDraft) {
@@ -397,6 +406,14 @@ export default function UploadDetailScreen() {
             </View>
           ) : null}
         </View>
+
+        {showDraftPreview && linkedDraft ? (
+          <DraftPreview
+            compact
+            testID="upload-detail.draft-preview"
+            uri={linkedDraft.uri}
+          />
+        ) : null}
 
         <View style={styles.statusPanel}>
           <View style={styles.statusPanelTop}>

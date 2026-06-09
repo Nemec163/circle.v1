@@ -97,6 +97,8 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   video: 'video',
   videocam: 'video',
   visibility: 'eye',
+  volume_2: 'volume-2',
+  volume_x: 'volume-x',
   watch: 'eye',
 };
 

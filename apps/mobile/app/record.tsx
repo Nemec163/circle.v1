@@ -23,6 +23,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
+import { DraftPreview } from '../src/components/draft-preview';
 import { Icon } from '../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../src/hooks/use-create-upload-intent';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
@@ -84,6 +85,7 @@ export default function RecordScreen() {
   const [composeOpen, setComposeOpen] = useState(false);
   const isRecording = recordingState !== 'idle';
   const canShowCamera = permissionsReady && cameraAvailable !== false;
+  const shouldMountCamera = canShowCamera && !composeOpen;
   const effectiveDurationSeconds = maxDurationSeconds;
   const recordProgress = Math.min(
     elapsedMs / Math.max(effectiveDurationSeconds * 1000, 1),
@@ -102,6 +104,13 @@ export default function RecordScreen() {
       setComposeOpen(false);
     }
   }, [composeOpen, recordingDraft]);
+
+  useEffect(() => {
+    if (!shouldMountCamera) {
+      setCameraReady(false);
+      setTorchEnabled(false);
+    }
+  }, [shouldMountCamera]);
 
   useEffect(() => {
     recordingStateRef.current = recordingState;
@@ -281,7 +290,7 @@ export default function RecordScreen() {
                   { height: viewfinderSize, width: viewfinderSize },
                 ]}
               >
-                {canShowCamera ? (
+                {shouldMountCamera ? (
                   <CameraView
                     ref={cameraRef}
                     enableTorch={torchEnabled && facing === 'back'}
@@ -507,15 +516,19 @@ export default function RecordScreen() {
               contentContainerStyle={styles.sheetContent}
               showsVerticalScrollIndicator={false}
             >
-              <View style={styles.sheetPreviewRow}>
-                <View style={styles.sheetPreviewCircle}>
+              {recordingDraft ? (
+                <View style={styles.sheetPreviewRow}>
+                  <DraftPreview
+                    testID="record.compose-draft-preview"
+                    uri={recordingDraft.uri}
+                  />
                   <Text style={styles.sheetPreviewTitle}>Circle saved</Text>
                   <Text style={styles.sheetPreviewBody}>
                     Publish now. It will stay under review until moderation
                     finishes.
                   </Text>
                 </View>
-              </View>
+              ) : null}
 
               <View style={styles.sheetActionRow}>
                 <Pressable
@@ -1183,19 +1196,9 @@ const styles = StyleSheet.create({
     paddingBottom: 12,
   },
   sheetPreviewRow: {
-    gap: 16,
-  },
-  sheetPreviewCircle: {
     alignItems: 'center',
-    alignSelf: 'center',
-    backgroundColor: colors.surface1,
-    borderColor: colors.textPrimary,
-    borderRadius: shape.circleRadius,
-    borderWidth: 1,
-    height: 168,
-    justifyContent: 'center',
-    paddingHorizontal: 20,
-    width: 168,
+    gap: 10,
+    paddingHorizontal: 4,
   },
   sheetPreviewTitle: {
     color: colors.textPrimary,

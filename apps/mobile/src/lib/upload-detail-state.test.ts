@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import { getUploadDetailState } from './upload-detail-state';
+import {
+  getUploadDetailState,
+  shouldShowUploadDraftPreview,
+} from './upload-detail-state';
 
 describe('getUploadDetailState', () => {
   it('turns a waiting upload with a linked draft into a sendable local state', () => {
@@ -151,5 +154,70 @@ describe('getUploadDetailState', () => {
       localDraftCopy: 'Create a fresh link to publish this saved circle.',
       showUploadButton: false,
     });
+  });
+});
+
+describe('shouldShowUploadDraftPreview', () => {
+  it('shows a linked local draft before direct upload finishes', () => {
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: false,
+        status: 'waiting_for_upload',
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: true,
+        status: 'processing',
+      }),
+    ).toBe(true);
+  });
+
+  it('keeps the preview available while status is still recovering or failed', () => {
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: false,
+      }),
+    ).toBe(true);
+
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: false,
+        status: 'failed',
+      }),
+    ).toBe(true);
+  });
+
+  it('hides the local preview once the upload has moved past local transport', () => {
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: false,
+        status: 'processing',
+      }),
+    ).toBe(false);
+
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: true,
+        isUploading: false,
+        status: 'ready',
+      }),
+    ).toBe(false);
+  });
+
+  it('never shows a preview without a linked local draft', () => {
+    expect(
+      shouldShowUploadDraftPreview({
+        hasLinkedDraft: false,
+        isUploading: true,
+        status: 'waiting_for_upload',
+      }),
+    ).toBe(false);
   });
 });

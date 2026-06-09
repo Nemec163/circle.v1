@@ -21,6 +21,12 @@ type UploadDetailStateParams = {
   status?: UploadLifecycleStatus;
 };
 
+type UploadDraftPreviewParams = {
+  hasLinkedDraft: boolean;
+  isUploading: boolean;
+  status?: UploadLifecycleStatus;
+};
+
 export type UploadDetailState = {
   copy: string;
   label: string;
@@ -83,6 +89,18 @@ export function getUploadDetailState(
     showUploadButton,
     title: getUploadStatusTitle(params.status, params.moderationStatus),
   };
+}
+
+export function shouldShowUploadDraftPreview(params: UploadDraftPreviewParams) {
+  if (!params.hasLinkedDraft) {
+    return false;
+  }
+
+  if (params.isUploading || !params.status) {
+    return true;
+  }
+
+  return params.status === 'waiting_for_upload' || params.status === 'failed';
 }
 
 function getLocalDraftCopy(hasLinkedDraft: boolean, hasUploadTarget: boolean) {
