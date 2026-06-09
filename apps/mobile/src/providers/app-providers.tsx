@@ -21,6 +21,7 @@ import {
   supportsNotificationResponseBridge,
 } from '../lib/notification-runtime';
 import {
+  ensurePushNotificationsRegistered,
   extractNotificationDeepLink,
   extractNotificationId,
 } from '../lib/push-notifications';
@@ -44,7 +45,7 @@ if (supportsNotificationHandler(Platform.OS, Notifications)) {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
       shouldPlaySound: false,
-      shouldSetBadge: false,
+      shouldSetBadge: true,
       shouldShowBanner: true,
       shouldShowList: true,
     }),
@@ -202,6 +203,21 @@ function QueryRuntimeBridge() {
   return null;
 }
 
+function PushRegistrationBridge() {
+  const hydrated = useMobileShellStore((state) => state.hydrated);
+  const sessionToken = useMobileShellStore((state) => state.sessionToken);
+
+  useEffect(() => {
+    if (!hydrated || !sessionToken) {
+      return;
+    }
+
+    void ensurePushNotificationsRegistered({ promptIfNeeded: false });
+  }, [hydrated, sessionToken]);
+
+  return null;
+}
+
 function NotificationBridge() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -271,6 +287,7 @@ export function AppProviders({ children }: PropsWithChildren) {
         <ShellBootstrap>
           <RequiredEntryGate />
           <QueryRuntimeBridge />
+          <PushRegistrationBridge />
           <NotificationBridge />
           {children}
         </ShellBootstrap>

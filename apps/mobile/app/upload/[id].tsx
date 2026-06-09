@@ -25,6 +25,7 @@ import {
   mobileApiClient,
 } from '../../src/lib/circle-api-client';
 import { uploadRecordingDraft } from '../../src/lib/direct-upload';
+import { ensurePushNotificationsRegistered } from '../../src/lib/push-notifications';
 import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
@@ -35,6 +36,7 @@ import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
 import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 const RING_SIZE = 188;
+const PUSH_PROMPT_UPLOAD_STATES = new Set(['processing', 'ready']);
 
 export default function UploadDetailScreen() {
   const router = useRouter();
@@ -44,6 +46,11 @@ export default function UploadDetailScreen() {
   const autoUploadStartedForIdRef = useRef<string | null>(null);
   const autoReturnToFeedRef = useRef(false);
   const autoReturnedForIdRef = useRef<string | null>(null);
+  const pushPromptedForUploadIdRef = useRef<string | null>(null);
+  const previousUploadStatusRef = useRef<{
+    status: string | null;
+    uploadId: string | null;
+  }>({ status: null, uploadId: null });
   const createUploadIntent = useCreateUploadIntent();
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
@@ -147,6 +154,32 @@ export default function UploadDetailScreen() {
       autoReturnToFeedRef.current = true;
     }
   }, [hasLinkedDraft, id]);
+
+  useEffect(() => {
+    const status = uploadStatus?.status ?? null;
+    const previousUploadStatus = previousUploadStatusRef.current;
+    const previousStatus =
+      previousUploadStatus.uploadId === id ? previousUploadStatus.status : null;
+
+    previousUploadStatusRef.current = {
+      status,
+      uploadId: id ?? null,
+    };
+
+    if (
+      !id ||
+      !status ||
+      !PUSH_PROMPT_UPLOAD_STATES.has(status) ||
+      PUSH_PROMPT_UPLOAD_STATES.has(previousStatus ?? '') ||
+      pushPromptedForUploadIdRef.current === id ||
+      AppState.currentState !== 'active'
+    ) {
+      return;
+    }
+
+    pushPromptedForUploadIdRef.current = id;
+    void ensurePushNotificationsRegistered({ promptIfNeeded: true });
+  }, [id, uploadStatus?.status]);
 
   useEffect(() => {
     if (
