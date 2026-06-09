@@ -2,6 +2,8 @@
 
 Date: 2026-04-09
 
+Status update: 2026-06-10 — shared dev currently has `1` live playable upload, below the `30` clip minimum. Do not expand external TestFlight testing until the admin product-ready QA gate clears `seed_inventory_below_private_beta_minimum`.
+
 ## Ownership
 - Owner: founding team / internal testers before any external invite.
 - Backstop: a moderator or admin can verify inventory health from the admin shell before opening the beta.

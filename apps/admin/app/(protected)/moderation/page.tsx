@@ -14,6 +14,7 @@ import {
   moderateUpload,
 } from '../../../src/api';
 import { ModerationHotkeys } from '../../../src/components/moderation-hotkeys';
+import { buildProductReadyGate } from '../../../src/product-ready-gate';
 
 const moderationQueueLimit = 25;
 
@@ -56,6 +57,11 @@ export default async function ModerationPage({
     (item) => item.reportCount > 0,
   ).length;
   const publishedCount = feedHealth.moderation.readyPublishedCount;
+  const productReadyGate = buildProductReadyGate({
+    feedHealth,
+    moderationReadiness: readiness,
+    moderationStats,
+  });
 
   async function moderateAction(formData: FormData) {
     'use server';
@@ -168,6 +174,52 @@ export default async function ModerationPage({
           </div>
         </article>
       </div>
+      <article
+        className="card moderationCard"
+        data-testid="admin.product-ready-gate"
+      >
+        <div className="moderationCard__header">
+          <div>
+            <strong>Product-ready QA gate</strong>
+            <p className="page__description">
+              {productReadyGate.status === 'ready'
+                ? 'Seed inventory, AI moderation, and calibration meet the current QA target.'
+                : productReadyGate.status === 'watch'
+                  ? 'Private beta thresholds pass; public launch inventory still needs growth.'
+                  : 'Do not expand external testing until the blockers below are cleared.'}
+            </p>
+          </div>
+          <span className="pill">{productReadyGate.status}</span>
+        </div>
+        <div className="moderationCard__details">
+          <span>
+            Live inventory: {productReadyGate.counts.liveInventory}/
+            {productReadyGate.targets.privateBetaInventory} beta minimum
+          </span>
+          <span>
+            Public target: {productReadyGate.targets.publicLaunchInventory}{' '}
+            playable clips
+          </span>
+          <span>
+            Moderation runs: {productReadyGate.counts.calibrationRuns}/
+            {productReadyGate.targets.calibrationRuns}
+          </span>
+          <span>
+            Ready missing playback:{' '}
+            {productReadyGate.counts.readyMissingPlayback}
+          </span>
+        </div>
+        {productReadyGate.blockers.length > 0 ? (
+          <p className="page__description">
+            Blockers: <strong>{productReadyGate.blockers.join(', ')}</strong>
+          </p>
+        ) : null}
+        {productReadyGate.warnings.length > 0 ? (
+          <p className="page__description">
+            Watch: <strong>{productReadyGate.warnings.join(', ')}</strong>
+          </p>
+        ) : null}
+      </article>
       <article
         className="card moderationCard"
         data-testid="admin.moderation.readiness"
