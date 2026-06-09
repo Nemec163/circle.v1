@@ -51,6 +51,7 @@ If you want real Mux uploads instead of the stub upload provider, you also need 
    - for any internet-exposed VPS, set `ADMIN_AUTH_MODE=oauth`; if you temporarily keep `ADMIN_AUTH_MODE=stub` for dev, require a Caddy `basicauth` gate and set `ADMIN_ALLOW_PUBLIC_STUB_AUTH=true`
    - keep `NODE_ENV=development` if you want stub uploads without Mux while preserving the app's honest empty-feed behavior
    - optionally set `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, and `MUX_WEBHOOK_SECRET` if this VPS should exercise the real upload path
+   - set `OPENAI_API_KEY` when this VPS should exercise live AI moderation instead of the manual-allow fallback
 
 ## Start The Stack
 
@@ -106,6 +107,7 @@ If you need a full reset, run Docker Compose manually with `down --volumes` agai
 
 - If there are no live published uploads, the feed should return its honest empty state instead of masking the gap with seeded fallback clips.
 - If `MUX_*` secrets are blank, uploads fall back to the built-in stub provider.
+- If `OPENAI_API_KEY` is blank, moderation preflight stays conservative by returning manual review outcomes; the admin moderation page shows this through the readiness panel.
 - The `worker` is still mandatory because it advances stub uploads into `processing` and `ready`.
 - Admin stub auth will refuse to issue sessions if `ADMIN_SESSION_SECRET` is short or left on an unsafe default.
 

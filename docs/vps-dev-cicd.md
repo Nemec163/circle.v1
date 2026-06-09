@@ -78,15 +78,28 @@ Without a domain or reverse proxy, the default dev URLs are:
 
 For the iPhone QA lane that consumes this API, see [docs/mobile-dev-cicd.md](./mobile-dev-cicd.md).
 
-## HTTPS And Real Mux Webhooks
+## HTTPS, Real Mux Webhooks, And AI Moderation
 
 The baseline dev stack works without Mux credentials and falls back to the stub upload provider.
 
-If you need real Mux uploads on this VPS, you still need:
+If you need real Mux uploads and live AI moderation on this VPS, you still need:
 
 1. a DNS name pointed at the VPS
 2. HTTPS termination for the public API host
 3. `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, and `MUX_WEBHOOK_SECRET` in `DEV_VPS_ENV_FILE`
 4. Mux configured to call `https://<api-host>/v1/webhooks/mux`
+5. `OPENAI_API_KEY` in `DEV_VPS_ENV_FILE`
 
 Those are follow-up steps on top of the dev CI/CD path, not blockers for the baseline stack.
+
+After deploying those secrets, verify the admin-only readiness surface:
+
+```bash
+curl -sS \
+  -H "x-circle-admin-secret: $ADMIN_SESSION_SECRET" \
+  -H "x-circle-admin-actor: ops@circle.local" \
+  https://<api-host>/v1/moderation/readiness
+```
+
+The target state for product-ready dev QA is `status: "ready"`,
+`uploadProvider: "mux"`, and no `blockers`.

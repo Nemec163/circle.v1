@@ -7,6 +7,7 @@ import type {
   FeedHealth,
   ModerationReport,
   ModerationReportList,
+  ModerationReadiness,
   AutoModerationOutcome,
   ModerationAction,
   ModerationQueue,
@@ -24,6 +25,7 @@ import {
   ModerationReportSchema,
   ModerationQueueItemSchema,
   ModerationQueueSchema,
+  ModerationReadinessSchema,
   ModerationStatsSchema,
   ModerationUploadDetailSchema,
 } from '@circle/contracts';
@@ -153,6 +155,15 @@ export async function getModerationStats(
       method: 'GET',
     },
   );
+}
+
+export async function getModerationReadiness(
+  actorId: string,
+): Promise<ModerationReadiness> {
+  return adminRequest('/v1/moderation/readiness', ModerationReadinessSchema, {
+    actorId,
+    method: 'GET',
+  });
 }
 
 export async function listModerationReports(

@@ -4,6 +4,7 @@ import {
   ConfigSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  ModerationReadinessSchema,
   RegisterEmailSessionRequestSchema,
   SessionTokenResponseSchema,
   UploadListSchema,
@@ -123,6 +124,36 @@ describe('contracts', () => {
             failureMessage: null,
             updatedAt: new Date().toISOString(),
           },
+        ],
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses moderation readiness payloads', () => {
+    expect(
+      ModerationReadinessSchema.parse({
+        status: 'degraded',
+        uploadProvider: 'stub',
+        checks: {
+          autoPublishGreenEnabled: false,
+          moderationEnabled: true,
+          muxCredentialsConfigured: false,
+          muxWebhookConfigured: false,
+          openaiConfigured: false,
+          preflightEnabled: true,
+          transcriptEnabled: true,
+        },
+        capabilities: {
+          asyncEvidenceEnrichment: false,
+          muxDirectUploads: false,
+          muxWebhookIngestion: false,
+          preflightImageModeration: false,
+          transcriptModeration: false,
+        },
+        blockers: [
+          'openai_api_key_missing',
+          'mux_credentials_missing',
+          'mux_webhook_secret_missing',
         ],
       }),
     ).toBeTruthy();

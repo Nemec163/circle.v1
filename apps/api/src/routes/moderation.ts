@@ -5,6 +5,7 @@ import {
   ModerationActionRequestSchema,
   ReportResolutionRequestSchema,
   type AutoModerationOutcome,
+  type ModerationReadiness,
   type UploadLifecycleStatus,
   UploadLifecycleStatusSchema,
 } from '@circle/contracts';
@@ -19,6 +20,16 @@ import { ReportServiceError } from '../services/report-service.js';
 import { UploadServiceError } from '../services/upload-service.js';
 
 export async function registerModerationRoutes(app: FastifyInstance) {
+  app.get('/readiness', async (request, reply) => {
+    const admin = requireAdmin(app.services, request, reply);
+
+    if (!admin) {
+      return reply;
+    }
+
+    return buildModerationReadiness(app);
+  });
+
   app.get('/feed-health', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
 
@@ -549,6 +560,79 @@ function sendReportError(
   }
 
   throw error;
+}
+
+function buildModerationReadiness(app: FastifyInstance): ModerationReadiness {
+  const runtimeConfig = app.env;
+  const moderationEnabled = runtimeConfig.RUNTIME_MODERATION_ENABLED;
+  const preflightEnabled = runtimeConfig.RUNTIME_MODERATION_PREFLIGHT_ENABLED;
+  const transcriptEnabled = runtimeConfig.RUNTIME_MODERATION_TRANSCRIPT_ENABLED;
+  const autoPublishGreenEnabled =
+    runtimeConfig.RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED;
+  const openaiConfigured = runtimeConfig.OPENAI_API_KEY.trim().length > 0;
+  const muxCredentialsConfigured =
+    runtimeConfig.MUX_TOKEN_ID.trim().length > 0 &&
+    runtimeConfig.MUX_TOKEN_SECRET.trim().length > 0;
+  const muxWebhookConfigured =
+    runtimeConfig.MUX_WEBHOOK_SECRET.trim().length > 0;
+  const blockers: string[] = [];
+
+  if (!moderationEnabled) {
+    blockers.push('moderation_disabled');
+  }
+
+  if (!preflightEnabled) {
+    blockers.push('preflight_disabled');
+  }
+
+  if (!openaiConfigured) {
+    blockers.push('openai_api_key_missing');
+  }
+
+  if (!muxCredentialsConfigured) {
+    blockers.push('mux_credentials_missing');
+  }
+
+  if (!muxWebhookConfigured) {
+    blockers.push('mux_webhook_secret_missing');
+  }
+
+  if (autoPublishGreenEnabled && blockers.length > 0) {
+    blockers.push('auto_publish_green_requires_ready_ai_moderation');
+  }
+
+  const preflightImageModeration =
+    moderationEnabled && preflightEnabled && openaiConfigured;
+  const asyncEvidenceEnrichment =
+    moderationEnabled && openaiConfigured && muxCredentialsConfigured;
+  const transcriptModeration = asyncEvidenceEnrichment && transcriptEnabled;
+  const status = !moderationEnabled
+    ? 'disabled'
+    : blockers.length === 0
+      ? 'ready'
+      : 'degraded';
+
+  return {
+    blockers,
+    capabilities: {
+      asyncEvidenceEnrichment,
+      muxDirectUploads: muxCredentialsConfigured,
+      muxWebhookIngestion: muxCredentialsConfigured && muxWebhookConfigured,
+      preflightImageModeration,
+      transcriptModeration,
+    },
+    checks: {
+      autoPublishGreenEnabled,
+      moderationEnabled,
+      muxCredentialsConfigured,
+      muxWebhookConfigured,
+      openaiConfigured,
+      preflightEnabled,
+      transcriptEnabled,
+    },
+    status,
+    uploadProvider: muxCredentialsConfigured ? 'mux' : 'stub',
+  };
 }
 
 function sendUploadError(

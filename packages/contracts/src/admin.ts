@@ -133,6 +133,28 @@ export const ModerationStatsSchema = z.object({
   autoPublished: z.int().nonnegative(),
 });
 
+export const ModerationReadinessSchema = z.object({
+  status: z.enum(['ready', 'degraded', 'disabled']),
+  uploadProvider: z.enum(['mux', 'stub']),
+  checks: z.object({
+    autoPublishGreenEnabled: z.boolean(),
+    moderationEnabled: z.boolean(),
+    muxCredentialsConfigured: z.boolean(),
+    muxWebhookConfigured: z.boolean(),
+    openaiConfigured: z.boolean(),
+    preflightEnabled: z.boolean(),
+    transcriptEnabled: z.boolean(),
+  }),
+  capabilities: z.object({
+    asyncEvidenceEnrichment: z.boolean(),
+    muxDirectUploads: z.boolean(),
+    muxWebhookIngestion: z.boolean(),
+    preflightImageModeration: z.boolean(),
+    transcriptModeration: z.boolean(),
+  }),
+  blockers: z.array(z.string().trim().min(1)),
+});
+
 export const ModerationActionRequestSchema = z.object({
   action: ModerationActionSchema,
 });
@@ -166,6 +188,7 @@ export type ModerationUploadDetail = z.infer<
 export type FeedHealthItem = z.infer<typeof FeedHealthItemSchema>;
 export type FeedHealth = z.infer<typeof FeedHealthSchema>;
 export type ModerationStats = z.infer<typeof ModerationStatsSchema>;
+export type ModerationReadiness = z.infer<typeof ModerationReadinessSchema>;
 export type ModerationActionRequest = z.infer<
   typeof ModerationActionRequestSchema
 >;

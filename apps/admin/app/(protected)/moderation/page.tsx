@@ -9,6 +9,7 @@ import {
   banSession,
   getFeedHealth,
   getModerationQueue,
+  getModerationReadiness,
   getModerationStats,
   moderateUpload,
 } from '../../../src/api';
@@ -36,19 +37,21 @@ export default async function ModerationPage({
   }
 
   const filters = parseModerationFilters(await searchParams);
-  const [queue, metricQueue, feedHealth, moderationStats] = await Promise.all([
-    getModerationQueue(session.email, {
-      cursor: filters.cursor,
-      hasReports: filters.hasReports,
-      limit: moderationQueueLimit,
-      outcome: filters.outcome,
-    }),
-    getModerationQueue(session.email, {
-      limit: 100,
-    }),
-    getFeedHealth(session.email),
-    getModerationStats(session.email, { days: 30 }),
-  ]);
+  const [queue, metricQueue, feedHealth, moderationStats, readiness] =
+    await Promise.all([
+      getModerationQueue(session.email, {
+        cursor: filters.cursor,
+        hasReports: filters.hasReports,
+        limit: moderationQueueLimit,
+        outcome: filters.outcome,
+      }),
+      getModerationQueue(session.email, {
+        limit: 100,
+      }),
+      getFeedHealth(session.email),
+      getModerationStats(session.email, { days: 30 }),
+      getModerationReadiness(session.email),
+    ]);
   const flaggedCount = metricQueue.items.filter(
     (item) => item.reportCount > 0,
   ).length;
@@ -165,6 +168,65 @@ export default async function ModerationPage({
           </div>
         </article>
       </div>
+      <article
+        className="card moderationCard"
+        data-testid="admin.moderation.readiness"
+      >
+        <div className="moderationCard__header">
+          <div>
+            <strong>AI moderation readiness</strong>
+            <p className="page__description">
+              {readiness.status === 'ready'
+                ? 'Preflight and evidence enrichment are configured for live uploads.'
+                : readiness.status === 'disabled'
+                  ? 'Runtime moderation is disabled; every upload must remain manual.'
+                  : 'AI moderation is degraded; manual review remains the only safe publish gate.'}
+            </p>
+          </div>
+          <span className="pill">{readiness.status}</span>
+        </div>
+        <div className="moderationCard__details">
+          <span>Provider: {readiness.uploadProvider}</span>
+          <span>
+            OpenAI: {readiness.checks.openaiConfigured ? 'ready' : 'missing'}
+          </span>
+          <span>
+            Mux direct upload:{' '}
+            {readiness.checks.muxCredentialsConfigured ? 'ready' : 'missing'}
+          </span>
+          <span>
+            Mux webhook:{' '}
+            {readiness.checks.muxWebhookConfigured ? 'ready' : 'missing'}
+          </span>
+        </div>
+        <div className="moderationCard__details">
+          <span>
+            Preflight:{' '}
+            {readiness.capabilities.preflightImageModeration
+              ? 'active'
+              : 'manual fallback'}
+          </span>
+          <span>
+            Evidence:{' '}
+            {readiness.capabilities.asyncEvidenceEnrichment
+              ? 'active'
+              : 'not running'}
+          </span>
+          <span>
+            Transcript:{' '}
+            {readiness.capabilities.transcriptModeration
+              ? 'active'
+              : readiness.checks.transcriptEnabled
+                ? 'waiting for evidence'
+                : 'disabled'}
+          </span>
+        </div>
+        {readiness.blockers.length > 0 ? (
+          <p className="page__description">
+            Blockers: <strong>{readiness.blockers.join(', ')}</strong>
+          </p>
+        ) : null}
+      </article>
       <article
         className="card moderationCard"
         data-testid="admin.moderation.calibration"
