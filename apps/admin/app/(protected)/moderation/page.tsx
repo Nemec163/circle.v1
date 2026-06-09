@@ -2,6 +2,8 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
+import type { AutoModerationOutcome } from '@circle/contracts';
+
 import { getAdminSession } from '../../../src/auth';
 import {
   banSession,
@@ -10,21 +12,44 @@ import {
   moderateUpload,
 } from '../../../src/api';
 
-export default async function ModerationPage() {
+const moderationQueueLimit = 25;
+
+type ModerationPageProps = {
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
+};
+
+type ModerationFilters = {
+  cursor?: string;
+  hasReports?: boolean;
+  outcome?: AutoModerationOutcome | 'unscored';
+};
+
+export default async function ModerationPage({
+  searchParams,
+}: ModerationPageProps) {
   const session = await getAdminSession();
 
   if (!session) {
     redirect('/sign-in');
   }
 
-  const queue = await getModerationQueue(session.email);
-  const feedHealth = await getFeedHealth(session.email);
-  const flaggedCount = queue.items.filter(
+  const filters = parseModerationFilters(await searchParams);
+  const [queue, metricQueue, feedHealth] = await Promise.all([
+    getModerationQueue(session.email, {
+      cursor: filters.cursor,
+      hasReports: filters.hasReports,
+      limit: moderationQueueLimit,
+      outcome: filters.outcome,
+    }),
+    getModerationQueue(session.email, {
+      limit: 100,
+    }),
+    getFeedHealth(session.email),
+  ]);
+  const flaggedCount = metricQueue.items.filter(
     (item) => item.reportCount > 0,
   ).length;
-  const publishedCount = queue.items.filter(
-    (item) => item.moderationStatus === 'published',
-  ).length;
+  const publishedCount = feedHealth.moderation.readyPublishedCount;
 
   async function moderateAction(formData: FormData) {
     'use server';
@@ -93,7 +118,9 @@ export default async function ModerationPage() {
       <div className="grid">
         <article className="metric" data-testid="admin.moderation.metric.queue">
           <div className="metric__label">Open queue items</div>
-          <div className="metric__value">{queue.items.length}</div>
+          <div className="metric__value">
+            {feedHealth.moderation.queueCount}
+          </div>
         </article>
         <article
           className="metric"
@@ -159,6 +186,40 @@ export default async function ModerationPage() {
               <span key={item.id}>{item.playbackId}</span>
             ))
           )}
+        </div>
+      </article>
+      <article className="card" data-testid="admin.moderation.filters">
+        <strong>Queue filters</strong>
+        <div className="moderationCard__actions">
+          {moderationOutcomeFilters.map((option) => (
+            <Link
+              className={
+                option.outcome === filters.outcome
+                  ? 'button button--primary'
+                  : 'button button--ghost'
+              }
+              href={buildModerationHref(filters, {
+                cursor: undefined,
+                outcome: option.outcome,
+              })}
+              key={option.label}
+            >
+              {option.label}
+            </Link>
+          ))}
+          <Link
+            className={
+              filters.hasReports
+                ? 'button button--primary'
+                : 'button button--ghost'
+            }
+            href={buildModerationHref(filters, {
+              cursor: undefined,
+              hasReports: filters.hasReports ? undefined : true,
+            })}
+          >
+            Has reports
+          </Link>
         </div>
       </article>
       <section className="table" data-testid="admin.moderation.queue">
@@ -323,6 +384,101 @@ export default async function ModerationPage() {
           ))
         )}
       </section>
+      {queue.nextCursor ? (
+        <div>
+          <Link
+            className="button button--primary"
+            data-testid="admin.moderation.next"
+            href={buildModerationHref(filters, {
+              cursor: queue.nextCursor,
+            })}
+          >
+            Next page
+          </Link>
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+const moderationOutcomeFilters: Array<{
+  label: string;
+  outcome?: ModerationFilters['outcome'];
+}> = [
+  { label: 'All' },
+  { label: 'Green', outcome: 'green' },
+  { label: 'Gray', outcome: 'gray' },
+  { label: 'Red', outcome: 'red' },
+  { label: 'Unscored', outcome: 'unscored' },
+];
+
+function parseModerationFilters(
+  searchParams: Record<string, string | string[] | undefined> | undefined,
+): ModerationFilters {
+  const cursor = readSearchParam(searchParams, 'cursor');
+  const outcome = readSearchParam(searchParams, 'outcome');
+  const hasReports = readSearchParam(searchParams, 'hasReports');
+
+  return {
+    cursor,
+    hasReports: hasReports === 'true' ? true : undefined,
+    outcome: isModerationOutcomeFilter(outcome) ? outcome : undefined,
+  };
+}
+
+function buildModerationHref(
+  current: ModerationFilters,
+  overrides: Partial<ModerationFilters>,
+) {
+  const next: ModerationFilters = { ...current };
+
+  if (Object.hasOwn(overrides, 'cursor')) {
+    next.cursor = overrides.cursor;
+  }
+
+  if (Object.hasOwn(overrides, 'hasReports')) {
+    next.hasReports = overrides.hasReports;
+  }
+
+  if (Object.hasOwn(overrides, 'outcome')) {
+    next.outcome = overrides.outcome;
+  }
+
+  const searchParams = new URLSearchParams();
+
+  if (next.cursor) {
+    searchParams.set('cursor', next.cursor);
+  }
+
+  if (next.outcome) {
+    searchParams.set('outcome', next.outcome);
+  }
+
+  if (next.hasReports !== undefined) {
+    searchParams.set('hasReports', String(next.hasReports));
+  }
+
+  const query = searchParams.toString();
+
+  return query.length > 0 ? `/moderation?${query}` : '/moderation';
+}
+
+function readSearchParam(
+  searchParams: Record<string, string | string[] | undefined> | undefined,
+  key: string,
+) {
+  const value = searchParams?.[key];
+
+  return Array.isArray(value) ? value[0] : value;
+}
+
+function isModerationOutcomeFilter(
+  value: string | undefined,
+): value is ModerationFilters['outcome'] {
+  return (
+    value === 'green' ||
+    value === 'gray' ||
+    value === 'red' ||
+    value === 'unscored'
   );
 }

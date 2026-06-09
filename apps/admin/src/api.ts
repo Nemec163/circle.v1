@@ -7,11 +7,13 @@ import type {
   FeedHealth,
   ModerationReport,
   ModerationReportList,
+  AutoModerationOutcome,
   ModerationAction,
   ModerationQueue,
   ModerationUploadDetail,
   ReportResolutionRequest,
   RuntimeConfigPatch,
+  UploadLifecycleStatus,
 } from '@circle/contracts';
 import {
   BroadcastNotificationResponseSchema,
@@ -64,11 +66,42 @@ class AdminRequestError extends Error {
 
 export async function getModerationQueue(
   actorId: string,
+  options: {
+    cursor?: string | null;
+    hasReports?: boolean;
+    limit?: number;
+    outcome?: AutoModerationOutcome | 'unscored' | null;
+    status?: UploadLifecycleStatus | null;
+  } = {},
 ): Promise<ModerationQueue> {
-  return adminRequest('/v1/moderation/queue', ModerationQueueSchema, {
-    actorId,
-    method: 'GET',
-  });
+  const searchParams = new URLSearchParams();
+
+  searchParams.set('limit', String(options.limit ?? 25));
+
+  if (options.cursor) {
+    searchParams.set('cursor', options.cursor);
+  }
+
+  if (options.outcome) {
+    searchParams.set('outcome', options.outcome);
+  }
+
+  if (options.hasReports !== undefined) {
+    searchParams.set('hasReports', String(options.hasReports));
+  }
+
+  if (options.status) {
+    searchParams.set('status', options.status);
+  }
+
+  return adminRequest(
+    `/v1/moderation/queue?${searchParams.toString()}`,
+    ModerationQueueSchema,
+    {
+      actorId,
+      method: 'GET',
+    },
+  );
 }
 
 export async function getModerationUploadDetail(

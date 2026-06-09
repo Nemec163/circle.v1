@@ -89,6 +89,7 @@ export const ModerationQueueItemSchema = z.object({
 
 export const ModerationQueueSchema = z.object({
   items: z.array(ModerationQueueItemSchema),
+  nextCursor: z.string().trim().min(1).nullable(),
 });
 
 export const ModerationUploadDetailSchema = ModerationQueueItemSchema.extend({

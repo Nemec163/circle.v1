@@ -107,6 +107,7 @@ describe('schema modules', () => {
             visualLabels: [],
           },
         ],
+        nextCursor: null,
       }),
     ).toBeTruthy();
   });

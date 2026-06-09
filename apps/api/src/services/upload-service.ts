@@ -34,7 +34,9 @@ import type { RuntimeConfigService } from './runtime-config-service.js';
 import type { SessionViewer } from './session-store.js';
 
 const ACTIVE_UPLOAD_LIMIT = 3;
+const DEFAULT_MODERATION_QUEUE_LIMIT = 25;
 const DIRECT_UPLOAD_TTL_MS = 5 * 60 * 1000;
+const MAX_MODERATION_QUEUE_LIMIT = 100;
 const STUB_PROCESSING_DELAY_MS = 2_000;
 const STUB_PLAYBACK_URL =
   'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
@@ -75,8 +77,12 @@ type ModerationQueueRow = {
   moderation_run_status: 'completed' | 'failed' | 'queued' | 'running' | null;
   mux_playback_id: string | null;
   policy_version: string | null;
+  ready_at: string | null;
   report_count: string;
   risk_summary_json: Record<string, unknown> | null;
+  sort_activity_at: string;
+  sort_outcome_rank: string | number;
+  sort_report_rank: string | number;
   transcript_summary_json: Record<string, unknown> | null;
   updated_at: string;
   upload_id: string;
@@ -87,6 +93,37 @@ type ModerationQueueRow = {
 
 type ModerationDetailRow = ModerationQueueRow & {
   vendor_versions_json: Record<string, unknown> | null;
+};
+
+type ModerationQueueOutcomeFilter = AutoModerationOutcome | 'unscored';
+
+type ListModerationQueueOptions = {
+  cursor?: string | undefined;
+  hasReports?: boolean | undefined;
+  limit?: number | undefined;
+  outcome?: ModerationQueueOutcomeFilter | undefined;
+  status?: UploadLifecycleStatus | undefined;
+};
+
+type InMemoryModerationQueueMetadata = {
+  autoOutcome?: AutoModerationOutcome | null | undefined;
+  autoOutcomeUpdatedAt?: string | null | undefined;
+  hasAutomatedEvidence?: boolean | undefined;
+  lastReportAt?: string | null | undefined;
+  latestReportReason?: string | null | undefined;
+  latestRunStatus?: ModerationQueueItem['latestRunStatus'] | undefined;
+  policyVersion?: string | null | undefined;
+  reportCount?: number | undefined;
+  riskReasons?: ModerationQueueItem['riskReasons'] | undefined;
+  transcriptStatus?: ModerationQueueItem['transcriptStatus'] | undefined;
+  visualLabels?: ModerationQueueItem['visualLabels'] | undefined;
+};
+
+type ModerationQueueCursor = {
+  activityAt: string;
+  outcomeRank: number;
+  reportRank: number;
+  uploadId: string;
 };
 
 export interface UploadService {
@@ -104,7 +141,9 @@ export interface UploadService {
     uploadId: string,
   ): Promise<ModerationUploadDetail | null>;
   listUploads(viewer: SessionViewer): Promise<UploadList>;
-  listModerationQueue(): Promise<ModerationQueue>;
+  listModerationQueue(
+    options?: ListModerationQueueOptions,
+  ): Promise<ModerationQueue>;
   markClientComplete(
     viewer: SessionViewer,
     uploadId: string,
@@ -174,6 +213,9 @@ type MuxWebhookEvent = {
 };
 
 type UploadServiceOptions = {
+  moderationQueueMetadata?: (
+    uploadId: string,
+  ) => InMemoryModerationQueueMetadata | null | undefined;
   now?: () => Date;
   notifications?: Pick<NotificationService, 'createForSession'>;
   onModerationTrigger?: (params: {
@@ -200,6 +242,8 @@ export function createUploadService(
     options.preflightEvaluator ?? createManualAllowPreflightEvaluator();
   const provider = options.provider ?? createUploadProvider(env, now);
   const runtimeConfig = options.runtimeConfig;
+  const moderationQueueMetadata =
+    options.moderationQueueMetadata ?? (() => null);
 
   return {
     async acceptStubUpload(uploadId) {
@@ -330,7 +374,10 @@ export function createUploadService(
         return null;
       }
 
-      return toInMemoryModerationUploadDetail(upload);
+      return toInMemoryModerationUploadDetail(
+        upload,
+        moderationQueueMetadata(upload.uploadId),
+      );
     },
     async listUploads(viewer) {
       const uploads: UploadStatus[] = [];
@@ -357,12 +404,29 @@ export function createUploadService(
         items: uploads,
       };
     },
-    async listModerationQueue() {
+    async listModerationQueue(options = {}) {
+      const cursor = parseModerationQueueCursor(options.cursor);
+      const limit = normalizeModerationQueueLimit(options.limit);
+      const ordered = [...uploadsById.values()]
+        .map((upload) => syncUploadState(upload, now).upload)
+        .map((upload) =>
+          toInMemoryModerationQueueItem(
+            upload,
+            moderationQueueMetadata(upload.uploadId),
+          ),
+        )
+        .filter(matchesModerationQueueBase)
+        .filter((item) => matchesModerationQueueFilters(item, options))
+        .sort(compareModerationQueueItems)
+        .filter((item) => isBeforeModerationQueueCursor(item, cursor));
+      const page = ordered.slice(0, limit);
+
       return {
-        items: [...uploadsById.values()]
-          .map((upload) => syncUploadState(upload, now).upload)
-          .sort((left, right) => right.updatedAt.localeCompare(left.updatedAt))
-          .map((upload) => toInMemoryModerationQueueItem(upload)),
+        items: page,
+        nextCursor:
+          ordered.length > limit
+            ? encodeModerationQueueCursorFromItem(page[page.length - 1] ?? null)
+            : null,
       };
     },
     async markClientComplete(viewer, uploadId) {
@@ -436,7 +500,10 @@ export function createUploadService(
         ),
       );
 
-      return toInMemoryModerationQueueItem(syncedUpload);
+      return toInMemoryModerationQueueItem(
+        syncedUpload,
+        moderationQueueMetadata(syncedUpload.uploadId),
+      );
     },
     async processMuxWebhook(event) {
       const upload = resolveMuxUpload(event, uploadsById);
@@ -838,8 +905,32 @@ export function createPostgresUploadService(
         };
       });
     },
-    async listModerationQueue() {
+    async listModerationQueue(options = {}) {
       return withTransaction(pool, async (client) => {
+        const cursor = parseModerationQueueCursor(options.cursor);
+        const limit = normalizeModerationQueueLimit(options.limit);
+        const values: unknown[] = [];
+        const pushValue = (value: unknown) => {
+          values.push(value);
+
+          return `$${values.length}`;
+        };
+        const limitParameter = pushValue(limit + 1);
+        const outcomeClause = buildModerationQueueOutcomeClause(
+          options.outcome,
+          pushValue,
+        );
+        const hasReportsClause = buildModerationQueueHasReportsClause(
+          options.hasReports,
+        );
+        const statusClause = buildModerationQueueStatusClause(
+          options.status,
+          pushValue,
+        );
+        const cursorClause = buildModerationQueueCursorClause(
+          cursor,
+          pushValue,
+        );
         const rows = await client.query<ModerationQueueRow>(
           `
             with report_summary as (
@@ -851,61 +942,106 @@ export function createPostgresUploadService(
               from report
               where status in ('open', 'reviewing')
               group by video_asset_id
+            ),
+            queue_rows as (
+              select
+                ui.id as upload_id,
+                ui.device_session_id,
+                ui.status as upload_status,
+                coalesce(vv.state, 'shadow') as visibility_state,
+                ui.created_at,
+                ui.updated_at,
+                rs.last_report_at,
+                coalesce(rs.report_count, '0') as report_count,
+                rs.latest_report_reason,
+                va.mux_playback_id,
+                ui.local_object_key,
+                va.ready_at,
+                mr.outcome as moderation_outcome,
+                mr.status as moderation_run_status,
+                mr.policy_version,
+                mr.completed_at as moderation_completed_at,
+                mr.visual_summary_json,
+                mr.transcript_summary_json,
+                mr.risk_summary_json,
+                case mr.outcome
+                  when 'red' then 0
+                  when 'gray' then 1
+                  when 'green' then 2
+                  else 3
+                end as sort_outcome_rank,
+                case when coalesce(rs.report_count, '0') <> '0' then 0 else 1 end as sort_report_rank,
+                coalesce(rs.last_report_at, mr.completed_at, va.ready_at, ui.updated_at, ui.created_at) as sort_activity_at
+              from upload_intent ui
+              inner join video_asset va on va.upload_intent_id = ui.id
+              left join video_visibility vv on vv.video_asset_id = va.id
+              left join report_summary rs on rs.video_asset_id = va.id
+              left join lateral (
+                select
+                  status,
+                  outcome,
+                  policy_version,
+                  completed_at,
+                  visual_summary_json,
+                  transcript_summary_json,
+                  risk_summary_json
+                from moderation_run
+                where upload_intent_id = ui.id
+                order by created_at desc
+                limit 1
+              ) mr on true
+              where (
+                  ui.status in ('client_complete', 'processing', 'ready', 'failed')
+                  or coalesce(rs.report_count, '0') <> '0'
+                )
+                ${outcomeClause}
+                ${hasReportsClause}
+                ${statusClause}
             )
             select
-              ui.id as upload_id,
-              ui.device_session_id,
-              ui.status as upload_status,
-              coalesce(vv.state, 'shadow') as visibility_state,
-              ui.created_at,
-              ui.updated_at,
-              rs.last_report_at,
-              coalesce(rs.report_count, '0') as report_count,
-              rs.latest_report_reason,
-              va.mux_playback_id,
-              ui.local_object_key,
-              mr.outcome as moderation_outcome,
-              mr.status as moderation_run_status,
-              mr.policy_version,
-              mr.completed_at as moderation_completed_at,
-              mr.visual_summary_json,
-              mr.transcript_summary_json,
-              mr.risk_summary_json
-            from upload_intent ui
-            inner join video_asset va on va.upload_intent_id = ui.id
-            left join video_visibility vv on vv.video_asset_id = va.id
-            left join report_summary rs on rs.video_asset_id = va.id
-            left join lateral (
-              select
-                status,
-                outcome,
-                policy_version,
-                completed_at,
-                visual_summary_json,
-                transcript_summary_json,
-                risk_summary_json
-              from moderation_run
-              where upload_intent_id = ui.id
-              order by created_at desc
-              limit 1
-            ) mr on true
-            where ui.status in ('client_complete', 'processing', 'ready', 'failed')
-              or coalesce(rs.report_count, '0') <> '0'
+              upload_id,
+              device_session_id,
+              upload_status,
+              visibility_state,
+              created_at,
+              updated_at,
+              last_report_at,
+              report_count,
+              latest_report_reason,
+              mux_playback_id,
+              local_object_key,
+              ready_at,
+              moderation_outcome,
+              moderation_run_status,
+              policy_version,
+              moderation_completed_at,
+              visual_summary_json,
+              transcript_summary_json,
+              risk_summary_json,
+              sort_outcome_rank,
+              sort_report_rank,
+              sort_activity_at
+            from queue_rows
+            ${cursorClause}
             order by
-              case mr.outcome
-                when 'red' then 0
-                when 'gray' then 1
-                when 'green' then 2
-                else 3
-              end,
-              case when coalesce(rs.report_count, '0') <> '0' then 0 else 1 end,
-              coalesce(rs.last_report_at, mr.completed_at, va.ready_at, ui.updated_at, ui.created_at) desc
-            limit 100
+              sort_outcome_rank,
+              sort_report_rank,
+              sort_activity_at desc,
+              upload_id desc
+            limit ${limitParameter}
           `,
+          values,
         );
+        const page = rows.rows.slice(0, limit);
 
         return {
-          items: rows.rows.map((row) => toPersistedModerationQueueItem(row)),
+          items: page.map((row) => toPersistedModerationQueueItem(row)),
+          nextCursor:
+            rows.rows.length > limit
+              ? encodeModerationQueueCursorFromRow(
+                  page[page.length - 1] ?? null,
+                )
+              : null,
         };
       });
     },
@@ -1495,43 +1631,49 @@ function toUploadStatus(upload: StoredUpload): UploadStatus {
   };
 }
 
-function toInMemoryModerationQueueItem(upload: StoredUpload) {
+function toInMemoryModerationQueueItem(
+  upload: StoredUpload,
+  metadata?: InMemoryModerationQueueMetadata | null,
+) {
   return toModerationQueueItem({
-    autoOutcome: null,
-    autoOutcomeUpdatedAt: null,
+    autoOutcome: metadata?.autoOutcome ?? null,
+    autoOutcomeUpdatedAt: metadata?.autoOutcomeUpdatedAt ?? null,
     createdAt: upload.createdAt,
-    hasAutomatedEvidence: false,
-    lastReportAt: null,
-    latestRunStatus: null,
-    latestReportReason: null,
+    hasAutomatedEvidence: metadata?.hasAutomatedEvidence ?? false,
+    lastReportAt: metadata?.lastReportAt ?? null,
+    latestRunStatus: metadata?.latestRunStatus ?? null,
+    latestReportReason: metadata?.latestReportReason ?? null,
     playbackUrl: upload.playbackUrl,
-    policyVersion: null,
+    policyVersion: metadata?.policyVersion ?? null,
     posterUrl: upload.posterUrl,
-    reportCount: 0,
-    riskReasons: [],
+    reportCount: metadata?.reportCount ?? 0,
+    riskReasons: metadata?.riskReasons ?? [],
     sessionId: upload.sessionId,
     status: upload.status,
-    transcriptStatus: 'skipped',
+    transcriptStatus: metadata?.transcriptStatus ?? 'skipped',
     updatedAt: upload.updatedAt,
     uploadId: upload.uploadId,
     visibilityState: mapModerationStatusToVisibilityState(
       upload.moderationStatus,
     ),
-    visualLabels: [],
+    visualLabels: metadata?.visualLabels ?? [],
   });
 }
 
-function toInMemoryModerationUploadDetail(upload: StoredUpload) {
+function toInMemoryModerationUploadDetail(
+  upload: StoredUpload,
+  metadata?: InMemoryModerationQueueMetadata | null,
+) {
   return toModerationUploadDetail({
-    ...toInMemoryModerationQueueItem(upload),
+    ...toInMemoryModerationQueueItem(upload, metadata),
     evidenceFrames: [],
-    lastModerationCompletedAt: null,
-    latestRunStatus: null,
+    lastModerationCompletedAt: metadata?.autoOutcomeUpdatedAt ?? null,
+    latestRunStatus: metadata?.latestRunStatus ?? null,
     primaryVendor: null,
-    riskReasons: [],
+    riskReasons: metadata?.riskReasons ?? [],
     transcriptFlags: [],
-    transcriptStatus: 'skipped',
-    visualLabels: [],
+    transcriptStatus: metadata?.transcriptStatus ?? 'skipped',
+    visualLabels: metadata?.visualLabels ?? [],
   });
 }
 
@@ -1651,6 +1793,297 @@ function toModerationUploadDetail(
   return {
     ...params,
   };
+}
+
+function normalizeModerationQueueLimit(limit: number | undefined) {
+  if (!limit) {
+    return DEFAULT_MODERATION_QUEUE_LIMIT;
+  }
+
+  return Math.max(1, Math.min(limit, MAX_MODERATION_QUEUE_LIMIT));
+}
+
+function matchesModerationQueueBase(item: ModerationQueueItem) {
+  return (
+    item.status === 'processing' ||
+    item.status === 'ready' ||
+    item.status === 'failed' ||
+    item.reportCount > 0
+  );
+}
+
+function matchesModerationQueueFilters(
+  item: ModerationQueueItem,
+  options: ListModerationQueueOptions,
+) {
+  if (options.outcome === 'unscored' && item.autoOutcome !== null) {
+    return false;
+  }
+
+  if (
+    options.outcome &&
+    options.outcome !== 'unscored' &&
+    item.autoOutcome !== options.outcome
+  ) {
+    return false;
+  }
+
+  if (
+    options.hasReports !== undefined &&
+    item.reportCount > 0 !== options.hasReports
+  ) {
+    return false;
+  }
+
+  if (options.status && item.status !== options.status) {
+    return false;
+  }
+
+  return true;
+}
+
+function compareModerationQueueItems(
+  left: ModerationQueueItem,
+  right: ModerationQueueItem,
+) {
+  const leftKey = getModerationQueueSortKey(left);
+  const rightKey = getModerationQueueSortKey(right);
+
+  return (
+    leftKey.outcomeRank - rightKey.outcomeRank ||
+    leftKey.reportRank - rightKey.reportRank ||
+    rightKey.activityAt.localeCompare(leftKey.activityAt) ||
+    rightKey.uploadId.localeCompare(leftKey.uploadId)
+  );
+}
+
+function isBeforeModerationQueueCursor(
+  item: ModerationQueueItem,
+  cursor: ModerationQueueCursor | null,
+) {
+  if (!cursor) {
+    return true;
+  }
+
+  const key = getModerationQueueSortKey(item);
+
+  if (key.outcomeRank !== cursor.outcomeRank) {
+    return key.outcomeRank > cursor.outcomeRank;
+  }
+
+  if (key.reportRank !== cursor.reportRank) {
+    return key.reportRank > cursor.reportRank;
+  }
+
+  if (key.activityAt !== cursor.activityAt) {
+    return key.activityAt < cursor.activityAt;
+  }
+
+  return key.uploadId < cursor.uploadId;
+}
+
+function getModerationQueueSortKey(
+  item: ModerationQueueItem,
+): ModerationQueueCursor {
+  return {
+    activityAt:
+      item.lastReportAt ?? item.autoOutcomeUpdatedAt ?? item.updatedAt,
+    outcomeRank: getModerationOutcomeRank(item.autoOutcome),
+    reportRank: item.reportCount > 0 ? 0 : 1,
+    uploadId: item.uploadId,
+  };
+}
+
+function getModerationOutcomeRank(outcome: AutoModerationOutcome | null) {
+  switch (outcome) {
+    case 'red':
+      return 0;
+    case 'gray':
+      return 1;
+    case 'green':
+      return 2;
+    case null:
+      return 3;
+  }
+}
+
+function encodeModerationQueueCursorFromItem(item: ModerationQueueItem | null) {
+  if (!item) {
+    return null;
+  }
+
+  return encodeModerationQueueCursorValue(getModerationQueueSortKey(item));
+}
+
+function encodeModerationQueueCursorFromRow(row: ModerationQueueRow | null) {
+  if (!row) {
+    return null;
+  }
+
+  return encodeModerationQueueCursorValue({
+    activityAt: toTimestampIsoString(row.sort_activity_at),
+    outcomeRank: Number(row.sort_outcome_rank),
+    reportRank: Number(row.sort_report_rank),
+    uploadId: row.upload_id,
+  });
+}
+
+function encodeModerationQueueCursorValue(cursor: ModerationQueueCursor) {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+function parseModerationQueueCursor(
+  cursor: string | undefined,
+): ModerationQueueCursor | null {
+  if (!cursor) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8'),
+    ) as Partial<ModerationQueueCursor>;
+
+    const activityAt = parsed.activityAt;
+    const outcomeRank = parsed.outcomeRank;
+    const reportRank = parsed.reportRank;
+    const uploadId = parsed.uploadId;
+
+    if (
+      typeof activityAt === 'string' &&
+      typeof outcomeRank === 'number' &&
+      typeof reportRank === 'number' &&
+      typeof uploadId === 'string' &&
+      activityAt.length > 0 &&
+      Number.isInteger(outcomeRank) &&
+      Number.isInteger(reportRank) &&
+      outcomeRank >= 0 &&
+      outcomeRank <= 3 &&
+      reportRank >= 0 &&
+      reportRank <= 1 &&
+      isUuid(uploadId) &&
+      Number.isFinite(Date.parse(activityAt))
+    ) {
+      return {
+        activityAt: new Date(activityAt).toISOString(),
+        outcomeRank,
+        reportRank,
+        uploadId,
+      };
+    }
+  } catch {
+    // Fall through to typed API error below.
+  }
+
+  throw new UploadServiceError(
+    'MODERATION_QUEUE_CURSOR_INVALID',
+    'Moderation queue cursor is invalid.',
+    400,
+  );
+}
+
+function toTimestampIsoString(value: Date | string) {
+  return value instanceof Date
+    ? value.toISOString()
+    : new Date(value).toISOString();
+}
+
+type PushSqlValue = (value: unknown) => string;
+
+function buildModerationQueueOutcomeClause(
+  outcome: ModerationQueueOutcomeFilter | undefined,
+  pushValue: PushSqlValue,
+) {
+  if (!outcome) {
+    return '';
+  }
+
+  if (outcome === 'unscored') {
+    return 'and mr.outcome is null';
+  }
+
+  return `and mr.outcome = ${pushValue(outcome)}::moderation_outcome`;
+}
+
+function buildModerationQueueHasReportsClause(hasReports: boolean | undefined) {
+  if (hasReports === undefined) {
+    return '';
+  }
+
+  return hasReports
+    ? "and coalesce(rs.report_count, '0') <> '0'"
+    : "and coalesce(rs.report_count, '0') = '0'";
+}
+
+function buildModerationQueueStatusClause(
+  status: UploadLifecycleStatus | undefined,
+  pushValue: PushSqlValue,
+) {
+  if (!status) {
+    return '';
+  }
+
+  const persistedStatuses = mapModerationQueueStatusFilter(status);
+
+  if (persistedStatuses.length === 1) {
+    return `and ui.status = ${pushValue(
+      persistedStatuses[0],
+    )}::upload_intent_status`;
+  }
+
+  return `and ui.status = any(${pushValue(
+    persistedStatuses,
+  )}::upload_intent_status[])`;
+}
+
+function buildModerationQueueCursorClause(
+  cursor: ModerationQueueCursor | null,
+  pushValue: PushSqlValue,
+) {
+  if (!cursor) {
+    return '';
+  }
+
+  const outcomeRankParameter = pushValue(cursor.outcomeRank);
+  const reportRankParameter = pushValue(cursor.reportRank);
+  const activityParameter = pushValue(cursor.activityAt);
+  const uploadIdParameter = pushValue(cursor.uploadId);
+
+  return `
+    where (
+      sort_outcome_rank > ${outcomeRankParameter}::int
+      or (
+        sort_outcome_rank = ${outcomeRankParameter}::int
+        and sort_report_rank > ${reportRankParameter}::int
+      )
+      or (
+        sort_outcome_rank = ${outcomeRankParameter}::int
+        and sort_report_rank = ${reportRankParameter}::int
+        and sort_activity_at < ${activityParameter}::timestamptz
+      )
+      or (
+        sort_outcome_rank = ${outcomeRankParameter}::int
+        and sort_report_rank = ${reportRankParameter}::int
+        and sort_activity_at = ${activityParameter}::timestamptz
+        and upload_id < ${uploadIdParameter}::uuid
+      )
+    )
+  `;
+}
+
+function mapModerationQueueStatusFilter(status: UploadLifecycleStatus) {
+  switch (status) {
+    case 'waiting_for_upload':
+      return ['created'];
+    case 'uploading':
+      return ['uploading'];
+    case 'processing':
+      return ['client_complete', 'processing'];
+    case 'ready':
+      return ['ready'];
+    case 'failed':
+      return ['failed'];
+  }
 }
 
 async function selectUploadRow(

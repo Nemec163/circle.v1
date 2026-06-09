@@ -1,8 +1,12 @@
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import {
+  AutoModerationOutcomeSchema,
   ModerationActionRequestSchema,
   ReportResolutionRequestSchema,
+  type AutoModerationOutcome,
+  type UploadLifecycleStatus,
+  UploadLifecycleStatusSchema,
 } from '@circle/contracts';
 
 import { requireAdmin } from '../lib/auth.js';
@@ -24,7 +28,7 @@ export async function registerModerationRoutes(app: FastifyInstance) {
 
     const [liveInventory, queue] = await Promise.all([
       app.services.feed.getLiveInventory(),
-      app.services.uploads.listModerationQueue(),
+      app.services.uploads.listModerationQueue({ limit: 100 }),
     ]);
 
     return {
@@ -65,7 +69,55 @@ export async function registerModerationRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    return app.services.uploads.listModerationQueue();
+    const limit = readPositiveIntegerQuery(request, reply, 'limit', {
+      errorCode: 'MODERATION_QUEUE_LIMIT_INVALID',
+      max: 100,
+      message: 'Moderation queue limit must be between 1 and 100.',
+      min: 1,
+    });
+
+    if (limit === null) {
+      return reply;
+    }
+
+    const cursor = readModerationQueueCursorQuery(request, reply);
+
+    if (cursor === null) {
+      return reply;
+    }
+
+    const outcome = readModerationQueueOutcomeQuery(request, reply);
+
+    if (outcome === null) {
+      return reply;
+    }
+
+    const hasReports = readBooleanQuery(request, reply, 'hasReports', {
+      errorCode: 'MODERATION_QUEUE_HAS_REPORTS_INVALID',
+      message: 'Moderation queue hasReports filter must be true or false.',
+    });
+
+    if (hasReports === null) {
+      return reply;
+    }
+
+    const status = readModerationQueueStatusQuery(request, reply);
+
+    if (status === null) {
+      return reply;
+    }
+
+    try {
+      return await app.services.uploads.listModerationQueue({
+        cursor,
+        hasReports,
+        limit,
+        outcome,
+        status,
+      });
+    } catch (error) {
+      return sendUploadError(request, reply, error);
+    }
   });
 
   app.get('/reports', async (request, reply) => {
@@ -311,6 +363,132 @@ export async function registerModerationRoutes(app: FastifyInstance) {
   });
 }
 
+function readModerationQueueCursorQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
+  const value = (request.query as Record<string, unknown> | undefined)?.cursor;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'MODERATION_QUEUE_CURSOR_INVALID',
+      'Moderation queue cursor is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readModerationQueueOutcomeQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): AutoModerationOutcome | 'unscored' | undefined | null {
+  const value = (request.query as Record<string, unknown> | undefined)?.outcome;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    if (value === 'unscored') {
+      return value;
+    }
+
+    const parsed = AutoModerationOutcomeSchema.safeParse(value);
+
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'MODERATION_QUEUE_OUTCOME_INVALID',
+      'Moderation queue outcome filter is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readModerationQueueStatusQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): UploadLifecycleStatus | undefined | null {
+  const value = (request.query as Record<string, unknown> | undefined)?.status;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = UploadLifecycleStatusSchema.safeParse(value);
+
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'MODERATION_QUEUE_STATUS_INVALID',
+      'Moderation queue status filter is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readBooleanQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  queryName: string,
+  options: {
+    errorCode: string;
+    message: string;
+  },
+) {
+  const value = (request.query as Record<string, unknown> | undefined)?.[
+    queryName
+  ];
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (value === 'true') {
+    return true;
+  }
+
+  if (value === 'false') {
+    return false;
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(options.errorCode, options.message, undefined, {
+      requestId: getRequestId(request),
+    }),
+  );
+  return null;
+}
+
 function readReportCursorQuery(request: FastifyRequest, reply: FastifyReply) {
   const value = (request.query as Record<string, unknown> | undefined)?.cursor;
 
@@ -341,6 +519,23 @@ function sendReportError(
   error: unknown,
 ) {
   if (error instanceof ReportServiceError) {
+    return reply.status(error.statusCode).send(
+      createErrorEnvelope(error.code, error.message, undefined, {
+        requestId: getRequestId(request),
+        retryable: error.retryable,
+      }),
+    );
+  }
+
+  throw error;
+}
+
+function sendUploadError(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  error: unknown,
+) {
+  if (error instanceof UploadServiceError) {
     return reply.status(error.statusCode).send(
       createErrorEnvelope(error.code, error.message, undefined, {
         requestId: getRequestId(request),
