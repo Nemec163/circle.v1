@@ -1,7 +1,7 @@
 # Product-Ready Dev Build Plan
 
 Date: 2026-06-09
-Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through G5 is deployed to the VPS dev stack; TestFlight delivery remains on the latest QA build with the expo-haptics native change. Sentry is live on both API and mobile (project nmc-vd/circlev1). Live smoke on commit `4d04b2f` proved API health/config, anonymous session creation, admin ingress protection, and self-visible shadow feed behavior. Live smoke on commit `dd5a43d` shows private-beta seed inventory at `30/30`; public-launch inventory is still below the `100+` target. Current product-ready blockers: the dev VPS `DEV_VPS_ENV_FILE` has no working `OPENAI_API_KEY` and no Mux credentials, so AI moderation readiness is `degraded`; moderation calibration has `0/100` completed runs. Outstanding: provision OpenAI + Mux secrets and rerun E1 evidence/preflight smoke tests, collect the E4 calibration window (1–2 weeks of real moderation data) before flipping `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED`, run the Phase F manual QA script on a physical iPhone, and decide deferred F7/F8 polish.
+Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through G5 is deployed to the VPS dev stack; TestFlight delivery remains on the latest QA build with the expo-haptics native change. Sentry is live on both API and mobile (project nmc-vd/circlev1). Live smoke on commit `4d04b2f` proved API health/config, anonymous session creation, admin ingress protection, and self-visible shadow feed behavior. Live smoke on commit `dd5a43d` shows private-beta seed inventory at `30/30`; public-launch inventory is still below the `100+` target. Product-ready smoke now has an opt-in Apple 1.2 UGC controls probe for live report + hide evidence. Current product-ready blockers: the dev VPS `DEV_VPS_ENV_FILE` has no working `OPENAI_API_KEY` and no Mux credentials, so AI moderation readiness is `degraded`; moderation calibration has `0/100` completed runs. Outstanding: provision OpenAI + Mux secrets and rerun E1 evidence/preflight smoke tests, collect the E4 calibration window (1–2 weeks of real moderation data) before flipping `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED`, run the Phase F manual QA script on a physical iPhone, and decide deferred F7/F8 polish.
 Scope: full-repo audit + execution plan to reach the target state:
 
 1. Fully working, UI/UX-polished dev build on iPhone (TestFlight, existing `qa` lane)
@@ -21,7 +21,7 @@ What works end-to-end today:
 - Auto-moderation Phase 1 (silent scoring) is fully implemented: preflight frame check, Mux storyboard frame sampling (8–12 frames), OpenAI visual moderation (free), `gpt-4o-mini-transcribe` + transcript moderation, green/gray/red aggregation, evidence persisted to `moderation_run`, admin evidence UI. Auto-publish is correctly disabled by default.
 - TestFlight `qa` pipeline is mature (release contract codified, cert-rotation bounded, OTA-vs-native diff classifier).
 
-Blocking gaps (the actual work):
+Original blocking gaps from the 2026-06-09 audit, kept for traceability. The current implementation status is summarized above.
 
 | # | Gap | Severity | Area |
 |---|-----|----------|------|
@@ -50,6 +50,7 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 - Commit `dd5a43d` fixed the feed-health metric so `liveInventoryCount` counts full eligible inventory instead of the bounded feed sample, and updated `seed:inventory` to satisfy required upload preflight frames.
 - Seed recovery now has an executable operator path: `pnpm seed:inventory -- --dir ./seed-clips --target 30` imports local reviewed clips through the deployed upload API; add `--publish-reviewed` only after human seed-owner review.
 - Product-ready live verification has a single operator command: `pnpm smoke:product-ready`. It fails when API health, admin ingress protection, AI/Mux readiness, seed inventory, playback integrity, or moderation calibration gates are not met; use `-- --allow-blocked` only to collect evidence from a known-blocked dev stack.
+- Pre-release Apple 1.2 evidence uses the opt-in mutating probe: `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls`. It creates a fresh anonymous smoke session, submits one report for the first feed item, hides that creator for the same viewer, and verifies the creator is absent from both `/v1/feed` and `/v1/feed/next`.
 
 ---
 
@@ -87,7 +88,7 @@ Exit criteria: fresh install on a physical iPhone → record/upload → permissi
 
 ## Phase C — Reports & block (Apple 1.2 + admin queue input, ~3–4 days)
 
-This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete with live hide-creator acceptance evidence as of 2026-06-10; keep live smoke evidence current before treating Apple 1.2 as launch-ready.
+This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete with live hide-creator acceptance evidence as of 2026-06-10; keep live report/hide evidence current with `pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls` before treating Apple 1.2 as launch-ready.
 
 C1. API
 - `POST /v1/reports` — body `{ videoAssetId, reason, details? }`, session-authenticated, rate-limited (e.g. 10/min/session), dedupe per (session, video). Persist to `report`, bump report counts used by the moderation queue ordering.

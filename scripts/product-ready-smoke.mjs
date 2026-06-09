@@ -15,6 +15,7 @@ export const moderationCalibrationRunTarget = 100;
 export function parseProductReadySmokeArgs(argv) {
   const args = {
     allowBlocked: false,
+    exerciseUgcControls: false,
     json: false,
   };
 
@@ -37,6 +38,11 @@ export function parseProductReadySmokeArgs(argv) {
 
     if (arg === '--json') {
       args.json = true;
+      continue;
+    }
+
+    if (arg === '--exercise-ugc-controls') {
+      args.exerciseUgcControls = true;
       continue;
     }
 
@@ -98,6 +104,7 @@ export function resolveProductReadySmokeConfig({
     adminSecret,
     allowBlocked: args.allowBlocked,
     apiBaseUrl,
+    exerciseUgcControls: args.exerciseUgcControls,
     json: args.json,
   };
 }
@@ -144,7 +151,7 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     }),
   ]);
 
-  return {
+  const snapshot = {
     adminIngress,
     feedHealth,
     health,
@@ -153,6 +160,16 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     runtimeConfig,
     stats,
   };
+
+  if (config.exerciseUgcControls) {
+    snapshot.ugcControls = await exerciseUgcControls(
+      fetchImpl,
+      config,
+      runtimeConfig,
+    );
+  }
+
+  return snapshot;
 }
 
 export function buildProductReadySmokeReport(snapshot) {
@@ -199,6 +216,7 @@ export function buildProductReadySmokeReport(snapshot) {
     feedHealth?.moderation?.readyWithoutPlaybackCount,
   );
   const calibrationRuns = readNonNegativeNumber(stats?.totalRuns);
+  const ugcControls = snapshot.ugcControls ?? null;
 
   if (readiness) {
     if (readiness.status !== 'ready') {
@@ -241,6 +259,10 @@ export function buildProductReadySmokeReport(snapshot) {
     blockers.push('moderation_calibration_sample_below_target');
   }
 
+  if (ugcControls?.status === 'failed') {
+    blockers.push(...ugcControls.blockers);
+  }
+
   const uniqueBlockers = [...new Set(blockers)];
   const uniqueWarnings = [...new Set(warnings)];
 
@@ -269,6 +291,17 @@ export function buildProductReadySmokeReport(snapshot) {
       privateBetaInventory: privateBetaSeedInventoryMinimum,
       publicLaunchInventory: publicLaunchInventoryTarget,
     },
+    ugcControls: ugcControls
+      ? {
+          creatorId: ugcControls.creatorId ?? null,
+          hiddenCreatorAbsentFromFeed:
+            ugcControls.hiddenCreatorAbsentFromFeed ?? null,
+          hiddenCreatorAbsentFromNext:
+            ugcControls.hiddenCreatorAbsentFromNext ?? null,
+          reportId: ugcControls.reportId ?? null,
+          status: ugcControls.status,
+        }
+      : null,
     warnings: uniqueWarnings,
   };
 }
@@ -298,6 +331,10 @@ function printProductReadySmokeReport(report, config) {
     `AI readiness: ${report.readiness?.status ?? 'unavailable'}; upload provider: ${report.readiness?.uploadProvider ?? 'unavailable'}.`,
   );
 
+  if (report.ugcControls) {
+    console.log(`UGC controls: ${report.ugcControls.status}.`);
+  }
+
   if (report.blockers.length > 0) {
     console.log(`Blockers: ${report.blockers.join(', ')}`);
   }
@@ -324,6 +361,148 @@ async function request(fetchImpl, url, options = {}) {
       status: 0,
     };
   }
+}
+
+export async function exerciseUgcControls(
+  fetchImpl,
+  config,
+  runtimeConfigResult,
+) {
+  if (!statusOk(runtimeConfigResult)) {
+    return failedUgcControls(['ugc_controls_runtime_config_unavailable']);
+  }
+
+  const runtimeConfig = runtimeConfigResult.body;
+
+  if (!runtimeConfig?.features?.reportingEnabled) {
+    return failedUgcControls(['ugc_controls_reporting_disabled']);
+  }
+
+  const reportReason = runtimeConfig?.moderation?.reportReasons?.[0];
+
+  if (!reportReason) {
+    return failedUgcControls(['ugc_controls_report_reason_missing']);
+  }
+
+  const session = await request(fetchImpl, `${config.apiBaseUrl}/v1/session`, {
+    method: 'POST',
+  });
+
+  const token = session.body?.token;
+
+  if (!statusOk(session) || typeof token !== 'string') {
+    return failedUgcControls(['ugc_controls_session_create_failed']);
+  }
+
+  const sessionHeaders = {
+    Authorization: `Bearer ${token}`,
+  };
+  const feed = await request(fetchImpl, `${config.apiBaseUrl}/v1/feed`, {
+    headers: sessionHeaders,
+  });
+  const firstItem = feed.body?.items?.[0] ?? null;
+
+  if (!statusOk(feed) || !firstItem) {
+    return failedUgcControls(['ugc_controls_feed_item_unavailable']);
+  }
+
+  const videoAssetId = firstItem.id;
+  const creatorId = firstItem.creator?.id;
+
+  if (!videoAssetId || !creatorId) {
+    return failedUgcControls(['ugc_controls_feed_item_invalid']);
+  }
+
+  const report = await request(fetchImpl, `${config.apiBaseUrl}/v1/reports`, {
+    body: JSON.stringify({
+      details: 'Product-ready smoke UGC controls probe.',
+      reason: reportReason,
+      videoAssetId,
+    }),
+    headers: {
+      ...sessionHeaders,
+      'Content-Type': 'application/json',
+    },
+    method: 'POST',
+  });
+
+  const reportId = report.body?.id;
+
+  if (!statusOk(report) || typeof reportId !== 'string') {
+    return failedUgcControls(['ugc_controls_report_submit_failed'], {
+      creatorId,
+    });
+  }
+
+  const hide = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/feed/creators/${encodeURIComponent(creatorId)}/hide`,
+    {
+      headers: sessionHeaders,
+      method: 'POST',
+    },
+  );
+
+  if (!statusOk(hide) || hide.body?.hidden !== true) {
+    return failedUgcControls(['ugc_controls_creator_hide_failed'], {
+      creatorId,
+      reportId,
+    });
+  }
+
+  const [feedAfterHide, nextAfterHide] = await Promise.all([
+    request(fetchImpl, `${config.apiBaseUrl}/v1/feed`, {
+      headers: sessionHeaders,
+    }),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/feed/next`, {
+      headers: sessionHeaders,
+    }),
+  ]);
+
+  if (!statusOk(feedAfterHide) || !statusOk(nextAfterHide)) {
+    return failedUgcControls(['ugc_controls_creator_hide_verify_failed'], {
+      creatorId,
+      reportId,
+    });
+  }
+
+  const hiddenCreatorAbsentFromFeed = !containsCreator(
+    feedAfterHide.body?.items,
+    creatorId,
+  );
+  const hiddenCreatorAbsentFromNext =
+    nextAfterHide.body?.item?.creator?.id !== creatorId;
+
+  if (!hiddenCreatorAbsentFromFeed || !hiddenCreatorAbsentFromNext) {
+    return failedUgcControls(['ugc_controls_hidden_creator_still_visible'], {
+      creatorId,
+      hiddenCreatorAbsentFromFeed,
+      hiddenCreatorAbsentFromNext,
+      reportId,
+    });
+  }
+
+  return {
+    creatorId,
+    hiddenCreatorAbsentFromFeed,
+    hiddenCreatorAbsentFromNext,
+    reportId,
+    status: 'passed',
+  };
+}
+
+function failedUgcControls(blockers, extras = {}) {
+  return {
+    ...extras,
+    blockers,
+    status: 'failed',
+  };
+}
+
+function containsCreator(items, creatorId) {
+  return Array.isArray(items)
+    ? items.some((item) => item?.creator?.id === creatorId)
+    : false;
 }
 
 function parseBody(text) {
@@ -381,10 +560,13 @@ async function loadLocalVpsEnv() {
 
 function printHelp() {
   console.log(`Usage:
-  pnpm smoke:product-ready [-- --allow-blocked] [-- --json]
+  pnpm smoke:product-ready [-- --allow-blocked] [-- --json] [-- --exercise-ugc-controls]
 
 Options:
   --allow-blocked  Print the report and exit 0 even when product-ready gates are blocked.
+  --exercise-ugc-controls
+                   Create a smoke session, submit one report, hide that creator,
+                   and verify the creator disappears for that viewer.
   --json           Print the report as JSON.
 
 Environment:

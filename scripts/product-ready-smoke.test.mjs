@@ -2,16 +2,23 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildProductReadySmokeReport,
+  exerciseUgcControls,
   parseProductReadySmokeArgs,
   resolveProductReadySmokeConfig,
 } from './product-ready-smoke.mjs';
 
 describe('product-ready smoke helpers', () => {
-  it('parses allow-blocked and json flags', () => {
+  it('parses allow-blocked, json, and UGC control flags', () => {
     expect(
-      parseProductReadySmokeArgs(['--', '--allow-blocked', '--json']),
+      parseProductReadySmokeArgs([
+        '--',
+        '--allow-blocked',
+        '--json',
+        '--exercise-ugc-controls',
+      ]),
     ).toEqual({
       allowBlocked: true,
+      exerciseUgcControls: true,
       json: true,
     });
   });
@@ -95,6 +102,151 @@ describe('product-ready smoke helpers', () => {
     expect(report.blockers).toEqual([]);
     expect(report.warnings).toEqual([]);
   });
+
+  it('blocks when the opt-in UGC controls probe fails', () => {
+    const report = buildProductReadySmokeReport({
+      ...createSnapshot({
+        liveInventoryCount: 120,
+        readinessStatus: 'ready',
+        totalRuns: 120,
+        uploadProvider: 'mux',
+      }),
+      ugcControls: {
+        blockers: ['ugc_controls_report_submit_failed'],
+        status: 'failed',
+      },
+    });
+
+    expect(report.status).toBe('blocked');
+    expect(report.blockers).toEqual(['ugc_controls_report_submit_failed']);
+    expect(report.ugcControls).toMatchObject({
+      status: 'failed',
+    });
+  });
+
+  it('exercises report and hide controls with an isolated smoke session', async () => {
+    const calls = [];
+    let feedCalls = 0;
+
+    const result = await exerciseUgcControls(
+      async (url, options = {}) => {
+        calls.push({
+          body: options.body,
+          headers: options.headers ?? {},
+          method: options.method ?? 'GET',
+          url: String(url),
+        });
+
+        if (url.endsWith('/v1/session')) {
+          return jsonResponse(201, {
+            session: {
+              createdAt: new Date(0).toISOString(),
+              expiresAt: null,
+              id: '11111111-1111-4111-8111-111111111111',
+              user: null,
+            },
+            token: 'a'.repeat(64),
+          });
+        }
+
+        if (url.endsWith('/v1/feed')) {
+          feedCalls += 1;
+
+          return jsonResponse(200, {
+            emptyReason: feedCalls === 1 ? null : 'inventory_empty',
+            items:
+              feedCalls === 1
+                ? [
+                    {
+                      caption: null,
+                      creator: {
+                        displayName: 'Seed',
+                        id: '22222222-2222-4222-8222-222222222222',
+                      },
+                      durationSeconds: 1,
+                      id: '33333333-3333-4333-8333-333333333333',
+                      playbackId: 'playback-id',
+                      playbackUrl: 'https://stream.example.test/video.m3u8',
+                      posterUrl: null,
+                      publishedAt: new Date(0).toISOString(),
+                    },
+                  ]
+                : [],
+          });
+        }
+
+        if (url.endsWith('/v1/reports')) {
+          return jsonResponse(201, {
+            createdAt: new Date(0).toISOString(),
+            id: '44444444-4444-4444-8444-444444444444',
+            reason: 'spam',
+            status: 'open',
+            videoAssetId: '33333333-3333-4333-8333-333333333333',
+          });
+        }
+
+        if (
+          url.endsWith(
+            '/v1/feed/creators/22222222-2222-4222-8222-222222222222/hide',
+          )
+        ) {
+          return jsonResponse(200, {
+            creatorId: '22222222-2222-4222-8222-222222222222',
+            hidden: true,
+          });
+        }
+
+        if (url.endsWith('/v1/feed/next')) {
+          return jsonResponse(200, {
+            emptyReason: 'inventory_empty',
+            item: null,
+          });
+        }
+
+        return jsonResponse(404, {
+          error: 'not found',
+        });
+      },
+      {
+        apiBaseUrl: 'https://api.example.test',
+      },
+      {
+        body: {
+          features: {
+            reportingEnabled: true,
+          },
+          moderation: {
+            reportReasons: ['spam'],
+          },
+        },
+        status: 200,
+      },
+    );
+
+    expect(result).toEqual({
+      creatorId: '22222222-2222-4222-8222-222222222222',
+      hiddenCreatorAbsentFromFeed: true,
+      hiddenCreatorAbsentFromNext: true,
+      reportId: '44444444-4444-4444-8444-444444444444',
+      status: 'passed',
+    });
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST https://api.example.test/v1/session',
+      'GET https://api.example.test/v1/feed',
+      'POST https://api.example.test/v1/reports',
+      'POST https://api.example.test/v1/feed/creators/22222222-2222-4222-8222-222222222222/hide',
+      'GET https://api.example.test/v1/feed',
+      'GET https://api.example.test/v1/feed/next',
+    ]);
+    expect(calls[2].headers).toMatchObject({
+      Authorization: `Bearer ${'a'.repeat(64)}`,
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(calls[2].body)).toMatchObject({
+      reason: 'spam',
+      videoAssetId: '33333333-3333-4333-8333-333333333333',
+    });
+  });
 });
 
 function createSnapshot({
@@ -156,4 +308,13 @@ function createSnapshot({
       status: 200,
     },
   };
+}
+
+function jsonResponse(status, body) {
+  return new Response(JSON.stringify(body), {
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    status,
+  });
 }
