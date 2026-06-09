@@ -310,6 +310,33 @@ describe('createFeedService', () => {
     await service.close();
   });
 
+  it('reports full live inventory count independently from the bounded feed sample', async () => {
+    const sampleRows = createLiveInventory(12).map((item) => ({
+      creator_device_session_id: item.creator.id,
+      id: item.id,
+      local_object_key: null,
+      mux_playback_id: item.playbackId,
+      duration_seconds: item.durationSeconds,
+      published_at: item.publishedAt,
+    }));
+    const query = vi.fn(async (statement: string) => {
+      if (statement.includes('count(*)::text as count')) {
+        return { rows: [{ count: '40' }] };
+      }
+
+      return { rows: sampleRows };
+    });
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toHaveLength(12);
+    await expect(service.getLiveInventoryCount()).resolves.toBe(40);
+
+    await service.close();
+  });
+
   it('serves configured seeds to the feed when live inventory is temporarily unavailable', async () => {
     const query = vi
       .fn()

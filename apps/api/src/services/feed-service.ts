@@ -38,6 +38,7 @@ type FeedServiceOptions = {
   cache?: FeedCacheAdapter;
   hiddenCreators?: FeedHiddenCreatorStore;
   loadDatabaseInventory?: () => Promise<FeedItem[]>;
+  countDatabaseInventory?: () => Promise<number>;
   loadFocusedUpload?: (params: FocusedUploadLookup) => Promise<FeedItem | null>;
 };
 
@@ -58,6 +59,7 @@ type FocusedUploadLookup = {
 
 type DatabaseInventoryLoader = {
   close(): Promise<void>;
+  count(): Promise<number>;
   load(): Promise<FeedItem[]>;
   loadFocusedUpload(params: FocusedUploadLookup): Promise<FeedItem | null>;
 };
@@ -83,6 +85,7 @@ export interface FeedService {
     sessionId: string,
     options?: FeedListOptions,
   ): Promise<FeedListResponse>;
+  getLiveInventoryCount(): Promise<number>;
   getLiveInventory(): Promise<FeedItem[]>;
   getNext(sessionId: string): Promise<FeedResponse>;
   hideCreator(viewerSessionId: string, creatorId: string): Promise<void>;
@@ -112,12 +115,16 @@ export function createFeedService(
     (options.database
       ? createPostgresHiddenCreatorStore(env, options.database)
       : createInMemoryHiddenCreatorStore());
+  const loadDatabaseInventory = options.loadDatabaseInventory;
   const databaseInventoryLoader: DatabaseInventoryLoader =
-    options.loadDatabaseInventory === undefined
+    loadDatabaseInventory === undefined
       ? createDatabaseInventoryLoader(env, now, options.database)
       : {
           close: async () => undefined,
-          load: options.loadDatabaseInventory,
+          count:
+            options.countDatabaseInventory ??
+            (async () => (await loadDatabaseInventory()).length),
+          load: loadDatabaseInventory,
           loadFocusedUpload: options.loadFocusedUpload ?? (async () => null),
         };
 
@@ -165,6 +172,9 @@ export function createFeedService(
     },
     async getLiveInventory() {
       return await databaseInventoryLoader.load();
+    },
+    async getLiveInventoryCount() {
+      return await databaseInventoryLoader.count();
     },
     async getInventory() {
       const cachedPool = await cache.getPool();
@@ -388,6 +398,34 @@ function createDatabaseInventoryLoader(
       } catch {
         nextRetryAt = Date.now() + FEED_DATABASE_RETRY_MS;
         return [];
+      }
+    },
+    async count() {
+      if (!executor) {
+        return 0;
+      }
+
+      try {
+        const result = await executor.query<{ count: string }>(
+          `
+            select count(*)::text as count
+            from video_asset va
+            inner join upload_intent ui on ui.id = va.upload_intent_id
+            inner join video_visibility vv on vv.video_asset_id = va.id
+            where va.status = 'ready'
+              and vv.state = 'eligible'
+              and (va.mux_playback_id is not null or ui.local_object_key is not null)
+          `,
+        );
+        const count = Number(result.rows[0]?.count ?? '0');
+
+        if (Number.isFinite(count) && count > 0) {
+          return count;
+        }
+
+        return createSeedInventory(env, now).length;
+      } catch {
+        return 0;
       }
     },
     async loadFocusedUpload(params: FocusedUploadLookup) {

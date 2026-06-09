@@ -37,13 +37,14 @@ export async function registerModerationRoutes(app: FastifyInstance) {
       return reply;
     }
 
-    const [liveInventory, queue] = await Promise.all([
+    const [liveInventoryCount, liveInventory, queue] = await Promise.all([
+      app.services.feed.getLiveInventoryCount(),
       app.services.feed.getLiveInventory(),
       app.services.uploads.listModerationQueue({ limit: 100 }),
     ]);
 
     return {
-      liveInventoryCount: liveInventory.length,
+      liveInventoryCount,
       liveInventory: liveInventory.map((item) => ({
         id: item.id,
         playbackId: item.playbackId,

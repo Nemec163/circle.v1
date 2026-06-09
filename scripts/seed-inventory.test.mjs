@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildDirectUploadHeaders,
+  buildReviewedSeedUploadCreateRequest,
   buildSeedInventoryPlan,
   inferVideoContentType,
   isSupportedSeedClipFile,
@@ -13,6 +14,7 @@ describe('seed inventory helpers', () => {
   it('parses the seed directory, target, and publish-reviewed flag', () => {
     expect(
       parseSeedInventoryArgs([
+        '--',
         '--dir',
         'seed-clips',
         '--target=50',
@@ -22,6 +24,21 @@ describe('seed inventory helpers', () => {
       publishReviewed: true,
       seedDir: 'seed-clips',
       target: 50,
+    });
+  });
+
+  it('builds a reviewed seed upload request with preflight frames', () => {
+    expect(buildReviewedSeedUploadCreateRequest()).toEqual({
+      preflight: {
+        durationSeconds: 2,
+        frames: [
+          {
+            imageBase64: expect.any(String),
+            mimeType: 'image/png',
+            requestedTimeSeconds: 0,
+          },
+        ],
+      },
     });
   });
 

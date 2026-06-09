@@ -10,6 +10,8 @@ const DEFAULT_POLL_MS = 2_000;
 const DEFAULT_WAIT_MS = 180_000;
 const ENV_FILE_NAME = '.env.vps.dev';
 const supportedClipExtensions = new Set(['.m4v', '.mov', '.mp4', '.webm']);
+const REVIEWED_SEED_PREFLIGHT_IMAGE_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 
 export function parseSeedInventoryArgs(argv) {
   const args = {
@@ -24,6 +26,10 @@ export function parseSeedInventoryArgs(argv) {
 
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
+
+    if (arg === '--') {
+      continue;
+    }
 
     if (arg === '--help' || arg === '-h') {
       return {
@@ -227,6 +233,21 @@ export function inferVideoContentType(filePath) {
   }
 }
 
+export function buildReviewedSeedUploadCreateRequest() {
+  return {
+    preflight: {
+      durationSeconds: 2,
+      frames: [
+        {
+          imageBase64: REVIEWED_SEED_PREFLIGHT_IMAGE_BASE64,
+          mimeType: 'image/png',
+          requestedTimeSeconds: 0,
+        },
+      ],
+    },
+  };
+}
+
 export async function runSeedInventory(config, deps = {}) {
   const fetchImpl = deps.fetchImpl ?? fetch;
   const sleepImpl = deps.sleepImpl ?? sleep;
@@ -312,7 +333,7 @@ async function uploadSeedClip({
   const fileName = path.basename(filePath);
   console.log(`Creating upload intent for ${fileName}...`);
   const intent = await requestJson(fetchImpl, {
-    body: {},
+    body: buildReviewedSeedUploadCreateRequest(),
     headers: bearerHeaders(sessionToken),
     method: 'POST',
     url: `${config.apiBaseUrl}/v1/uploads`,
