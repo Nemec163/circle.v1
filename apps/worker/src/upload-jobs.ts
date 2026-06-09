@@ -63,6 +63,12 @@ type ProcessorOptions = {
   ) => Promise<void>;
 };
 
+type HardDeleteSoftDeletedUploadResult = {
+  uploadIntentsDeleted: number;
+  videoAssetsDeleted: number;
+  videoVisibilitiesDeleted: number;
+};
+
 type ReconciliationResult = {
   followUpDelayMs?: number;
   outcome:
@@ -399,6 +405,88 @@ export async function cleanupStaleUploadLifecycle(
       uploadId: data.uploadId,
     };
   });
+}
+
+export async function hardDeleteSoftDeletedUploadLifecycle(
+  env: Pick<
+    WorkerEnv,
+    'WORKER_HARD_DELETE_RETENTION_DAYS' | 'WORKER_RETENTION_CLEANUP_LIMIT'
+  >,
+  pool: Pool,
+  options: Pick<ProcessorOptions, 'now'> = {},
+): Promise<HardDeleteSoftDeletedUploadResult> {
+  const now = options.now ?? (() => new Date());
+  const cutoff = new Date(
+    now().getTime() -
+      normalizeRetentionDays(env.WORKER_HARD_DELETE_RETENTION_DAYS) *
+        24 *
+        60 *
+        60 *
+        1_000,
+  ).toISOString();
+  const limit = normalizeRetentionLimit(env.WORKER_RETENTION_CLEANUP_LIMIT);
+  const client = await pool.connect();
+
+  try {
+    const result = await client.query<{
+      upload_intents_deleted: number;
+      video_assets_deleted: number;
+      video_visibilities_deleted: number;
+    }>(
+      `
+        with candidates as (
+          select
+            va.id as video_asset_id,
+            va.upload_intent_id
+          from video_asset va
+          left join video_visibility vv on vv.video_asset_id = va.id
+          where va.status = 'deleted'
+            and (
+              vv.video_asset_id is null
+              or vv.state = 'deleted'
+            )
+            and greatest(
+              va.updated_at,
+              coalesce(vv.updated_at, va.updated_at)
+            ) < $1::timestamptz
+          order by va.updated_at asc, va.id asc
+          limit $2
+        ),
+        deleted_visibility as (
+          delete from video_visibility vv
+          using candidates c
+          where vv.video_asset_id = c.video_asset_id
+          returning 1
+        ),
+        deleted_assets as (
+          delete from video_asset va
+          using candidates c
+          where va.id = c.video_asset_id
+          returning va.upload_intent_id
+        ),
+        deleted_uploads as (
+          delete from upload_intent ui
+          using candidates c
+          where ui.id = c.upload_intent_id
+          returning 1
+        )
+        select
+          (select count(*) from deleted_uploads)::int as upload_intents_deleted,
+          (select count(*) from deleted_assets)::int as video_assets_deleted,
+          (select count(*) from deleted_visibility)::int as video_visibilities_deleted
+      `,
+      [cutoff, limit],
+    );
+    const row = result.rows[0];
+
+    return {
+      uploadIntentsDeleted: row?.upload_intents_deleted ?? 0,
+      videoAssetsDeleted: row?.video_assets_deleted ?? 0,
+      videoVisibilitiesDeleted: row?.video_visibilities_deleted ?? 0,
+    };
+  } finally {
+    client.release();
+  }
 }
 
 async function resolveImmediateUploadOutcome(
@@ -1004,6 +1092,22 @@ function getRetentionDelayMs(
   }
 
   return Math.max(deadlineMs - now().getTime(), 0) + 5_000;
+}
+
+function normalizeRetentionDays(value: number) {
+  if (!Number.isFinite(value) || value < 0) {
+    return 30;
+  }
+
+  return value;
+}
+
+function normalizeRetentionLimit(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return 500;
+  }
+
+  return Math.max(1, Math.floor(value));
 }
 
 function parseTimestamp(value: string | null) {

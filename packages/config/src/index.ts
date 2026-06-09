@@ -158,6 +158,7 @@ export const workerEnvSchema = z
     WORKER_MODERATION_TRANSCRIPTION_COST_ESTIMATE_USD: numberish(0.003),
     WORKER_RETENTION_CLEANUP_INTERVAL_MS: numberish(6 * 60 * 60 * 1_000),
     WORKER_RETENTION_CLEANUP_LIMIT: numberish(500),
+    WORKER_HARD_DELETE_RETENTION_DAYS: numberish(30),
     WORKER_RECOVERY_SCAN_LIMIT: numberish(250),
     RUNTIME_MODERATION_ENABLED: booleanish(true),
     RUNTIME_MODERATION_PREFLIGHT_ENABLED: booleanish(true),
@@ -313,7 +314,6 @@ function getConfiguredRedisUrl(value: string | undefined) {
 
 export const queueNames = {
   deadLetter: 'dead-letter',
-  feedRefill: 'feed-refill',
   uploadReconciliation: 'upload-reconciliation',
   staleUploadCleanup: 'stale-upload-cleanup',
   moderationEnrichment: 'moderation-enrichment',

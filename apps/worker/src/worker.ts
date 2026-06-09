@@ -16,6 +16,7 @@ import {
 
 import {
   cleanupStaleUploadLifecycle,
+  hardDeleteSoftDeletedUploadLifecycle,
   reconcileUploadLifecycle,
   uploadLifecyclePolicy,
 } from './upload-jobs.js';
@@ -26,6 +27,7 @@ import {
 
 const IMMEDIATE_RECOVERY_DELAY_MS = 10_000;
 const RECOVERY_SCAN_INTERVAL_MS = 5 * 60 * 1_000;
+const MAX_RECOVERY_SCAN_BATCHES = 20;
 const FEED_POOL_KEY = 'feed_pool:default';
 
 type UploadRecoveryRow = {
@@ -63,10 +65,10 @@ type UploadRecoveryRow = {
 type QueueWorkers = {
   connection: ReturnType<typeof createRedisConnection>;
   pool: Pool;
-  feedRefill: Worker;
   moderationEnrichment: Worker;
   moderationQueue: Queue;
   reconciliationQueue: Queue;
+  retentionCleanupTimer: NodeJS.Timeout;
   recoveryScanTimer: NodeJS.Timeout;
   staleUploadCleanupQueue: Queue;
   uploadReconciliation: Worker;
@@ -105,6 +107,10 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
         pool,
         reconciliationQueue,
         staleUploadCleanupQueue,
+        {
+          batchLimit: env.WORKER_RECOVERY_SCAN_LIMIT,
+          maxBatches: MAX_RECOVERY_SCAN_BATCHES,
+        },
       ),
       enqueueOutstandingModerationEnrichment(pool, moderationQueue),
     ]).catch((error) =>
@@ -116,15 +122,20 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
     RECOVERY_SCAN_INTERVAL_MS,
   );
   recoveryScanTimer.unref?.();
+  const runRetentionCleanup = () =>
+    hardDeleteSoftDeletedUploadLifecycle(env, pool).catch((error) =>
+      console.warn('Could not hard-delete soft-deleted upload rows.', error),
+    );
+  void runRetentionCleanup();
+  const retentionCleanupTimer = setInterval(
+    () => void runRetentionCleanup(),
+    env.WORKER_RETENTION_CLEANUP_INTERVAL_MS,
+  );
+  retentionCleanupTimer.unref?.();
 
   return {
     connection,
     pool,
-    feedRefill: new Worker(
-      queueNames.feedRefill,
-      async (job) => noOpProcessor(job.name, job.id),
-      { connection },
-    ),
     moderationEnrichment: new Worker(
       queueNames.moderationEnrichment,
       async (job) => {
@@ -148,6 +159,7 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
     ),
     moderationQueue,
     reconciliationQueue,
+    retentionCleanupTimer,
     recoveryScanTimer,
     staleUploadCleanupQueue,
     uploadReconciliation: new Worker(
@@ -193,9 +205,9 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
 
 export async function closeQueueWorkers(workers: QueueWorkers) {
   clearInterval(workers.recoveryScanTimer);
+  clearInterval(workers.retentionCleanupTimer);
 
   const closeResults = await Promise.allSettled([
-    workers.feedRefill.close(),
     workers.moderationEnrichment.close(),
     workers.moderationQueue.close(),
     workers.uploadReconciliation.close(),
@@ -331,75 +343,117 @@ export async function enqueueOutstandingUploadRecovery(
   pool: Pool,
   reconciliationQueue: Queue,
   staleUploadCleanupQueue: Queue,
-  now: () => Date = () => new Date(),
+  nowOrOptions:
+    | (() => Date)
+    | {
+        batchLimit?: number;
+        maxBatches?: number;
+        now?: () => Date;
+      } = {},
 ) {
+  const options =
+    typeof nowOrOptions === 'function' ? { now: nowOrOptions } : nowOrOptions;
+  const now = options.now ?? (() => new Date());
+  const batchLimit = normalizePositiveInteger(options.batchLimit, 250);
+  const maxBatches = normalizePositiveInteger(
+    options.maxBatches,
+    MAX_RECOVERY_SCAN_BATCHES,
+  );
   const client = await pool.connect();
+  let cursorUpdatedAt: string | null = null;
+  let cursorUploadId: string | null = null;
+  let batchesScanned = 0;
 
   try {
-    const result = await client.query<UploadRecoveryRow>(
-      `
-        select
-          ui.id as upload_id,
-          ui.status as upload_status,
-          ui.client_completed_at,
-          ui.expires_at,
-          ui.updated_at as upload_updated_at,
-          va.status as asset_status,
-          va.ready_at,
-          vv.state as visibility_state,
-          vv.updated_at as visibility_updated_at
-        from upload_intent ui
-        inner join video_asset va on va.upload_intent_id = ui.id
-        left join video_visibility vv on vv.video_asset_id = va.id
-        where va.status <> 'deleted'
-          and (
-            ui.status in ('created', 'uploading', 'client_complete', 'processing')
-            or ui.status in ('failed', 'expired')
-            or (
-              ui.status = 'ready'
-              and coalesce(vv.state, 'shadow') <> 'eligible'
+    while (batchesScanned < maxBatches) {
+      const result: { rows: UploadRecoveryRow[] } =
+        await client.query<UploadRecoveryRow>(
+          `
+          select
+            ui.id as upload_id,
+            ui.status as upload_status,
+            ui.client_completed_at,
+            ui.expires_at,
+            ui.updated_at as upload_updated_at,
+            va.status as asset_status,
+            va.ready_at,
+            vv.state as visibility_state,
+            vv.updated_at as visibility_updated_at
+          from upload_intent ui
+          inner join video_asset va on va.upload_intent_id = ui.id
+          left join video_visibility vv on vv.video_asset_id = va.id
+          where va.status <> 'deleted'
+            and (
+              ui.status in ('created', 'uploading', 'client_complete', 'processing')
+              or ui.status in ('failed', 'expired')
+              or (
+                ui.status = 'ready'
+                and coalesce(vv.state, 'shadow') <> 'eligible'
+              )
             )
-          )
-      `,
-    );
-
-    for (const row of result.rows) {
-      if (requiresReconciliation(row)) {
-        await reconciliationQueue.add(
-          uploadLifecycleJobNames.reconcile,
-          { uploadId: row.upload_id },
-          buildRecoveryJobOptions(
-            getRecoveryReconciliationDelayMs(row, now),
-            5,
-            buildBootstrapJobId(
-              uploadLifecycleJobNames.reconcile,
-              row.upload_id,
-              row.upload_status === 'created' ||
-                row.upload_status === 'uploading'
-                ? 'grant-expiry'
-                : 'processing-bootstrap',
-            ),
-          ),
+            and (
+              $2::timestamptz is null
+              or (ui.updated_at, ui.id) > ($2::timestamptz, $3::uuid)
+            )
+          order by ui.updated_at asc, ui.id asc
+          limit $1
+        `,
+          [batchLimit, cursorUpdatedAt, cursorUploadId],
         );
+      batchesScanned += 1;
+
+      for (const row of result.rows) {
+        if (requiresReconciliation(row)) {
+          await reconciliationQueue.add(
+            uploadLifecycleJobNames.reconcile,
+            { uploadId: row.upload_id },
+            buildRecoveryJobOptions(
+              getRecoveryReconciliationDelayMs(row, now),
+              5,
+              buildBootstrapJobId(
+                uploadLifecycleJobNames.reconcile,
+                row.upload_id,
+                row.upload_status === 'created' ||
+                  row.upload_status === 'uploading'
+                  ? 'grant-expiry'
+                  : 'processing-bootstrap',
+              ),
+            ),
+          );
+        }
+
+        const cleanupDelayMs = getRecoveryCleanupDelayMs(row, now);
+
+        if (cleanupDelayMs !== null) {
+          await staleUploadCleanupQueue.add(
+            uploadLifecycleJobNames.cleanup,
+            { uploadId: row.upload_id },
+            buildRecoveryJobOptions(
+              cleanupDelayMs,
+              3,
+              buildBootstrapJobId(
+                uploadLifecycleJobNames.cleanup,
+                row.upload_id,
+                getBootstrapCleanupLane(row),
+              ),
+            ),
+          );
+        }
       }
 
-      const cleanupDelayMs = getRecoveryCleanupDelayMs(row, now);
-
-      if (cleanupDelayMs !== null) {
-        await staleUploadCleanupQueue.add(
-          uploadLifecycleJobNames.cleanup,
-          { uploadId: row.upload_id },
-          buildRecoveryJobOptions(
-            cleanupDelayMs,
-            3,
-            buildBootstrapJobId(
-              uploadLifecycleJobNames.cleanup,
-              row.upload_id,
-              getBootstrapCleanupLane(row),
-            ),
-          ),
-        );
+      if (result.rows.length < batchLimit) {
+        break;
       }
+
+      const lastRow: UploadRecoveryRow | undefined =
+        result.rows[result.rows.length - 1];
+
+      if (!lastRow) {
+        break;
+      }
+
+      cursorUpdatedAt = lastRow.upload_updated_at;
+      cursorUploadId = lastRow.upload_id;
     }
   } catch (error) {
     console.warn(
@@ -634,6 +688,14 @@ function normalizeJobTimeoutMs(value: number) {
   }
 
   return Math.max(1, Math.round(value));
+}
+
+function normalizePositiveInteger(value: number | undefined, fallback: number) {
+  if (value === undefined || !Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+
+  return Math.max(1, Math.floor(value));
 }
 
 export const uploadWorkerTestHelpers = {

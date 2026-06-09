@@ -5,6 +5,7 @@ import { loadApiEnv } from '@circle/config';
 
 import {
   cleanupStaleUploadLifecycle,
+  hardDeleteSoftDeletedUploadLifecycle,
   reconcileUploadLifecycle,
   uploadJobTestHelpers,
 } from './upload-jobs.js';
@@ -463,6 +464,74 @@ describe('upload lifecycle workers', () => {
     expect(scheduleCleanup).not.toHaveBeenCalled();
     expect(db.row.asset_status).toBe('ready');
     expect(db.row.visibility_state).toBe('eligible');
+  });
+
+  it('hard-deletes only soft-deleted uploads older than the retention window', async () => {
+    const query = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          upload_intents_deleted: 2,
+          video_assets_deleted: 2,
+          video_visibilities_deleted: 2,
+        },
+      ],
+    } as never);
+    const pool = createPool(query);
+
+    const result = await hardDeleteSoftDeletedUploadLifecycle(
+      {
+        WORKER_HARD_DELETE_RETENTION_DAYS: 30,
+        WORKER_RETENTION_CLEANUP_LIMIT: 2,
+      },
+      pool,
+      {
+        now: () => new Date('2026-04-30T12:00:00.000Z'),
+      },
+    );
+
+    expect(result).toEqual({
+      uploadIntentsDeleted: 2,
+      videoAssetsDeleted: 2,
+      videoVisibilitiesDeleted: 2,
+    });
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0]?.[1]).toEqual(['2026-03-31T12:00:00.000Z', 2]);
+
+    const sql = query.mock.calls[0]?.[0] as string;
+    expect(sql).toContain("where va.status = 'deleted'");
+    expect(sql).toContain("or vv.state = 'deleted'");
+    expect(sql).toContain(') < $1::timestamptz');
+    expect(sql).toContain('limit $2');
+  });
+
+  it('hard-delete retention preserves moderation audit logs', async () => {
+    const query = vi.fn().mockResolvedValueOnce({
+      rows: [
+        {
+          upload_intents_deleted: 1,
+          video_assets_deleted: 1,
+          video_visibilities_deleted: 1,
+        },
+      ],
+    } as never);
+    const pool = createPool(query);
+
+    await hardDeleteSoftDeletedUploadLifecycle(
+      {
+        WORKER_HARD_DELETE_RETENTION_DAYS: 30,
+        WORKER_RETENTION_CLEANUP_LIMIT: 500,
+      },
+      pool,
+      {
+        now: () => new Date('2026-04-30T12:00:00.000Z'),
+      },
+    );
+
+    const sql = query.mock.calls[0]?.[0] as string;
+    expect(sql).toContain('delete from video_visibility');
+    expect(sql).toContain('delete from video_asset');
+    expect(sql).toContain('delete from upload_intent');
+    expect(sql).not.toContain('moderation_audit_log');
   });
 });
 

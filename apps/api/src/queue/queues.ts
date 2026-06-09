@@ -6,7 +6,6 @@ import { createRedisConnection } from './connection.js';
 
 type AppQueues = {
   connection: unknown;
-  feedRefill: Queue;
   uploadReconciliation: Queue;
   staleUploadCleanup: Queue;
   moderationEnrichment: Queue;
@@ -17,7 +16,6 @@ export function createQueues(redisUrl: string): AppQueues {
 
   return {
     connection,
-    feedRefill: new Queue(queueNames.feedRefill, { connection }),
     uploadReconciliation: new Queue(queueNames.uploadReconciliation, {
       connection,
     }),

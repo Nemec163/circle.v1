@@ -972,7 +972,6 @@ Rules:
 Use BullMQ only for jobs that genuinely need retry semantics:
 
 - asset readiness post-processing
-- feed pool refill
 - push fan-out
 - analytics aggregation
 - stale upload cleanup

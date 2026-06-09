@@ -57,7 +57,6 @@ export function createBullMqUploadLifecycleJobScheduler(
   return {
     async close() {
       await Promise.all([
-        queues.feedRefill.close(),
         queues.uploadReconciliation.close(),
         queues.staleUploadCleanup.close(),
         queues.moderationEnrichment.close(),

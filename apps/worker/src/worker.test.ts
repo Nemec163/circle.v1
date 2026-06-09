@@ -1,18 +1,101 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Queue } from 'bullmq';
 import type { Pool, PoolClient } from 'pg';
 
-import { loadWorkerEnv } from '@circle/config';
+const {
+  PoolMock,
+  QueueMock,
+  RedisMock,
+  WorkerMock,
+  queueInstances,
+  workerInstances,
+} = vi.hoisted(() => {
+  const queueInstances: Array<{
+    add: ReturnType<typeof vi.fn>;
+    close: ReturnType<typeof vi.fn>;
+    name: string;
+  }> = [];
+  const workerInstances: Array<{
+    close: ReturnType<typeof vi.fn>;
+    name: string;
+    processor: unknown;
+  }> = [];
+  const client = {
+    query: vi.fn().mockResolvedValue({ rows: [] }),
+    release: vi.fn(),
+  };
+  const pool = {
+    connect: vi.fn().mockResolvedValue(client),
+    end: vi.fn().mockResolvedValue(undefined),
+  };
+  const redis = {
+    del: vi.fn().mockResolvedValue(1),
+    disconnect: vi.fn(),
+    on: vi.fn(),
+    quit: vi.fn().mockResolvedValue('OK'),
+  };
+
+  return {
+    PoolMock: vi.fn(function () {
+      return pool;
+    }),
+    QueueMock: vi.fn(function (name: string) {
+      const instance = {
+        add: vi.fn().mockResolvedValue(undefined),
+        close: vi.fn().mockResolvedValue(undefined),
+        name,
+      };
+      queueInstances.push(instance);
+      return instance;
+    }),
+    RedisMock: vi.fn(function () {
+      return redis;
+    }),
+    WorkerMock: vi.fn(function (name: string, processor: unknown) {
+      const instance = {
+        close: vi.fn().mockResolvedValue(undefined),
+        name,
+        processor,
+      };
+      workerInstances.push(instance);
+      return instance;
+    }),
+    queueInstances,
+    workerInstances,
+  };
+});
+
+vi.mock('bullmq', () => ({
+  Queue: QueueMock,
+  Worker: WorkerMock,
+}));
+
+vi.mock('ioredis', () => ({
+  Redis: RedisMock,
+}));
+
+vi.mock('pg', () => ({
+  Pool: PoolMock,
+}));
+
+import { loadWorkerEnv, queueNames } from '@circle/config';
 
 import { runModerationEnrichment } from './moderation-jobs.js';
 import {
   closeQueueWorkers,
+  createQueueWorkers,
   enqueueOutstandingModerationEnrichment,
   enqueueOutstandingUploadRecovery,
   processModerationEnrichmentJob,
   registerWorkerShutdownHooks,
   uploadWorkerTestHelpers,
 } from './worker.js';
+
+afterEach(() => {
+  queueInstances.length = 0;
+  workerInstances.length = 0;
+  vi.clearAllMocks();
+});
 
 describe('worker recovery bootstrap', () => {
   it('rebuilds recovery jobs for active uploads from Postgres state', async () => {
@@ -143,6 +226,96 @@ describe('worker recovery bootstrap', () => {
     );
   });
 
+  it('drains recovery jobs across multiple stuck-upload batches', async () => {
+    const batches = [
+      [
+        createUploadRecoveryRow({
+          upload_id: '00000000-0000-4000-8000-000000000001',
+          upload_updated_at: '2026-04-09T13:00:00.000Z',
+        }),
+        createUploadRecoveryRow({
+          upload_id: '00000000-0000-4000-8000-000000000002',
+          upload_updated_at: '2026-04-09T13:01:00.000Z',
+        }),
+      ],
+      [
+        createUploadRecoveryRow({
+          upload_id: '00000000-0000-4000-8000-000000000003',
+          upload_updated_at: '2026-04-09T13:02:00.000Z',
+        }),
+        createUploadRecoveryRow({
+          upload_id: '00000000-0000-4000-8000-000000000004',
+          upload_updated_at: '2026-04-09T13:03:00.000Z',
+        }),
+      ],
+      [
+        createUploadRecoveryRow({
+          upload_id: '00000000-0000-4000-8000-000000000005',
+          upload_updated_at: '2026-04-09T13:04:00.000Z',
+        }),
+      ],
+    ];
+    const query = vi
+      .fn()
+      .mockResolvedValueOnce({ rows: batches[0] } as never)
+      .mockResolvedValueOnce({ rows: batches[1] } as never)
+      .mockResolvedValueOnce({ rows: batches[2] } as never);
+    const pool = createPool(query);
+    const reconciliationQueue = createQueueMock();
+    const cleanupQueue = createQueueMock();
+
+    await enqueueOutstandingUploadRecovery(
+      pool,
+      reconciliationQueue,
+      cleanupQueue,
+      {
+        batchLimit: 2,
+        maxBatches: 20,
+        now: () => new Date('2026-04-09T13:10:00.000Z'),
+      },
+    );
+
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(query.mock.calls[0]?.[1]).toEqual([2, null, null]);
+    expect(query.mock.calls[1]?.[1]).toEqual([
+      2,
+      '2026-04-09T13:01:00.000Z',
+      '00000000-0000-4000-8000-000000000002',
+    ]);
+    expect(query.mock.calls[2]?.[1]).toEqual([
+      2,
+      '2026-04-09T13:03:00.000Z',
+      '00000000-0000-4000-8000-000000000004',
+    ]);
+    expect(reconciliationQueue.add).toHaveBeenCalledTimes(5);
+    expect(cleanupQueue.add).toHaveBeenCalledTimes(5);
+  });
+
+  it('stops recovery scanning at the safety batch bound', async () => {
+    let recoveryQueryCall = 0;
+    const query = vi.fn(async () => ({
+      rows: buildFullRecoveryBatch(++recoveryQueryCall),
+    }));
+    const pool = createPool(query);
+    const reconciliationQueue = createQueueMock();
+    const cleanupQueue = createQueueMock();
+
+    await enqueueOutstandingUploadRecovery(
+      pool,
+      reconciliationQueue,
+      cleanupQueue,
+      {
+        batchLimit: 2,
+        maxBatches: 3,
+        now: () => new Date('2026-04-09T13:10:00.000Z'),
+      },
+    );
+
+    expect(query).toHaveBeenCalledTimes(3);
+    expect(reconciliationQueue.add).toHaveBeenCalledTimes(6);
+    expect(cleanupQueue.add).toHaveBeenCalledTimes(6);
+  });
+
   it('rebuilds moderation enrichment jobs for ready shadow uploads with missing transcript coverage', async () => {
     const query = vi.fn().mockResolvedValueOnce({
       rows: [
@@ -191,12 +364,47 @@ describe('worker recovery bootstrap', () => {
 });
 
 describe('worker lifecycle', () => {
+  it('boots only active worker queues without feed-refill', async () => {
+    const env = loadWorkerEnv({
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'silent',
+      REDIS_URL: 'redis://localhost:6379',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      WORKER_RETENTION_CLEANUP_INTERVAL_MS: '60000',
+    });
+
+    const workers = createQueueWorkers(env);
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(QueueMock).toHaveBeenCalledTimes(3);
+    expect(queueInstances.map((queue) => queue.name)).toEqual([
+      queueNames.uploadReconciliation,
+      queueNames.moderationEnrichment,
+      queueNames.staleUploadCleanup,
+    ]);
+    expect(WorkerMock).toHaveBeenCalledTimes(3);
+    expect(workerInstances.map((worker) => worker.name)).toEqual([
+      queueNames.moderationEnrichment,
+      queueNames.uploadReconciliation,
+      queueNames.staleUploadCleanup,
+    ]);
+    expect(queueInstances.map((queue) => queue.name)).not.toContain(
+      'feed-refill',
+    );
+    expect(workerInstances.map((worker) => worker.name)).not.toContain(
+      'feed-refill',
+    );
+    expect('feedRefill' in workers).toBe(false);
+
+    await closeQueueWorkers(workers);
+  });
+
   it('closes workers, queues, pool, and redis during graceful shutdown', async () => {
     const managedWorkers = createManagedWorkers();
 
     await closeQueueWorkers(managedWorkers);
 
-    expect(managedWorkers.feedRefill.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.moderationEnrichment.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.moderationQueue.close).toHaveBeenCalledTimes(1);
     expect(managedWorkers.uploadReconciliation.close).toHaveBeenCalledTimes(1);
@@ -308,6 +516,68 @@ function createQueueMock() {
   } as unknown as Queue;
 }
 
+function buildFullRecoveryBatch(callNumber: number) {
+  const firstId = (callNumber - 1) * 2 + 1;
+
+  return [
+    createUploadRecoveryRow({
+      upload_id: `00000000-0000-4000-8000-${String(firstId).padStart(12, '0')}`,
+      upload_updated_at: `2026-04-09T13:0${callNumber}:00.000Z`,
+    }),
+    createUploadRecoveryRow({
+      upload_id: `00000000-0000-4000-8000-${String(firstId + 1).padStart(12, '0')}`,
+      upload_updated_at: `2026-04-09T13:0${callNumber}:30.000Z`,
+    }),
+  ];
+}
+
+function createUploadRecoveryRow(
+  overrides: Partial<{
+    asset_status:
+      | 'created'
+      | 'uploading'
+      | 'processing'
+      | 'ready'
+      | 'failed'
+      | 'hidden'
+      | 'deleted';
+    client_completed_at: string | null;
+    expires_at: string | null;
+    ready_at: string | null;
+    upload_id: string;
+    upload_status:
+      | 'created'
+      | 'uploading'
+      | 'client_complete'
+      | 'processing'
+      | 'ready'
+      | 'failed'
+      | 'expired';
+    upload_updated_at: string;
+    visibility_state:
+      | 'shadow'
+      | 'eligible'
+      | 'hidden'
+      | 'banned'
+      | 'deleted'
+      | null;
+    visibility_updated_at: string | null;
+  }> = {},
+) {
+  return {
+    asset_status: 'created' as const,
+    client_completed_at: null,
+    expires_at: '2026-04-09T13:30:00.000Z',
+    ready_at: null,
+    upload_id: '00000000-0000-4000-8000-000000000000',
+    upload_status: 'created' as const,
+    upload_updated_at: '2026-04-09T13:00:00.000Z',
+    visibility_state: 'shadow' as const,
+    visibility_updated_at: '2026-04-09T13:00:00.000Z',
+    ...overrides,
+  };
+}
+
 function createManagedWorkers(
   overrides: {
     connection?: Partial<{
@@ -318,6 +588,8 @@ function createManagedWorkers(
 ) {
   const recoveryScanTimer = setInterval(() => undefined, 60_000);
   recoveryScanTimer.unref?.();
+  const retentionCleanupTimer = setInterval(() => undefined, 60_000);
+  retentionCleanupTimer.unref?.();
   const createClosable = () => ({
     close: vi.fn().mockResolvedValue(undefined),
   });
@@ -329,13 +601,13 @@ function createManagedWorkers(
 
   return {
     connection,
-    feedRefill: createClosable(),
     moderationEnrichment: createClosable(),
     pool: {
       end: vi.fn().mockResolvedValue(undefined),
     },
     moderationQueue: createClosable(),
     reconciliationQueue: createClosable(),
+    retentionCleanupTimer,
     recoveryScanTimer,
     staleUploadCleanup: createClosable(),
     staleUploadCleanupQueue: createClosable(),

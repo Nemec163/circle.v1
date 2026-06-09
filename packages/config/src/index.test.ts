@@ -18,6 +18,7 @@ vi.mock('ioredis', () => ({
 
 import {
   createRedisConnection,
+  loadWorkerEnv,
   resolveRedisCacheUrl,
   resolveRedisQueueUrl,
   resolveRedisRateLimitUrl,
@@ -106,5 +107,21 @@ describe('redis URL resolution', () => {
         REDIS_URL: 'redis://default:6379',
       }),
     ).toBe('redis://default:6379');
+  });
+});
+
+describe('worker env', () => {
+  it('parses hard-delete retention with a 30-day default', () => {
+    expect(
+      loadWorkerEnv({
+        NODE_ENV: 'test',
+      }).WORKER_HARD_DELETE_RETENTION_DAYS,
+    ).toBe(30);
+    expect(
+      loadWorkerEnv({
+        NODE_ENV: 'test',
+        WORKER_HARD_DELETE_RETENTION_DAYS: '45',
+      }).WORKER_HARD_DELETE_RETENTION_DAYS,
+    ).toBe(45);
   });
 });
