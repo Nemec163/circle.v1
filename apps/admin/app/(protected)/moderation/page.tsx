@@ -177,25 +177,49 @@ export default async function ModerationPage() {
               data-testid={`admin.moderation.upload.${item.uploadId}`}
               key={item.uploadId}
             >
-              <div className="moderationCard__header">
-                <div>
-                  <div className="page__eyebrow">Upload</div>
-                  <h2 className="moderationCard__title">{item.uploadId}</h2>
+              <div className="moderationCard__summary">
+                <Link
+                  aria-label={`Open upload ${item.uploadId}`}
+                  className="moderationCard__thumbnail"
+                  href={`/uploads/${item.uploadId}`}
+                >
+                  {item.posterUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      alt=""
+                      className="moderationCard__thumbnailImage"
+                      src={item.posterUrl}
+                    />
+                  ) : (
+                    <span className="moderationCard__thumbnailPlaceholder">
+                      No poster
+                    </span>
+                  )}
+                </Link>
+                <div className="moderationCard__body">
+                  <div className="moderationCard__header">
+                    <div>
+                      <div className="page__eyebrow">Upload</div>
+                      <h2 className="moderationCard__title">{item.uploadId}</h2>
+                    </div>
+                    <div className="moderationCard__meta">
+                      <span className="pill">{item.moderationStatus}</span>
+                      <span className="pill">{item.visibilityState}</span>
+                    </div>
+                  </div>
+                  <div className="moderationCard__details">
+                    <span>Status: {item.status}</span>
+                    <span>Reports: {item.reportCount}</span>
+                    <span>Run: {item.latestRunStatus ?? 'none'}</span>
+                    <span>Transcript: {item.transcriptStatus}</span>
+                    <span>
+                      Last activity: {item.lastReportAt ?? item.updatedAt}
+                    </span>
+                    <span>
+                      Auto outcome: {item.autoOutcome ?? 'not_scored'}
+                    </span>
+                  </div>
                 </div>
-                <div className="moderationCard__meta">
-                  <span className="pill">{item.moderationStatus}</span>
-                  <span className="pill">{item.visibilityState}</span>
-                </div>
-              </div>
-              <div className="moderationCard__details">
-                <span>Status: {item.status}</span>
-                <span>Reports: {item.reportCount}</span>
-                <span>Run: {item.latestRunStatus ?? 'none'}</span>
-                <span>Transcript: {item.transcriptStatus}</span>
-                <span>
-                  Last activity: {item.lastReportAt ?? item.updatedAt}
-                </span>
-                <span>Auto outcome: {item.autoOutcome ?? 'not_scored'}</span>
               </div>
               {item.latestRunStatus === 'failed' ? (
                 <p className="page__description">

@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@circle/contracts": "workspace:*",
+    "hls.js": "^1.6.16",
     "jose": "^6.2.2",
     "next": "^15.5.18",
     "react": "^19.2.0",

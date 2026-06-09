@@ -3,6 +3,7 @@ import { notFound, redirect } from 'next/navigation';
 
 import { getAdminSession } from '../../../../src/auth';
 import { getModerationUploadDetail } from '../../../../src/api';
+import VideoPreview from '../../../../src/components/video-preview';
 
 type UploadDetailPageProps = {
   params: Promise<{ uploadId: string }>;
@@ -36,6 +37,14 @@ export default async function UploadDetailPage({
           </p>
         </div>
       </div>
+      <article className="card videoPreview">
+        <strong>Video preview</strong>
+        <VideoPreview
+          fallbackUrl={null}
+          playbackUrl={item.playbackUrl}
+          posterUrl={item.posterUrl}
+        />
+      </article>
       <div className="grid">
         <article className="card">
           <strong>Status</strong>
