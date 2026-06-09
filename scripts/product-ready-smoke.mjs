@@ -1,0 +1,423 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import process from 'node:process';
+import { fileURLToPath } from 'node:url';
+
+import { ROOT_DIR, parseEnvFile } from './local-dev.mjs';
+
+const ENV_FILE_NAME = '.env.vps.dev';
+const DEFAULT_API_BASE_URL = 'https://api.circle.nemec.app';
+const DEFAULT_ADMIN_BASE_URL = 'https://circle.nemec.app';
+export const privateBetaSeedInventoryMinimum = 30;
+export const publicLaunchInventoryTarget = 100;
+export const moderationCalibrationRunTarget = 100;
+
+export function parseProductReadySmokeArgs(argv) {
+  const args = {
+    allowBlocked: false,
+    json: false,
+  };
+
+  for (const arg of argv) {
+    if (arg === '--') {
+      continue;
+    }
+
+    if (arg === '--help' || arg === '-h') {
+      return {
+        ...args,
+        help: true,
+      };
+    }
+
+    if (arg === '--allow-blocked') {
+      args.allowBlocked = true;
+      continue;
+    }
+
+    if (arg === '--json') {
+      args.json = true;
+      continue;
+    }
+
+    throw new Error(`Unknown product-ready smoke option: ${arg}`);
+  }
+
+  return args;
+}
+
+export function resolveProductReadySmokeConfig({
+  args,
+  env = process.env,
+  envFile = {},
+}) {
+  const mergedEnv = {
+    ...envFile,
+    ...env,
+  };
+  const apiBaseUrl = normalizeBaseUrl(
+    mergedEnv.CIRCLE_API_BASE_URL ??
+      mergedEnv.VPS_PUBLIC_API_BASE_URL ??
+      mergedEnv.API_BASE_URL ??
+      DEFAULT_API_BASE_URL,
+  );
+  const adminBaseUrl = normalizeBaseUrl(
+    mergedEnv.CIRCLE_ADMIN_BASE_URL ??
+      mergedEnv.VPS_PUBLIC_ADMIN_BASE_URL ??
+      mergedEnv.ADMIN_PUBLIC_BASE_URL ??
+      DEFAULT_ADMIN_BASE_URL,
+  );
+  const adminSecret =
+    mergedEnv.CIRCLE_ADMIN_SECRET ?? mergedEnv.ADMIN_SESSION_SECRET ?? '';
+  const adminActor =
+    mergedEnv.CIRCLE_ADMIN_ACTOR ?? 'product-ready-smoke@circle.local';
+
+  const missing = [];
+
+  if (!apiBaseUrl) {
+    missing.push('CIRCLE_API_BASE_URL or VPS_PUBLIC_API_BASE_URL');
+  }
+
+  if (!adminBaseUrl) {
+    missing.push('CIRCLE_ADMIN_BASE_URL or VPS_PUBLIC_ADMIN_BASE_URL');
+  }
+
+  if (!adminSecret) {
+    missing.push('CIRCLE_ADMIN_SECRET or ADMIN_SESSION_SECRET');
+  }
+
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing product-ready smoke config: ${missing.join(', ')}`,
+    );
+  }
+
+  return {
+    adminActor,
+    adminBaseUrl,
+    adminSecret,
+    allowBlocked: args.allowBlocked,
+    apiBaseUrl,
+    json: args.json,
+  };
+}
+
+export async function runProductReadySmoke(config, deps = {}) {
+  const fetchImpl = deps.fetchImpl ?? fetch;
+  const snapshot = await fetchProductReadySnapshot(fetchImpl, config);
+  const report = buildProductReadySmokeReport(snapshot);
+
+  printProductReadySmokeReport(report, config);
+
+  if (report.status !== 'ready' && !config.allowBlocked) {
+    throw new ProductReadySmokeError(report);
+  }
+
+  return report;
+}
+
+export async function fetchProductReadySnapshot(fetchImpl, config) {
+  const adminHeadersValue = adminHeaders(config);
+  const [
+    health,
+    runtimeConfig,
+    adminIngress,
+    readinessUnauth,
+    readiness,
+    feedHealth,
+    stats,
+  ] = await Promise.all([
+    request(fetchImpl, `${config.apiBaseUrl}/health`),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/config`),
+    request(fetchImpl, `${config.adminBaseUrl}/`, {
+      redirect: 'manual',
+    }),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/moderation/readiness`),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/moderation/readiness`, {
+      headers: adminHeadersValue,
+    }),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/moderation/feed-health`, {
+      headers: adminHeadersValue,
+    }),
+    request(fetchImpl, `${config.apiBaseUrl}/v1/moderation/stats?days=30`, {
+      headers: adminHeadersValue,
+    }),
+  ]);
+
+  return {
+    adminIngress,
+    feedHealth,
+    health,
+    readiness,
+    readinessUnauth,
+    runtimeConfig,
+    stats,
+  };
+}
+
+export function buildProductReadySmokeReport(snapshot) {
+  const blockers = [];
+  const warnings = [];
+  const readiness = statusOk(snapshot.readiness)
+    ? snapshot.readiness.body
+    : null;
+  const feedHealth = statusOk(snapshot.feedHealth)
+    ? snapshot.feedHealth.body
+    : null;
+  const stats = statusOk(snapshot.stats) ? snapshot.stats.body : null;
+
+  if (!statusOk(snapshot.health) || snapshot.health.body?.ok !== true) {
+    blockers.push('api_health_unavailable');
+  }
+
+  if (!statusOk(snapshot.runtimeConfig)) {
+    blockers.push('runtime_config_unavailable');
+  }
+
+  if (!isProtectedStatus(snapshot.adminIngress.status)) {
+    blockers.push('admin_ingress_not_protected');
+  }
+
+  if (!isProtectedStatus(snapshot.readinessUnauth.status)) {
+    blockers.push('moderation_readiness_publicly_accessible');
+  }
+
+  if (!statusOk(snapshot.readiness)) {
+    blockers.push('moderation_readiness_unavailable');
+  }
+
+  if (!statusOk(snapshot.feedHealth)) {
+    blockers.push('moderation_feed_health_unavailable');
+  }
+
+  if (!statusOk(snapshot.stats)) {
+    blockers.push('moderation_stats_unavailable');
+  }
+
+  const liveInventory = readNonNegativeNumber(feedHealth?.liveInventoryCount);
+  const readyMissingPlayback = readNonNegativeNumber(
+    feedHealth?.moderation?.readyWithoutPlaybackCount,
+  );
+  const calibrationRuns = readNonNegativeNumber(stats?.totalRuns);
+
+  if (readiness) {
+    if (readiness.status !== 'ready') {
+      blockers.push('ai_moderation_not_ready');
+    }
+
+    if (readiness.uploadProvider !== 'mux') {
+      blockers.push('mux_upload_provider_not_live');
+    }
+
+    for (const blocker of readiness.blockers ?? []) {
+      blockers.push(blocker);
+    }
+
+    if (
+      readiness.checks?.autoPublishGreenEnabled &&
+      readiness.status !== 'ready'
+    ) {
+      blockers.push('auto_publish_green_enabled_while_ai_not_ready');
+    }
+  }
+
+  if (feedHealth && liveInventory < privateBetaSeedInventoryMinimum) {
+    blockers.push('seed_inventory_below_private_beta_minimum');
+  }
+
+  if (
+    feedHealth &&
+    liveInventory >= privateBetaSeedInventoryMinimum &&
+    liveInventory < publicLaunchInventoryTarget
+  ) {
+    warnings.push('public_launch_inventory_below_target');
+  }
+
+  if (feedHealth && readyMissingPlayback > 0) {
+    blockers.push('ready_uploads_missing_playback');
+  }
+
+  if (stats && calibrationRuns < moderationCalibrationRunTarget) {
+    blockers.push('moderation_calibration_sample_below_target');
+  }
+
+  const uniqueBlockers = [...new Set(blockers)];
+  const uniqueWarnings = [...new Set(warnings)];
+
+  return {
+    blockers: uniqueBlockers,
+    counts: {
+      calibrationRuns,
+      liveInventory,
+      readyMissingPlayback,
+    },
+    readiness: readiness
+      ? {
+          blockers: readiness.blockers ?? [],
+          status: readiness.status,
+          uploadProvider: readiness.uploadProvider,
+        }
+      : null,
+    status:
+      uniqueBlockers.length > 0
+        ? 'blocked'
+        : uniqueWarnings.length > 0
+          ? 'watch'
+          : 'ready',
+    targets: {
+      calibrationRuns: moderationCalibrationRunTarget,
+      privateBetaInventory: privateBetaSeedInventoryMinimum,
+      publicLaunchInventory: publicLaunchInventoryTarget,
+    },
+    warnings: uniqueWarnings,
+  };
+}
+
+export class ProductReadySmokeError extends Error {
+  constructor(report) {
+    super(`Product-ready smoke blocked: ${report.blockers.join(', ')}`);
+    this.name = 'ProductReadySmokeError';
+    this.report = report;
+  }
+}
+
+function printProductReadySmokeReport(report, config) {
+  if (config.json) {
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+
+  console.log(`Product-ready smoke: ${report.status}`);
+  console.log(
+    `Inventory: ${report.counts.liveInventory}/${report.targets.privateBetaInventory} beta minimum (${report.targets.publicLaunchInventory} public target).`,
+  );
+  console.log(
+    `Calibration: ${report.counts.calibrationRuns}/${report.targets.calibrationRuns} moderation runs.`,
+  );
+  console.log(
+    `AI readiness: ${report.readiness?.status ?? 'unavailable'}; upload provider: ${report.readiness?.uploadProvider ?? 'unavailable'}.`,
+  );
+
+  if (report.blockers.length > 0) {
+    console.log(`Blockers: ${report.blockers.join(', ')}`);
+  }
+
+  if (report.warnings.length > 0) {
+    console.log(`Warnings: ${report.warnings.join(', ')}`);
+  }
+}
+
+async function request(fetchImpl, url, options = {}) {
+  try {
+    const response = await fetchImpl(url, options);
+    const text = await response.text();
+
+    return {
+      body: parseBody(text),
+      status: response.status,
+    };
+  } catch (error) {
+    return {
+      body: {
+        error: error instanceof Error ? error.message : String(error),
+      },
+      status: 0,
+    };
+  }
+}
+
+function parseBody(text) {
+  if (!text.trim()) {
+    return null;
+  }
+
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text.slice(0, 200);
+  }
+}
+
+function statusOk(result) {
+  return result.status >= 200 && result.status < 300;
+}
+
+function isProtectedStatus(status) {
+  return status === 401 || status === 403;
+}
+
+function readNonNegativeNumber(value) {
+  const number = Number(value ?? 0);
+
+  return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
+}
+
+function adminHeaders(config) {
+  return {
+    'x-circle-admin-actor': config.adminActor,
+    'x-circle-admin-secret': config.adminSecret,
+  };
+}
+
+function normalizeBaseUrl(value) {
+  return typeof value === 'string' && value.trim().length > 0
+    ? value.trim().replace(/\/$/, '')
+    : null;
+}
+
+async function loadLocalVpsEnv() {
+  try {
+    return parseEnvFile(
+      await readFile(path.join(ROOT_DIR, ENV_FILE_NAME), 'utf8'),
+    );
+  } catch (error) {
+    if (error && typeof error === 'object' && error.code === 'ENOENT') {
+      return {};
+    }
+
+    throw error;
+  }
+}
+
+function printHelp() {
+  console.log(`Usage:
+  pnpm smoke:product-ready [-- --allow-blocked] [-- --json]
+
+Options:
+  --allow-blocked  Print the report and exit 0 even when product-ready gates are blocked.
+  --json           Print the report as JSON.
+
+Environment:
+  CIRCLE_API_BASE_URL or VPS_PUBLIC_API_BASE_URL
+  CIRCLE_ADMIN_BASE_URL or VPS_PUBLIC_ADMIN_BASE_URL
+  CIRCLE_ADMIN_SECRET or ADMIN_SESSION_SECRET
+  CIRCLE_ADMIN_ACTOR optional
+`);
+}
+
+export async function main(argv = process.argv.slice(2)) {
+  const args = parseProductReadySmokeArgs(argv);
+
+  if (args.help) {
+    printHelp();
+    return;
+  }
+
+  const config = resolveProductReadySmokeConfig({
+    args,
+    envFile: await loadLocalVpsEnv(),
+  });
+
+  await runProductReadySmoke(config);
+}
+
+const isMain = process.argv[1]
+  ? path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)
+  : false;
+
+if (isMain) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exitCode = 1;
+  });
+}

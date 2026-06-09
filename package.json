@@ -41,6 +41,7 @@
     "dev:vps:ps": "node scripts/vps-dev.mjs ps",
     "dev:vps:logs": "node scripts/vps-dev.mjs logs",
     "seed:inventory": "node scripts/seed-inventory.mjs",
+    "smoke:product-ready": "node scripts/product-ready-smoke.mjs",
     "format": "prettier --check .",
     "format:write": "prettier --write .",
     "lint": "eslint . --ext .js,.mjs,.cjs,.ts,.tsx",

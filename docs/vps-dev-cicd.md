@@ -103,3 +103,12 @@ curl -sS \
 
 The target state for product-ready dev QA is `status: "ready"`,
 `uploadProvider: "mux"`, and no `blockers`.
+
+For the full private-beta gate, run:
+
+```bash
+pnpm smoke:product-ready
+```
+
+Use `pnpm smoke:product-ready -- --allow-blocked` only when you are intentionally
+capturing evidence from a known-blocked shared dev stack.

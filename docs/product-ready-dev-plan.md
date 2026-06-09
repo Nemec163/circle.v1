@@ -48,6 +48,7 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 - Current shared dev upload provider is `stub-api`, not Mux direct upload, because the deployed env has no Mux credentials.
 - Live inventory is `1`, below the private beta seed minimum of `30` and public launch target of `100+`; the admin product-ready QA gate exposes this as `seed_inventory_below_private_beta_minimum`.
 - Seed recovery now has an executable operator path: `pnpm seed:inventory -- --dir ./seed-clips --target 30` imports local reviewed clips through the deployed upload API; add `--publish-reviewed` only after human seed-owner review.
+- Product-ready live verification has a single operator command: `pnpm smoke:product-ready`. It fails when API health, admin ingress protection, AI/Mux readiness, seed inventory, playback integrity, or moderation calibration gates are not met; use `-- --allow-blocked` only to collect evidence from a known-blocked dev stack.
 
 ---
 
@@ -176,5 +177,6 @@ Delegation note (per workflow): each numbered task above is sized to be one atom
 
 - `pnpm validate` green (release policy, lint, typecheck, test, format).
 - Push to `dev` → `dev-vps-deploy.yml` green, including smoke checks.
+- Run `pnpm smoke:product-ready` against the deployed dev stack; `blocked` output is evidence to keep working, not a releasable state.
 - Native-affecting phases: TestFlight build reaches `IN_BETA_TESTING`, manual smoke on a physical iPhone.
 - Final acceptance: the Phase F QA script + a moderator clearing a real queue in admin + a full report→review→action round trip + auto-moderation overturn stats visible.
