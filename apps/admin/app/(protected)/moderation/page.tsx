@@ -197,9 +197,7 @@ export default async function ModerationPage({
         <div className="moderationCard__details">
           <span>Green overturns: {moderationStats.greenOverturns}</span>
           <span>Gray approvals: {moderationStats.grayApprovals}</span>
-          <span>
-            Moderator decisions: {moderationStats.decidedByModerator}
-          </span>
+          <span>Moderator decisions: {moderationStats.decidedByModerator}</span>
           <span>Auto-published: {moderationStats.autoPublished}</span>
         </div>
       </article>

@@ -165,7 +165,9 @@ export interface UploadService {
   getModerationUploadDetail(
     uploadId: string,
   ): Promise<ModerationUploadDetail | null>;
-  getModerationStats(options?: ModerationStatsOptions): Promise<ModerationStats>;
+  getModerationStats(
+    options?: ModerationStatsOptions,
+  ): Promise<ModerationStats>;
   listUploads(viewer: SessionViewer): Promise<UploadList>;
   listModerationQueue(
     options?: ListModerationQueueOptions,
@@ -1049,16 +1051,11 @@ export function createPostgresUploadService(
       }
 
       const decisionRow = decisionCounts.rows[0];
-      const greenDecisions = toNonNegativeCount(
-        decisionRow?.green_decisions,
-      );
-      const greenOverturns = toNonNegativeCount(
-        decisionRow?.green_overturns,
-      );
+      const greenDecisions = toNonNegativeCount(decisionRow?.green_decisions);
+      const greenOverturns = toNonNegativeCount(decisionRow?.green_overturns);
 
       return {
-        totalRuns:
-          runsByOutcome.green + runsByOutcome.gray + runsByOutcome.red,
+        totalRuns: runsByOutcome.green + runsByOutcome.gray + runsByOutcome.red,
         runsByOutcome,
         decidedByModerator: toNonNegativeCount(
           decisionRow?.decided_by_moderator,
@@ -2009,10 +2006,7 @@ function buildInMemoryModerationStats(params: {
       },
     ];
   });
-  const latestRunsByUpload = new Map<
-    string,
-    (typeof completedRuns)[number]
-  >();
+  const latestRunsByUpload = new Map<string, (typeof completedRuns)[number]>();
 
   for (const run of completedRuns) {
     const previous = latestRunsByUpload.get(run.uploadId);

@@ -323,8 +323,7 @@ describe('circle api', () => {
     const app = await buildApp({
       env: {
         ...productionStartupEnv,
-        ADMIN_SESSION_SECRET:
-          'qa-production-admin-secret-0123456789abcdef',
+        ADMIN_SESSION_SECRET: 'qa-production-admin-secret-0123456789abcdef',
       },
       services,
     });
