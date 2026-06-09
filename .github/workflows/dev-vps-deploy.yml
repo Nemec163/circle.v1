@@ -36,6 +36,7 @@ permissions:
 
 env:
   EXPO_NO_DOTENV: '1'
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: 'true'
   MOBILE_QA_API_BASE_URL: https://api.circle.nemec.app
   MOBILE_QA_APP_VARIANT: qa
   MOBILE_QA_EAS_ENVIRONMENT: preview

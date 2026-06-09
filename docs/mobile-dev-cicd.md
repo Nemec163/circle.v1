@@ -15,6 +15,7 @@ The CI/CD shape follows current Expo/EAS guidance:
 - `eas update` runs with `--environment preview`, so OTA updates use the same `preview` variables as the `qa` build.
 - `runtimeVersion.policy = fingerprint` stays enabled, so native/runtime-affecting changes require a new binary instead of a risky OTA update.
 - GitHub Actions stores tokens, App Store Connect credentials, and the minimal non-secret QA bootstrap config needed to evaluate `app.config.js`; the complete runtime environment lives in EAS environments.
+- GitHub Actions workflows opt into the Node 24 JavaScript action runtime with `FORCE_JAVASCRIPT_ACTIONS_TO_NODE24=true`, keeping the QA lane ahead of the 2026 runner cutoff for Node 20-hosted actions.
 - iPhone QA uses the TestFlight-installed `qa` app. Local Xcode/device/simulator work is only the `development` lane.
 
 ## Hard Prerequisite
