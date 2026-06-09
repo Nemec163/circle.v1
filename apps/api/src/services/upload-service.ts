@@ -7,6 +7,7 @@ import type {
   ModerationAction,
   ModerationQueue,
   ModerationQueueItem,
+  ModerationStats,
   ModerationUploadDetail,
   NotificationType,
   UploadIntent,
@@ -34,8 +35,10 @@ import type { RuntimeConfigService } from './runtime-config-service.js';
 import type { SessionViewer } from './session-store.js';
 
 const ACTIVE_UPLOAD_LIMIT = 3;
+const DEFAULT_MODERATION_STATS_DAYS = 30;
 const DEFAULT_MODERATION_QUEUE_LIMIT = 25;
 const DIRECT_UPLOAD_TTL_MS = 5 * 60 * 1000;
+const MAX_MODERATION_STATS_DAYS = 90;
 const MAX_MODERATION_QUEUE_LIMIT = 100;
 const STUB_PROCESSING_DELAY_MS = 2_000;
 const STUB_PLAYBACK_URL =
@@ -63,6 +66,24 @@ type StoredUpload = {
 };
 
 type StoredUploadStatus = UploadLifecycleStatus | 'client_complete';
+
+export type InMemoryModerationRunSeed = {
+  completedAt: string | null;
+  createdAt?: string | undefined;
+  id?: string | undefined;
+  outcome: AutoModerationOutcome | null;
+  status: 'completed' | 'failed' | 'queued' | 'running';
+  uploadId: string;
+};
+
+export type InMemoryModerationAuditLogSeed = {
+  action: string;
+  actorId?: string | undefined;
+  createdAt: string;
+  metadata?: Record<string, unknown> | undefined;
+  targetEntityId: string;
+  targetEntityType: string;
+};
 
 type PersistedUploadRow = UploadLifecycleRow;
 
@@ -105,6 +126,10 @@ type ListModerationQueueOptions = {
   status?: UploadLifecycleStatus | undefined;
 };
 
+type ModerationStatsOptions = {
+  days?: number | undefined;
+};
+
 type InMemoryModerationQueueMetadata = {
   autoOutcome?: AutoModerationOutcome | null | undefined;
   autoOutcomeUpdatedAt?: string | null | undefined;
@@ -140,6 +165,7 @@ export interface UploadService {
   getModerationUploadDetail(
     uploadId: string,
   ): Promise<ModerationUploadDetail | null>;
+  getModerationStats(options?: ModerationStatsOptions): Promise<ModerationStats>;
   listUploads(viewer: SessionViewer): Promise<UploadList>;
   listModerationQueue(
     options?: ListModerationQueueOptions,
@@ -213,9 +239,11 @@ type MuxWebhookEvent = {
 };
 
 type UploadServiceOptions = {
+  moderationAuditLogs?: InMemoryModerationAuditLogSeed[] | undefined;
   moderationQueueMetadata?: (
     uploadId: string,
   ) => InMemoryModerationQueueMetadata | null | undefined;
+  moderationRuns?: InMemoryModerationRunSeed[] | undefined;
   now?: () => Date;
   notifications?: Pick<NotificationService, 'createForSession'>;
   onModerationTrigger?: (params: {
@@ -242,6 +270,8 @@ export function createUploadService(
     options.preflightEvaluator ?? createManualAllowPreflightEvaluator();
   const provider = options.provider ?? createUploadProvider(env, now);
   const runtimeConfig = options.runtimeConfig;
+  const moderationAuditLogs = options.moderationAuditLogs ?? [];
+  const moderationRuns = options.moderationRuns ?? [];
   const moderationQueueMetadata =
     options.moderationQueueMetadata ?? (() => null);
 
@@ -379,6 +409,14 @@ export function createUploadService(
         moderationQueueMetadata(upload.uploadId),
       );
     },
+    async getModerationStats(options = {}) {
+      return buildInMemoryModerationStats({
+        auditLogs: moderationAuditLogs,
+        days: options.days,
+        now: now(),
+        runs: moderationRuns,
+      });
+    },
     async listUploads(viewer) {
       const uploads: UploadStatus[] = [];
 
@@ -470,7 +508,7 @@ export function createUploadService(
     async preflightUpload(_viewer, input) {
       return preflightEvaluator(input);
     },
-    async moderateUpload(_actorId, uploadId, action) {
+    async moderateUpload(actorId, uploadId, action) {
       const upload = uploadsById.get(uploadId);
 
       if (!upload) {
@@ -487,9 +525,26 @@ export function createUploadService(
         );
       }
 
+      const timestamp = now().toISOString();
+      const previousVisibilityState = mapModerationStatusToVisibilityState(
+        syncedUpload.moderationStatus,
+      );
+      const nextVisibilityState = mapModerationActionToVisibilityState(action);
       syncedUpload.moderationStatus =
         action === 'approve' ? 'published' : 'rejected';
-      syncedUpload.updatedAt = now().toISOString();
+      syncedUpload.updatedAt = timestamp;
+      moderationAuditLogs.push({
+        action,
+        actorId,
+        createdAt: timestamp,
+        metadata: {
+          action,
+          nextVisibilityState,
+          previousVisibilityState,
+        },
+        targetEntityId: syncedUpload.uploadId,
+        targetEntityType: 'upload_intent',
+      });
 
       await notifications.createForSession(
         buildModerationNotificationInput(
@@ -887,6 +942,133 @@ export function createPostgresUploadService(
 
         return toPersistedModerationUploadDetail(detail);
       });
+    },
+    async getModerationStats(options = {}) {
+      const window = buildModerationStatsWindow(now(), options.days);
+      const runCounts = await pool.query<{
+        outcome: AutoModerationOutcome;
+        run_count: string;
+      }>(
+        `
+          select
+            outcome,
+            count(*)::text as run_count
+          from moderation_run
+          where status = 'completed'
+            and outcome is not null
+            and completed_at >= $1::timestamptz
+            and completed_at <= $2::timestamptz
+          group by outcome
+        `,
+        [window.start.toISOString(), window.end.toISOString()],
+      );
+      const decisionCounts = await pool.query<{
+        auto_published: string;
+        decided_by_moderator: string;
+        gray_approvals: string;
+        green_decisions: string;
+        green_overturns: string;
+      }>(
+        `
+          with latest_window_runs as (
+            select
+              upload_intent_id,
+              outcome,
+              completed_at
+            from (
+              select
+                id,
+                upload_intent_id,
+                outcome,
+                completed_at,
+                row_number() over (
+                  partition by upload_intent_id
+                  order by completed_at desc, created_at desc, id desc
+                ) as run_rank
+              from moderation_run
+              where status = 'completed'
+                and outcome is not null
+                and completed_at >= $1::timestamptz
+                and completed_at <= $2::timestamptz
+            ) ranked_runs
+            where run_rank = 1
+          ),
+          moderator_actions as (
+            select
+              target_entity_id,
+              action,
+              created_at
+            from moderation_audit_log
+            where target_entity_type = 'upload_intent'
+              and action in ('approve', 'hide', 'reject')
+              and created_at >= $1::timestamptz
+              and created_at <= $2::timestamptz
+          ),
+          upload_decisions as (
+            select
+              lwr.upload_intent_id,
+              lwr.outcome,
+              bool_or(ma.action in ('approve', 'hide', 'reject')) as has_moderator_decision,
+              bool_or(ma.action in ('hide', 'reject')) as has_hide_or_reject,
+              bool_or(ma.action = 'approve') as has_approve
+            from latest_window_runs lwr
+            left join moderator_actions ma
+              on ma.target_entity_id = lwr.upload_intent_id::text
+              and ma.created_at >= lwr.completed_at
+            group by lwr.upload_intent_id, lwr.outcome
+          )
+          select
+            count(*) filter (
+              where has_moderator_decision
+            )::text as decided_by_moderator,
+            count(*) filter (
+              where outcome = 'green' and has_moderator_decision
+            )::text as green_decisions,
+            count(*) filter (
+              where outcome = 'green' and has_hide_or_reject
+            )::text as green_overturns,
+            count(*) filter (
+              where outcome = 'gray' and has_approve
+            )::text as gray_approvals,
+            (
+              select count(distinct target_entity_id)::text
+              from moderation_audit_log
+              where target_entity_type = 'upload_intent'
+                and action = 'auto_publish_green'
+                and created_at >= $1::timestamptz
+                and created_at <= $2::timestamptz
+            ) as auto_published
+          from upload_decisions
+        `,
+        [window.start.toISOString(), window.end.toISOString()],
+      );
+      const runsByOutcome = createEmptyRunsByOutcome();
+
+      for (const row of runCounts.rows) {
+        runsByOutcome[row.outcome] = toNonNegativeCount(row.run_count);
+      }
+
+      const decisionRow = decisionCounts.rows[0];
+      const greenDecisions = toNonNegativeCount(
+        decisionRow?.green_decisions,
+      );
+      const greenOverturns = toNonNegativeCount(
+        decisionRow?.green_overturns,
+      );
+
+      return {
+        totalRuns:
+          runsByOutcome.green + runsByOutcome.gray + runsByOutcome.red,
+        runsByOutcome,
+        decidedByModerator: toNonNegativeCount(
+          decisionRow?.decided_by_moderator,
+        ),
+        greenOverturns,
+        greenOverturnRate:
+          greenDecisions === 0 ? null : greenOverturns / greenDecisions,
+        grayApprovals: toNonNegativeCount(decisionRow?.gray_approvals),
+        autoPublished: toNonNegativeCount(decisionRow?.auto_published),
+      };
     },
     async listUploads(viewer) {
       return withTransaction(pool, async (client) => {
@@ -1793,6 +1975,207 @@ function toModerationUploadDetail(
   return {
     ...params,
   };
+}
+
+function buildInMemoryModerationStats(params: {
+  auditLogs: InMemoryModerationAuditLogSeed[];
+  days: number | undefined;
+  now: Date;
+  runs: InMemoryModerationRunSeed[];
+}): ModerationStats {
+  const window = buildModerationStatsWindow(params.now, params.days);
+  const runsByOutcome = createEmptyRunsByOutcome();
+  const completedRuns = params.runs.flatMap((run) => {
+    const completedAt = parseDateOrNull(run.completedAt);
+
+    if (
+      run.status !== 'completed' ||
+      !run.outcome ||
+      !completedAt ||
+      !isWithinWindow(completedAt, window)
+    ) {
+      return [];
+    }
+
+    runsByOutcome[run.outcome] += 1;
+
+    return [
+      {
+        ...run,
+        completedAt,
+        createdAt: parseDateOrNull(run.createdAt) ?? completedAt,
+        id: run.id ?? '',
+        outcome: run.outcome,
+      },
+    ];
+  });
+  const latestRunsByUpload = new Map<
+    string,
+    (typeof completedRuns)[number]
+  >();
+
+  for (const run of completedRuns) {
+    const previous = latestRunsByUpload.get(run.uploadId);
+
+    if (!previous || compareInMemoryModerationRuns(run, previous) > 0) {
+      latestRunsByUpload.set(run.uploadId, run);
+    }
+  }
+
+  const moderatorActions = params.auditLogs.flatMap((log) => {
+    const createdAt = parseDateOrNull(log.createdAt);
+
+    if (
+      log.targetEntityType !== 'upload_intent' ||
+      !isModeratorDecisionAction(log.action) ||
+      !createdAt ||
+      !isWithinWindow(createdAt, window)
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        action: log.action as ModerationAction,
+        createdAt,
+        uploadId: log.targetEntityId,
+      },
+    ];
+  });
+  let decidedByModerator = 0;
+  let greenDecisions = 0;
+  let greenOverturns = 0;
+  let grayApprovals = 0;
+
+  for (const latestRun of latestRunsByUpload.values()) {
+    const laterActions = moderatorActions.filter(
+      (action) =>
+        action.uploadId === latestRun.uploadId &&
+        action.createdAt >= latestRun.completedAt,
+    );
+    const hasModeratorDecision = laterActions.length > 0;
+
+    if (hasModeratorDecision) {
+      decidedByModerator += 1;
+    }
+
+    if (latestRun.outcome === 'green' && hasModeratorDecision) {
+      greenDecisions += 1;
+
+      if (
+        laterActions.some(
+          (action) => action.action === 'hide' || action.action === 'reject',
+        )
+      ) {
+        greenOverturns += 1;
+      }
+    }
+
+    if (
+      latestRun.outcome === 'gray' &&
+      laterActions.some((action) => action.action === 'approve')
+    ) {
+      grayApprovals += 1;
+    }
+  }
+
+  const autoPublishedUploadIds = new Set<string>();
+
+  for (const log of params.auditLogs) {
+    const createdAt = parseDateOrNull(log.createdAt);
+
+    if (
+      log.targetEntityType === 'upload_intent' &&
+      log.action === 'auto_publish_green' &&
+      createdAt &&
+      isWithinWindow(createdAt, window)
+    ) {
+      autoPublishedUploadIds.add(log.targetEntityId);
+    }
+  }
+
+  return {
+    totalRuns: runsByOutcome.green + runsByOutcome.gray + runsByOutcome.red,
+    runsByOutcome,
+    decidedByModerator,
+    greenOverturns,
+    greenOverturnRate:
+      greenDecisions === 0 ? null : greenOverturns / greenDecisions,
+    grayApprovals,
+    autoPublished: autoPublishedUploadIds.size,
+  };
+}
+
+function buildModerationStatsWindow(now: Date, days: number | undefined) {
+  const requestedDays =
+    typeof days === 'number' && Number.isFinite(days)
+      ? Math.round(days)
+      : DEFAULT_MODERATION_STATS_DAYS;
+  const normalizedDays = Math.max(
+    1,
+    Math.min(MAX_MODERATION_STATS_DAYS, requestedDays),
+  );
+  const end = new Date(now);
+  const start = new Date(end.getTime() - normalizedDays * 24 * 60 * 60 * 1000);
+
+  return { end, start };
+}
+
+function createEmptyRunsByOutcome(): ModerationStats['runsByOutcome'] {
+  return {
+    green: 0,
+    gray: 0,
+    red: 0,
+  };
+}
+
+function compareInMemoryModerationRuns(
+  left: {
+    completedAt: Date;
+    createdAt: Date;
+    id: string;
+  },
+  right: {
+    completedAt: Date;
+    createdAt: Date;
+    id: string;
+  },
+) {
+  return (
+    left.completedAt.getTime() - right.completedAt.getTime() ||
+    left.createdAt.getTime() - right.createdAt.getTime() ||
+    left.id.localeCompare(right.id)
+  );
+}
+
+function isModeratorDecisionAction(action: string): action is ModerationAction {
+  return action === 'approve' || action === 'hide' || action === 'reject';
+}
+
+function isWithinWindow(
+  value: Date,
+  window: {
+    end: Date;
+    start: Date;
+  },
+) {
+  return value >= window.start && value <= window.end;
+}
+
+function parseDateOrNull(value: string | null | undefined) {
+  if (!value) {
+    return null;
+  }
+
+  const date = new Date(value);
+
+  return Number.isFinite(date.getTime()) ? date : null;
+}
+
+function toNonNegativeCount(value: string | number | null | undefined) {
+  const count = Number(value ?? 0);
+
+  return Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
 }
 
 function normalizeModerationQueueLimit(limit: number | undefined) {

@@ -10,6 +10,7 @@ import type {
   AutoModerationOutcome,
   ModerationAction,
   ModerationQueue,
+  ModerationStats,
   ModerationUploadDetail,
   ReportResolutionRequest,
   RuntimeConfigPatch,
@@ -23,6 +24,7 @@ import {
   ModerationReportSchema,
   ModerationQueueItemSchema,
   ModerationQueueSchema,
+  ModerationStatsSchema,
   ModerationUploadDetailSchema,
 } from '@circle/contracts';
 
@@ -131,6 +133,26 @@ export async function getFeedHealth(actorId: string): Promise<FeedHealth> {
     actorId,
     method: 'GET',
   });
+}
+
+export async function getModerationStats(
+  actorId: string,
+  options: {
+    days?: number;
+  } = {},
+): Promise<ModerationStats> {
+  const searchParams = new URLSearchParams();
+
+  searchParams.set('days', String(options.days ?? 30));
+
+  return adminRequest(
+    `/v1/moderation/stats?${searchParams.toString()}`,
+    ModerationStatsSchema,
+    {
+      actorId,
+      method: 'GET',
+    },
+  );
 }
 
 export async function listModerationReports(

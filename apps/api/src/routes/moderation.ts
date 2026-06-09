@@ -62,6 +62,27 @@ export async function registerModerationRoutes(app: FastifyInstance) {
     };
   });
 
+  app.get('/stats', async (request, reply) => {
+    const admin = requireAdmin(app.services, request, reply);
+
+    if (!admin) {
+      return reply;
+    }
+
+    const days = readPositiveIntegerQuery(request, reply, 'days', {
+      errorCode: 'MODERATION_STATS_DAYS_INVALID',
+      max: 90,
+      message: 'Moderation stats days must be between 1 and 90.',
+      min: 1,
+    });
+
+    if (days === null) {
+      return reply;
+    }
+
+    return app.services.uploads.getModerationStats({ days });
+  });
+
   app.get('/queue', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
 

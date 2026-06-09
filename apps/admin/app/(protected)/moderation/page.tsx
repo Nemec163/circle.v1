@@ -9,6 +9,7 @@ import {
   banSession,
   getFeedHealth,
   getModerationQueue,
+  getModerationStats,
   moderateUpload,
 } from '../../../src/api';
 
@@ -34,7 +35,7 @@ export default async function ModerationPage({
   }
 
   const filters = parseModerationFilters(await searchParams);
-  const [queue, metricQueue, feedHealth] = await Promise.all([
+  const [queue, metricQueue, feedHealth, moderationStats] = await Promise.all([
     getModerationQueue(session.email, {
       cursor: filters.cursor,
       hasReports: filters.hasReports,
@@ -45,6 +46,7 @@ export default async function ModerationPage({
       limit: 100,
     }),
     getFeedHealth(session.email),
+    getModerationStats(session.email, { days: 30 }),
   ]);
   const flaggedCount = metricQueue.items.filter(
     (item) => item.reportCount > 0,
@@ -162,6 +164,45 @@ export default async function ModerationPage({
           </div>
         </article>
       </div>
+      <article
+        className="card moderationCard"
+        data-testid="admin.moderation.calibration"
+      >
+        <div className="moderationCard__header">
+          <div>
+            <strong>Auto-moderation calibration (30d)</strong>
+            <p className="page__description">
+              Moderator overturns are the launch gate for green auto-publish.
+            </p>
+          </div>
+          <div>
+            <div className="metric__label">Green overturn rate</div>
+            <div
+              className="metric__value"
+              data-testid="admin.moderation.metric.green-overturn-rate"
+            >
+              {formatPercent(moderationStats.greenOverturnRate)}
+            </div>
+            <div className="metric__label">
+              target &lt; 5% before enabling auto-publish
+            </div>
+          </div>
+        </div>
+        <div className="moderationCard__details">
+          <span>Total completed runs: {moderationStats.totalRuns}</span>
+          <span>Green: {moderationStats.runsByOutcome.green}</span>
+          <span>Gray: {moderationStats.runsByOutcome.gray}</span>
+          <span>Red: {moderationStats.runsByOutcome.red}</span>
+        </div>
+        <div className="moderationCard__details">
+          <span>Green overturns: {moderationStats.greenOverturns}</span>
+          <span>Gray approvals: {moderationStats.grayApprovals}</span>
+          <span>
+            Moderator decisions: {moderationStats.decidedByModerator}
+          </span>
+          <span>Auto-published: {moderationStats.autoPublished}</span>
+        </div>
+      </article>
       <article className="card" data-testid="admin.moderation.feed-health">
         <strong>Feed health</strong>
         <p className="page__description">
@@ -481,4 +522,12 @@ function isModerationOutcomeFilter(
     value === 'red' ||
     value === 'unscored'
   );
+}
+
+function formatPercent(value: number | null) {
+  if (value === null) {
+    return 'n/a';
+  }
+
+  return `${(value * 100).toFixed(value === 0 ? 0 : 1)}%`;
 }

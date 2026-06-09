@@ -119,6 +119,20 @@ export const FeedHealthSchema = z.object({
   }),
 });
 
+export const ModerationStatsSchema = z.object({
+  totalRuns: z.int().nonnegative(),
+  runsByOutcome: z.object({
+    green: z.int().nonnegative(),
+    gray: z.int().nonnegative(),
+    red: z.int().nonnegative(),
+  }),
+  decidedByModerator: z.int().nonnegative(),
+  greenOverturns: z.int().nonnegative(),
+  greenOverturnRate: z.number().nonnegative().max(1).nullable(),
+  grayApprovals: z.int().nonnegative(),
+  autoPublished: z.int().nonnegative(),
+});
+
 export const ModerationActionRequestSchema = z.object({
   action: ModerationActionSchema,
 });
@@ -151,6 +165,7 @@ export type ModerationUploadDetail = z.infer<
 >;
 export type FeedHealthItem = z.infer<typeof FeedHealthItemSchema>;
 export type FeedHealth = z.infer<typeof FeedHealthSchema>;
+export type ModerationStats = z.infer<typeof ModerationStatsSchema>;
 export type ModerationActionRequest = z.infer<
   typeof ModerationActionRequestSchema
 >;
