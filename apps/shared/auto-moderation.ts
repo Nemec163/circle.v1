@@ -218,6 +218,7 @@ export function aggregateTranscriptModeration(params: {
   failed?: boolean;
   pending?: boolean;
   reviewedAt?: string | null;
+  skippedReason?: string;
   transcript?: string | null;
   vendor?: 'none' | 'openai';
 }) {
@@ -265,7 +266,7 @@ export function aggregateTranscriptModeration(params: {
     return {
       flags: [],
       outcome: null,
-      reasons: ['transcript_skipped'],
+      reasons: [params.skippedReason ?? 'transcript_skipped'],
       reviewedAt: params.reviewedAt ?? null,
       status: 'skipped',
       transcript: null,

@@ -3,7 +3,10 @@ import type { Pool, PoolClient } from 'pg';
 
 import { loadWorkerEnv } from '@circle/config';
 
-import { runModerationEnrichment } from './moderation-jobs.js';
+import {
+  runModerationEnrichment,
+  withRequestTimeout,
+} from './moderation-jobs.js';
 
 const baseEnv = loadWorkerEnv({
   NODE_ENV: 'test',
@@ -283,6 +286,148 @@ describe('runModerationEnrichment', () => {
       ]),
     );
   });
+
+  it('reserves daily transcription spend before transcribing when under budget', async () => {
+    const query = createReadyModerationQuery();
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+    const spendCounter = {
+      expire: vi.fn().mockResolvedValue(1),
+      get: vi.fn().mockResolvedValue(null),
+      incrby: vi.fn().mockResolvedValue(3_000),
+    };
+
+    const result = await runModerationEnrichment(
+      createModerationEnv(),
+      pool,
+      {
+        reason: 'asset_ready',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+        transcriptionSpendCounter: spendCounter,
+      },
+    );
+
+    const spendKey = spendCounter.incrby.mock.calls[0]?.[0];
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+    expect(spendKey).toMatch(
+      /^moderation:transcription-spend:\d{4}-\d{2}-\d{2}$/,
+    );
+    expect(spendCounter.get).toHaveBeenCalledWith(spendKey);
+    expect(spendCounter.incrby).toHaveBeenCalledWith(spendKey, 3_000);
+    expect(spendCounter.expire).toHaveBeenCalledWith(spendKey, 172_800);
+    expect(fetchUrlCallCount(fetchImpl, '/v1/audio/transcriptions')).toBe(1);
+
+    const transcriptSummary = getCompletedTranscriptSummary(query);
+    expect(transcriptSummary).toMatchObject({
+      reasons: ['transcript_clear'],
+      status: 'completed',
+      transcript: 'hello circle',
+    });
+  });
+
+  it('skips transcription when the daily spend guard is exhausted while visual moderation still runs', async () => {
+    const query = createReadyModerationQuery();
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+    const spendCounter = {
+      expire: vi.fn().mockResolvedValue(1),
+      get: vi.fn().mockResolvedValue(String(25 * 1_000_000)),
+      incrby: vi.fn().mockResolvedValue(25 * 1_000_000 + 3_000),
+    };
+
+    const result = await runModerationEnrichment(
+      createModerationEnv(),
+      pool,
+      {
+        reason: 'asset_ready',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+        transcriptionSpendCounter: spendCounter,
+      },
+    );
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+    expect(spendCounter.incrby).toHaveBeenCalledWith(
+      expect.stringMatching(/^moderation:transcription-spend:/),
+      3_000,
+    );
+    expect(fetchUrlCallCount(fetchImpl, '/v1/audio/transcriptions')).toBe(0);
+    expect(fetchUrlCallCount(fetchImpl, '/v1/moderations')).toBeGreaterThan(0);
+
+    const transcriptSummary = getCompletedTranscriptSummary(query);
+    expect(transcriptSummary).toMatchObject({
+      reasons: ['transcript_daily_budget_exhausted'],
+      status: 'skipped',
+      transcript: null,
+      vendor: 'none',
+    });
+  });
+
+  it('runs transcription fail-open when no spend counter is injected', async () => {
+    const query = createReadyModerationQuery();
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+
+    const result = await runModerationEnrichment(
+      createModerationEnv(),
+      pool,
+      {
+        reason: 'asset_ready',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+      },
+    );
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+    expect(fetchUrlCallCount(fetchImpl, '/v1/audio/transcriptions')).toBe(1);
+  });
+});
+
+describe('withRequestTimeout', () => {
+  it('aborts a fetch that does not settle before the timeout', async () => {
+    const fetchImpl = vi.fn<typeof fetch>(
+      (_input, init) =>
+        new Promise<Response>((_resolve, reject) => {
+          const signal = init?.signal;
+
+          if (!signal) {
+            reject(new Error('Missing timeout signal.'));
+            return;
+          }
+
+          signal.addEventListener('abort', () => reject(signal.reason), {
+            once: true,
+          });
+        }),
+    );
+
+    await expect(
+      withRequestTimeout(fetchImpl, 5)('https://example.test/slow'),
+    ).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
 });
 
 function createClient(query: unknown) {
@@ -297,4 +442,149 @@ function createPool(client: PoolClient, query: unknown) {
     connect: vi.fn().mockResolvedValue(client),
     query: query as Pool['query'],
   } as unknown as Pool;
+}
+
+function createModerationEnv() {
+  return {
+    ...baseEnv,
+    MUX_TOKEN_ID: 'mux-token-id',
+    MUX_TOKEN_SECRET: 'mux-token-secret',
+    RUNTIME_MODERATION_MAX_FRAMES_PER_UPLOAD: 1,
+    WORKER_MODERATION_TRANSCRIPTION_COST_ESTIMATE_USD: 0.003,
+  };
+}
+
+function createReadyModerationQuery() {
+  return vi.fn(async (sql: string) => {
+    if (
+      sql === 'begin' ||
+      sql === 'commit' ||
+      sql === 'rollback' ||
+      (typeof sql === 'string' &&
+        (sql.includes('insert into moderation_run') ||
+          sql.includes('update moderation_run') ||
+          sql.includes('update video_asset')))
+    ) {
+      return { rows: [] } as never;
+    }
+
+    if (typeof sql === 'string' && sql.includes('from runtime_config')) {
+      return { rows: [] } as never;
+    }
+
+    if (
+      typeof sql === 'string' &&
+      sql.includes('from upload_intent ui') &&
+      sql.includes('for update of ui, va')
+    ) {
+      return {
+        rows: [
+          {
+            device_session_id: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+            duration_seconds: 15,
+            mux_asset_id: 'asset-1',
+            mux_playback_id: 'playback-1',
+            upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+            upload_status: 'ready',
+            user_profile_id: null,
+            video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+            visibility_state: 'shadow',
+          },
+        ],
+      } as never;
+    }
+
+    if (
+      typeof sql === 'string' &&
+      sql.includes('from moderation_run') &&
+      sql.includes('order by created_at desc')
+    ) {
+      return { rows: [] } as never;
+    }
+
+    throw new Error(`Unexpected query: ${String(sql)}`);
+  });
+}
+
+function createModerationFetch() {
+  return vi.fn<typeof fetch>(async (input) => {
+    const url = String(input);
+
+    if (url.includes('api.mux.com/video/v1/assets/asset-1')) {
+      return Response.json({
+        data: {
+          duration: 15,
+          static_renditions: {
+            files: [
+              {
+                name: 'audio.m4a',
+                resolution: 'audio-only',
+                status: 'ready',
+              },
+            ],
+          },
+          status: 'ready',
+        },
+      });
+    }
+
+    if (url.includes('storyboard.vtt')) {
+      return new Response('', { status: 404 });
+    }
+
+    if (url.includes('stream.mux.com/playback-1/audio.m4a')) {
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: {
+          'Content-Type': 'audio/mp4',
+        },
+        status: 200,
+      });
+    }
+
+    if (url.includes('/v1/audio/transcriptions')) {
+      return Response.json({
+        text: 'hello circle',
+      });
+    }
+
+    if (url.includes('/v1/moderations')) {
+      return Response.json({
+        results: [
+          {
+            categories: {},
+            category_scores: {},
+            flagged: false,
+          },
+        ],
+      });
+    }
+
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+}
+
+function fetchUrlCallCount(
+  fetchImpl: ReturnType<typeof createModerationFetch>,
+  part: string,
+) {
+  return fetchImpl.mock.calls.filter((call) => String(call[0]).includes(part))
+    .length;
+}
+
+function getCompletedTranscriptSummary(query: ReturnType<typeof vi.fn>) {
+  const completionUpdate = query.mock.calls.find(
+    (call) =>
+      typeof call[0] === 'string' &&
+      call[0].includes('update moderation_run') &&
+      call[0].includes('outcome = $2::moderation_outcome'),
+  );
+  const completionUpdateValues =
+    ((completionUpdate as unknown as unknown[] | undefined)?.[1] as
+      | unknown[]
+      | undefined) ?? [];
+
+  return JSON.parse(String(completionUpdateValues[3])) as Record<
+    string,
+    unknown
+  >;
 }

@@ -2,10 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Queue } from 'bullmq';
 import type { Pool, PoolClient } from 'pg';
 
+import { loadWorkerEnv } from '@circle/config';
+
+import { runModerationEnrichment } from './moderation-jobs.js';
 import {
   closeQueueWorkers,
   enqueueOutstandingModerationEnrichment,
   enqueueOutstandingUploadRecovery,
+  processModerationEnrichmentJob,
   registerWorkerShutdownHooks,
   uploadWorkerTestHelpers,
 } from './worker.js';
@@ -251,6 +255,39 @@ describe('worker lifecycle', () => {
     );
     expect(logError).not.toHaveBeenCalled();
     expect(exit).toHaveBeenCalledWith(0);
+  });
+});
+
+describe('moderation enrichment processor', () => {
+  it('rejects when moderation enrichment exceeds the job watchdog timeout', async () => {
+    const env = loadWorkerEnv({
+      NODE_ENV: 'test',
+      LOG_LEVEL: 'silent',
+      REDIS_URL: 'redis://localhost:6379',
+      DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/circle',
+      WORKER_MODERATION_JOB_TIMEOUT_MS: '5',
+    });
+    const runner = vi.fn<typeof runModerationEnrichment>(
+      () =>
+        new Promise<Awaited<ReturnType<typeof runModerationEnrichment>>>(
+          () => undefined,
+        ),
+    );
+
+    await expect(
+      processModerationEnrichmentJob(
+        env,
+        {} as Pool,
+        {
+          reason: 'asset_ready',
+          uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+        },
+        {
+          runner,
+        },
+      ),
+    ).rejects.toThrow('Moderation enrichment job timed out after 5ms.');
+    expect(runner).toHaveBeenCalledTimes(1);
   });
 });
 

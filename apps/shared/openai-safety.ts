@@ -27,10 +27,15 @@ type TranscriptionApiResponse = {
   text?: string;
 };
 
+type OpenAiSafetyRequestOptions = {
+  signal?: AbortSignal;
+};
+
 export async function moderateWithOpenAI(
   apiKey: string,
   input: OpenAiModerationInput[],
   fetchImpl: typeof fetch = fetch,
+  options: OpenAiSafetyRequestOptions = {},
 ) {
   const response = await fetchImpl('https://api.openai.com/v1/moderations', {
     method: 'POST',
@@ -54,6 +59,7 @@ export async function moderateWithOpenAI(
             },
       ),
     }),
+    signal: options.signal,
   });
 
   if (!response.ok) {
@@ -81,6 +87,7 @@ export async function transcribeAudioWithOpenAI(
     mimeType: string;
   },
   fetchImpl: typeof fetch = fetch,
+  options: OpenAiSafetyRequestOptions = {},
 ) {
   const file = new File([params.audioBytes], params.fileName, {
     type: params.mimeType,
@@ -99,6 +106,7 @@ export async function transcribeAudioWithOpenAI(
         Authorization: `Bearer ${apiKey}`,
       },
       body: formData,
+      signal: options.signal,
     },
   );
 

@@ -19,7 +19,10 @@ import {
   reconcileUploadLifecycle,
   uploadLifecyclePolicy,
 } from './upload-jobs.js';
-import { runModerationEnrichment } from './moderation-jobs.js';
+import {
+  type ModerationTranscriptionSpendCounter,
+  runModerationEnrichment,
+} from './moderation-jobs.js';
 
 const IMMEDIATE_RECOVERY_DELAY_MS = 10_000;
 const RECOVERY_SCAN_INTERVAL_MS = 5 * 60 * 1_000;
@@ -129,7 +132,7 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
           return noOpProcessor(job.name, job.id);
         }
 
-        return runModerationEnrichment(
+        return processModerationEnrichmentJob(
           env,
           pool,
           job.data as ModerationEnrichmentJobData,
@@ -137,6 +140,7 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
             invalidateFeedInventory: async () => {
               await connection.del(FEED_POOL_KEY);
             },
+            transcriptionSpendCounter: connection,
           },
         );
       },
@@ -267,6 +271,60 @@ export function registerWorkerShutdownHooks(
   });
 
   return shutdown;
+}
+
+type ModerationEnrichmentRunner = typeof runModerationEnrichment;
+
+type ProcessModerationEnrichmentOptions = {
+  invalidateFeedInventory?: () => Promise<void>;
+  runner?: ModerationEnrichmentRunner;
+  transcriptionSpendCounter?: ModerationTranscriptionSpendCounter;
+};
+
+export async function processModerationEnrichmentJob(
+  env: WorkerEnv,
+  pool: Pool,
+  data: ModerationEnrichmentJobData,
+  options: ProcessModerationEnrichmentOptions = {},
+) {
+  const runner = options.runner ?? runModerationEnrichment;
+
+  return withModerationJobWatchdog(
+    () =>
+      runner(env, pool, data, {
+        invalidateFeedInventory: options.invalidateFeedInventory,
+        transcriptionSpendCounter: options.transcriptionSpendCounter,
+      }),
+    env.WORKER_MODERATION_JOB_TIMEOUT_MS,
+  );
+}
+
+export async function withModerationJobWatchdog<T>(
+  run: () => Promise<T>,
+  timeoutMs: number,
+) {
+  const normalizedTimeoutMs = normalizeJobTimeoutMs(timeoutMs);
+  let timer: NodeJS.Timeout | null = null;
+
+  try {
+    return await Promise.race([
+      run(),
+      new Promise<never>((_resolve, reject) => {
+        timer = setTimeout(() => {
+          reject(
+            new Error(
+              `Moderation enrichment job timed out after ${normalizedTimeoutMs}ms.`,
+            ),
+          );
+        }, normalizedTimeoutMs);
+        timer.unref?.();
+      }),
+    ]);
+  } finally {
+    if (timer) {
+      clearTimeout(timer);
+    }
+  }
 }
 
 export async function enqueueOutstandingUploadRecovery(
@@ -568,6 +626,14 @@ function parseTimestamp(value: string | null) {
 
   const timestamp = new Date(value).getTime();
   return Number.isFinite(timestamp) ? timestamp : null;
+}
+
+function normalizeJobTimeoutMs(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return 300_000;
+  }
+
+  return Math.max(1, Math.round(value));
 }
 
 export const uploadWorkerTestHelpers = {

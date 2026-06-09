@@ -97,6 +97,18 @@ type StartedModerationRun = {
   state: 'already_running' | 'playback_missing' | 'started';
 };
 
+export type ModerationTranscriptionSpendCounter = {
+  expire: (key: string, seconds: number) => Promise<unknown> | unknown;
+  get: (key: string) => Promise<string | null> | string | null;
+  incrby: (key: string, increment: number) => Promise<number> | number;
+};
+
+const MICRO_USD_PER_USD = 1_000_000;
+const TRANSCRIPTION_SPEND_TTL_SECONDS = 48 * 60 * 60;
+const TRANSCRIPTION_BUDGET_EXHAUSTED_REASON =
+  'transcript_daily_budget_exhausted';
+const DEFAULT_MODERATION_REQUEST_TIMEOUT_MS = 60_000;
+
 export async function runModerationEnrichment(
   env: WorkerEnv,
   pool: Pool,
@@ -104,9 +116,13 @@ export async function runModerationEnrichment(
   options: {
     fetchImpl?: typeof fetch;
     invalidateFeedInventory?: () => Promise<void>;
+    transcriptionSpendCounter?: ModerationTranscriptionSpendCounter;
   } = {},
 ) {
-  const fetchImpl = options.fetchImpl ?? fetch;
+  const fetchImpl = withRequestTimeout(
+    options.fetchImpl ?? fetch,
+    env.WORKER_MODERATION_REQUEST_TIMEOUT_MS,
+  );
   const settings = await loadModerationSettings(pool, env);
   const started = await withTransaction(pool, async (client) => {
     const row = await selectModerationCandidate(client, data.uploadId);
@@ -282,6 +298,7 @@ export async function runModerationEnrichment(
           muxAsset,
           playbackId: started.row.mux_playback_id!,
           settings,
+          spendCounter: options.transcriptionSpendCounter,
         })
       : aggregateTranscriptModeration({
           disabled: true,
@@ -526,6 +543,7 @@ async function buildTranscriptSummary(params: {
   muxAsset: MuxAsset | null;
   playbackId: string;
   settings: ModerationRuntimeSettings;
+  spendCounter?: ModerationTranscriptionSpendCounter;
 }) {
   if (!params.settings.transcriptEnabled) {
     return aggregateTranscriptModeration({
@@ -533,7 +551,7 @@ async function buildTranscriptSummary(params: {
     });
   }
 
-  if (!params.env.OPENAI_API_KEY || params.settings.dailySpendGuardUsd <= 0) {
+  if (!params.env.OPENAI_API_KEY) {
     return aggregateTranscriptModeration({
       failed: true,
       reviewedAt: new Date().toISOString(),
@@ -562,6 +580,21 @@ async function buildTranscriptSummary(params: {
       failed: true,
       reviewedAt: new Date().toISOString(),
       vendor: 'openai',
+    });
+  }
+
+  const spendReservation = await reserveTranscriptionSpend({
+    costEstimateUsd:
+      params.env.WORKER_MODERATION_TRANSCRIPTION_COST_ESTIMATE_USD,
+    dailySpendGuardUsd: params.settings.dailySpendGuardUsd,
+    spendCounter: params.spendCounter,
+  });
+
+  if (!spendReservation.allowed) {
+    return aggregateTranscriptModeration({
+      reviewedAt: new Date().toISOString(),
+      skippedReason: TRANSCRIPTION_BUDGET_EXHAUSTED_REASON,
+      vendor: 'none',
     });
   }
 
@@ -657,6 +690,107 @@ function parseCueTime(value: string) {
 
 function buildThumbnailUrl(playbackId: string, requestedTimeSeconds: number) {
   return `https://image.mux.com/${playbackId}/thumbnail.jpg?width=640&time=${encodeURIComponent(requestedTimeSeconds.toFixed(3))}`;
+}
+
+export function withRequestTimeout(
+  fetchImpl: typeof fetch,
+  timeoutMs: number,
+): typeof fetch {
+  const normalizedTimeoutMs = normalizeTimeoutMs(
+    timeoutMs,
+    DEFAULT_MODERATION_REQUEST_TIMEOUT_MS,
+  );
+
+  return ((input, init) => {
+    const timeoutSignal = AbortSignal.timeout(normalizedTimeoutMs);
+    const signal = init?.signal
+      ? AbortSignal.any([init.signal, timeoutSignal])
+      : timeoutSignal;
+
+    return fetchImpl(input, {
+      ...init,
+      signal,
+    });
+  }) satisfies typeof fetch;
+}
+
+async function reserveTranscriptionSpend(params: {
+  costEstimateUsd: number;
+  dailySpendGuardUsd: number;
+  spendCounter?: ModerationTranscriptionSpendCounter;
+}) {
+  if (!params.spendCounter) {
+    return { allowed: true } as const;
+  }
+
+  const estimateMicroUsd = toMicroUsdCeil(params.costEstimateUsd);
+
+  if (estimateMicroUsd <= 0) {
+    return { allowed: true } as const;
+  }
+
+  const guardMicroUsd = toMicroUsdFloor(params.dailySpendGuardUsd);
+  const key = buildTranscriptionSpendKey();
+
+  try {
+    const priorValue = await params.spendCounter.get(key);
+    const runningTotalMicroUsd = await params.spendCounter.incrby(
+      key,
+      estimateMicroUsd,
+    );
+
+    if (priorValue === null) {
+      await params.spendCounter.expire(key, TRANSCRIPTION_SPEND_TTL_SECONDS);
+    }
+
+    if (guardMicroUsd <= 0 || runningTotalMicroUsd > guardMicroUsd) {
+      return {
+        allowed: false,
+        key,
+        runningTotalMicroUsd,
+      } as const;
+    }
+
+    return {
+      allowed: true,
+      key,
+      runningTotalMicroUsd,
+    } as const;
+  } catch (error) {
+    console.warn(
+      'Moderation transcription spend guard unavailable; proceeding fail-open.',
+      error,
+    );
+    return { allowed: true } as const;
+  }
+}
+
+function buildTranscriptionSpendKey(now: Date = new Date()) {
+  return `moderation:transcription-spend:${now.toISOString().slice(0, 10)}`;
+}
+
+function toMicroUsdCeil(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return 0;
+  }
+
+  return Math.ceil(value * MICRO_USD_PER_USD);
+}
+
+function toMicroUsdFloor(value: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return 0;
+  }
+
+  return Math.floor(value * MICRO_USD_PER_USD);
+}
+
+function normalizeTimeoutMs(value: number, fallback: number) {
+  if (!Number.isFinite(value) || value <= 0) {
+    return fallback;
+  }
+
+  return Math.max(1, Math.round(value));
 }
 
 async function loadModerationSettings(pool: Pool, env: WorkerEnv) {
