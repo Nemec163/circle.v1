@@ -1,0 +1,167 @@
+# Product-Ready Dev Build Plan
+
+Date: 2026-06-09
+Scope: full-repo audit + execution plan to reach the target state:
+
+1. Fully working, UI/UX-polished dev build on iPhone (TestFlight, existing `qa` lane)
+2. Fully working moderation admin panel
+3. Working, cheap, effective AI auto-moderation
+
+This plan supersedes the stale `audit.md` (2026-04-23). It is ordered by dependency and risk, not by code ownership. Each phase lists concrete tasks with file paths and exit criteria.
+
+## Audit Summary (verified 2026-06-09)
+
+Quality gates: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm --filter @circle/admin build`, `pnpm format` — all pass. The April blockers (broken admin build, stub-auth exposure) are fixed: stub auth now fails closed outside localhost+development, OAuth (Google, JWKS, allowlist) is production-ready.
+
+What works end-to-end today:
+
+- Mobile: all 11 screens implemented (feed, record, upload, auth, onboarding, notifications inbox, profile, search, settings, permissions). Feed playback with HLS+MP4 fallback, swipe reactions, draft persistence, upload recovery.
+- Backend: all 8 route groups implemented (session, config, feed, uploads, notifications, push-tokens, webhooks, moderation). Mux direct upload + webhooks + worker reconciliation.
+- Auto-moderation Phase 1 (silent scoring) is fully implemented: preflight frame check, Mux storyboard frame sampling (8–12 frames), OpenAI visual moderation (free), `gpt-4o-mini-transcribe` + transcript moderation, green/gray/red aggregation, evidence persisted to `moderation_run`, admin evidence UI. Auto-publish is correctly disabled by default.
+- TestFlight `qa` pipeline is mature (release contract codified, cert-rotation bounded, OTA-vs-native diff classifier).
+
+Blocking gaps (the actual work):
+
+| # | Gap | Severity | Area |
+|---|-----|----------|------|
+| 1 | Push tokens never registered by the app — push is non-functional despite full backend support | Blocker | Mobile |
+| 2 | No `POST /v1/reports`; no mobile report/block UI; no admin reports queue (Apple guideline 1.2) | Blocker | API+Mobile+Admin |
+| 3 | Admin moderation queue has no video preview and no pagination | Blocker | Admin |
+| 4 | Moderation daily spend guard (`RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD`) loaded but never enforced; no job timeout on moderation enrichment | Major | Worker |
+| 5 | Unsafe config defaults: `ADMIN_SESSION_SECRET` empty default, `ADMIN_AUTH_PASSWORD` hardcoded `change-me` | Major | Config |
+| 6 | Sentry wired but not provisioned (no DSNs) — flying blind on a remote dev stack | Major | Ops |
+| 7 | Mobile UX gaps: no draft preview before publish, no pull-to-refresh, no haptics, unclear upload-failure retry, no offline indicator, onboarding skip hidden on last step | Major | Mobile |
+| 8 | Worker hygiene: feed-refill queue is a noop stub, soft-deleted rows never hard-deleted, recovery scan capped at 250 | Minor/Major | Worker |
+| 9 | 7 dependency advisories (2 critical, both dev-tooling-only: vitest UI, shell-quote via react-devtools) | Minor | Deps |
+
+Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execution-checklist.md`): Phase 1 done pending 4 smoke tests; Phase 2 (auto-publish green) needs calibration data; Phase 3 (reports + block) is this plan's Phase B; Phase 4 (auto-reject) deferred.
+
+---
+
+## Phase A — Foundations & safety (do first, ~1 day)
+
+A1. Fail-fast config validation
+- `packages/config/src/index.ts`: in production, refuse to boot when `ADMIN_SESSION_SECRET` is empty/short or `ADMIN_AUTH_PASSWORD` is `change-me` while stub-relevant; remove the hardcoded fallback.
+- Tests covering safe/unsafe boot matrices.
+
+A2. Provision Sentry for the dev stack
+- Create `circle-api-dev` and `circle-mobile-dev` projects; set `SENTRY_DSN` in `.env.vps.dev` (via `DEV_VPS_ENV_FILE` secret) and `EXPO_PUBLIC_SENTRY_DSN` in the EAS `preview` environment.
+- Trigger an intentional exception on both sides and confirm arrival (checklist in `docs/operations/sentry-setup.md`).
+
+A3. Dependency advisories
+- Bump `vitest` ≥ 3.2.6; add a pnpm override for `shell-quote` ≥ 1.8.4. Both are dev-tooling-only; do not let this block other phases.
+
+Exit criteria: prod-mode boot with unsafe secrets fails with a clear error; Sentry receives events from API and mobile dev builds; `pnpm audit --audit-level critical` is clean.
+
+## Phase B — Push notifications end-to-end (mobile blocker, ~1–2 days)
+
+The backend (`/v1/push-tokens`, Expo dispatcher, dedupe) is done. Only the mobile half is missing, and `expo-notifications` is already a dependency, so this is OTA-deliverable (no native rebuild).
+
+B1. Token registration
+- `apps/mobile/src/lib/push-notifications.ts`: add `getExpoPushTokenAsync()` (guard for permissions granted + real device + `EXPO_PUBLIC_DISABLE_PUSH_NOTIFICATIONS`), POST to `/v1/push-tokens` after session is ready and on token rotation.
+
+B2. Contextual permission prompt
+- Request notification permission in-app at the documented "clear value moment": after the first successful upload reaches `processing`/`ready` (hook into the upload status flow), not on first open. `apps/mobile/app/permissions.tsx` copy already promises this.
+
+B3. Notification behavior
+- `apps/mobile/src/providers/app-providers.tsx`: enable `shouldSetBadge`; decide sound default (recommend on for `video_live`/`moderation_*`).
+
+B4. Backend nicety (optional, minor): retry/backoff on Expo send failures in `apps/api/src/services/push-dispatcher.ts`.
+
+Exit criteria: fresh install on a physical iPhone → record/upload → permission prompt appears post-upload → admin broadcast (`/v1/notifications/broadcast`) lands as a push on the device; deep link opens the right screen.
+
+## Phase C — Reports & block (Apple 1.2 + admin queue input, ~3–4 days)
+
+This is auto-moderation rollout Phase 3 and the single most important compliance gap. The `report` table already exists with statuses; only routes and UI are missing.
+
+C1. API
+- `POST /v1/reports` — body `{ videoAssetId, reason, details? }`, session-authenticated, rate-limited (e.g. 10/min/session), dedupe per (session, video). Persist to `report`, bump report counts used by the moderation queue ordering.
+- `GET /v1/moderation/reports` — admin list of open reports joined with upload/moderation context; actions to dismiss/resolve (writes `moderation_audit_log`).
+- `POST /v1/feed/creators/:sessionId/hide` — per-viewer hide list (new small table, e.g. `viewer_hidden_creator`), filtered in `feed-service.ts`.
+
+C2. Mobile
+- Three-dot overflow on feed card: "Report" (reason picker + optional text → `/v1/reports`, success toast) and "Hide videos from this creator" (→ hide endpoint, removes current card from queue).
+- Settings: links to community guidelines / support / privacy (content exists in `docs/moderation/community-guidelines.md`; serve via a static legal page on the admin or API host).
+
+C3. Admin
+- Fill the empty `apps/admin/app/(protected)/reports/` route: open-reports queue with per-report context, dismiss/escalate actions, link into upload detail.
+
+Exit criteria: report submitted from the phone appears in admin reports queue and raises the upload in the moderation queue; hidden creator's videos stop appearing in that viewer's feed; all actions audited.
+
+## Phase D — Admin moderation panel to operational quality (~3–4 days)
+
+D1. Video preview (blocker)
+- Queue cards: render poster thumbnail (posterUrl is already in the payload). Detail page (`apps/admin/app/(protected)/uploads/[uploadId]/page.tsx`): embed an HLS player (hls.js or mux-player) for `playbackUrl` so moderators can watch before deciding.
+
+D2. Pagination + filters
+- Cursor pagination on `/v1/moderation/queue` (currently caps at 100, admin renders all); filters by outcome (green/gray/red), has-reports, status; search by upload id/session id.
+
+D3. Review ergonomics
+- Keyboard shortcuts (j/k navigate, p publish, h hide, r reject, b ban with confirm), loading skeletons, error boundaries on fetch failures, optimistic action feedback.
+
+D4. Wire the reports queue from Phase C into navigation.
+
+Exit criteria: a moderator can clear a 200-item queue without touching the URL bar: watch, decide via hotkeys, paginate; queue survives API errors gracefully.
+
+## Phase E — Auto-moderation: verify, harden, calibrate (~2–3 days active + 1–2 weeks passive data collection)
+
+Cost posture is already right (visual moderation free via OpenAI omni-moderation; transcription ~$0.001–0.003/clip; target < $5/day marginal). The work is hardening and calibration, not re-architecture. Do NOT integrate Rekognition now — it is the documented cost-prohibitive fallback; either delete the dead `RUNTIME_MODERATION_ESCALATION_VENDOR` wiring or leave it explicitly dormant.
+
+E1. Run the 4 pending Phase 1 smoke tests (from `docs/auto-moderation-execution-checklist.md`): admin evidence rendering, shadow-not-in-feed, preflight block prevents Mux target, transcript-disabled stays shadow.
+
+E2. Enforce the spend guard
+- Track daily transcription spend (Redis counter keyed by date, estimated per-clip cost) in `apps/worker/src/moderation-jobs.ts`; when `RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD` is exceeded, skip transcription (mark transcript summary `skipped_budget`, keep outcome conservative: never green without transcript when transcript is enabled-but-skipped → route to gray/manual).
+
+E3. Job robustness
+- Add timeout to moderation enrichment (AbortController around OpenAI calls + BullMQ-level watchdog); on timeout mark run `failed` and let bootstrap recovery retry.
+
+E4. Calibration toward auto-publish (Phase 2)
+- Track overturn metrics: auto-outcome vs. final moderator decision (query over `moderation_run` + `moderation_audit_log`; surface a small stats block on the admin moderation page).
+- Collect 100+ moderated uploads on the dev stack; if green false-positive (moderator overturn) rate < 5%, freeze thresholds as a new policy version and set `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED=true` on dev.
+- Keep Phase 4 (auto-reject) deferred until post-calibration data exists.
+
+Exit criteria: smoke tests pass; transcription halts at the daily budget without making unsafe content publishable; no moderation job can hang a queue; overturn stats visible in admin; auto-publish green enabled on dev once calibrated.
+
+## Phase F — Mobile UX/UI polish pass (~4–6 days)
+
+Two buckets: F1–F6 are "must feel right"; F7+ are stretch. Note `expo-haptics` is a new native module → schedule it so all native-affecting changes land in ONE TestFlight build (the diff classifier in `dev-vps-deploy.yml` will force a build anyway).
+
+F1. Draft preview before publish — compose sheet in `apps/mobile/app/record.tsx` shows a playable preview (or at least first-frame thumbnail via `expo-video`) of the recorded clip; user confirms before upload.
+F2. Pull-to-refresh on feed — `RefreshControl` on the FlatList in `apps/mobile/app/index.tsx`.
+F3. Haptics — add `expo-haptics`; trigger on record start/stop, swipe reaction commit, publish, moderation notification arrival. (Native change → TestFlight build.)
+F4. Upload failure UX — `apps/mobile/app/upload/[id].tsx`: always-visible retry CTA for retryable failures, clearer failure copy, auto-retry once on reconnect (network state is already tracked).
+F5. Offline banner — surface the already-tracked `expo-network` state as a slim banner in the app chrome.
+F6. Onboarding — allow skip on every step (`apps/mobile/app/onboarding.tsx`), add the light entrance animation from the `mobile_2026` prototype.
+F7. Stretch polish: buffering spinner in `feed-card.tsx` PlayableVideo, skeleton loaders for feed/uploads/notifications, reaction badge spring animation, error/empty state visual hierarchy, notification badge count.
+F8. Explicitly deferred (decision): preset filters (warm/mono/vivid) and caption editing from the prototype — real scope (video processing pipeline / metadata model). Cut from this milestone; revisit after beta feedback. Update `docs/design` notes accordingly so the prototype stops being a silent contract.
+
+Exit criteria: e2e Maestro flows (`e2e/maestro/feed-smoke.yaml`, `record-surface.yaml`) pass; manual QA script on a physical iPhone covers: cold start → onboarding skip → feed scroll/swipe → record → preview → publish → push received → notification deep link → report a video → pull-to-refresh — all without dead ends.
+
+## Phase G — Backend hygiene (parallelizable backlog, ~2–3 days)
+
+G1. Remove or implement the noop feed-refill queue (`apps/worker/src/worker.ts`) — recommend remove; feed is lazy-loaded by design.
+G2. Schedule hard-delete after soft-delete retention in cleanup jobs (`apps/worker/src/upload-jobs.ts`).
+G3. Per-IP anonymous-session creation limit (e.g. 30/day/IP) in `apps/api/src/app.ts` rate limiting.
+G4. De-dupe the double quota check in `apps/api/src/services/upload-service.ts:634-649`; surface `cancelUpload()` errors to logs instead of swallowing.
+G5. Recovery scan: loop until drained instead of the fixed 250 cap (`apps/worker/src/worker.ts`).
+
+## Sequencing & effort
+
+```
+Week 1:  A (1d) → B (1–2d) → C started (API first)
+Week 2:  C finished → D
+Week 3:  E active work; F started (group native changes → one TestFlight build)
+Week 3+: E passive calibration runs in background (1–2 weeks of real moderation data)
+Week 4:  F finished → G → full QA pass → calibrated auto-publish flip
+```
+
+Total active engineering: ~15–20 working days. Dependencies: C before D's reports view; E4 calibration needs C (reports feed signal) and real usage; F3 haptics should ride the same TestFlight build as any other native change.
+
+Delegation note (per workflow): each numbered task above is sized to be one atomic `codex exec` prompt; phases A, B, C-API, G are clean Codex delegations; D and F benefit from design review before delegation.
+
+## Verification gates (every phase)
+
+- `pnpm validate` green (release policy, lint, typecheck, test, format).
+- Push to `dev` → `dev-vps-deploy.yml` green, including smoke checks.
+- Native-affecting phases: TestFlight build reaches `IN_BETA_TESTING`, manual smoke on a physical iPhone.
+- Final acceptance: the Phase F QA script + a moderator clearing a real queue in admin + a full report→review→action round trip + auto-moderation overturn stats visible.
