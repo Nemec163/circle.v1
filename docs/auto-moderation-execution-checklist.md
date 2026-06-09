@@ -35,9 +35,13 @@ Companion docs:
 - [x] Worker tests for ready-upload to moderation-job scheduling
 - [x] Contract tests for admin payload additions
 - [ ] Manual admin smoke check with evidence visible
-- [ ] Manual API smoke check proving ready uploads do not leak into the feed
+  - 2026-06-10: blocked on shared dev because `OPENAI_API_KEY` and Mux credentials are missing; admin API is reachable, but `totalRuns30d=0` and queue items have no automated evidence.
+- [x] Manual API smoke check proving ready uploads do not leak into the feed
+  - 2026-06-10: safe stub upload `1e5ae5d3-bc9b-4bb6-a597-410d3e0426eb` reached `ready + under_review`; another session did not see it in `/v1/feed`, while the owner saw it through `focusUploadId` with `viewerContext.relation=own_upload`.
 - [ ] Manual API smoke check proving clearly unsafe preflight uploads do not receive a Mux upload target
+  - 2026-06-10: blocked on shared dev configuration. Safe-frame preflight returns `manual_allow` / `gray` with `reasonCodes=["visual_vendor_unavailable"]`, so the OpenAI adapter is not active.
 - [ ] Verify transcript moderation can be disabled without causing unsafe auto-publish
+  - 2026-06-10: code/tests cover the conservative policy, but live verification needs OpenAI + Mux so a real moderation run exists.
 - [x] `pnpm typecheck`
 - [x] Targeted lint/test commands over changed files
 

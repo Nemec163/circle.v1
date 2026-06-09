@@ -1,7 +1,7 @@
 # Product-Ready Dev Build Plan
 
 Date: 2026-06-09
-Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through F3/D3/G1/G2/G5 is deployed to the VPS dev stack and delivered to TestFlight (OTA + one native build for expo-haptics); G3/G4 are implemented and awaiting this commit's dev deploy. Sentry is live on both API and mobile (project nmc-vd/circlev1). Outstanding: E1 smoke tests on the dev stack, E4 calibration window (1–2 weeks of real moderation data) before flipping RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED, the Phase F manual QA script on a physical iPhone, and deferred F7/F8 polish.
+Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through G5 is deployed to the VPS dev stack; TestFlight delivery remains on the latest QA build with the expo-haptics native change. Sentry is live on both API and mobile (project nmc-vd/circlev1). Live smoke on commit `4d04b2f` proved API health/config, anonymous session creation, admin ingress protection, and self-visible shadow feed behavior. New blocker: the dev VPS `DEV_VPS_ENV_FILE` currently has no working `OPENAI_API_KEY` and no Mux credentials, so live preflight falls back to `manual_allow` with `visual_vendor_unavailable`, upload provider is `stub-api`, and admin has `totalRuns30d=0`; the AI auto-moderation code exists but is not actually active on the shared dev stack. Outstanding: provision OpenAI + Mux secrets and rerun E1 evidence/preflight smoke tests, E4 calibration window (1–2 weeks of real moderation data) before flipping `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED`, the Phase F manual QA script on a physical iPhone, and deferred F7/F8 polish.
 Scope: full-repo audit + execution plan to reach the target state:
 
 1. Fully working, UI/UX-polished dev build on iPhone (TestFlight, existing `qa` lane)
@@ -35,7 +35,17 @@ Blocking gaps (the actual work):
 | 8 | Worker hygiene: feed-refill queue is a noop stub, soft-deleted rows never hard-deleted, recovery scan capped at 250 | Minor/Major | Worker |
 | 9 | 7 dependency advisories (2 critical, both dev-tooling-only: vitest UI, shell-quote via react-devtools) | Minor | Deps |
 
-Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execution-checklist.md`): Phase 1 done pending 4 smoke tests; Phase 2 (auto-publish green) needs calibration data; Phase 3 (reports + block) is this plan's Phase B; Phase 4 (auto-reject) deferred.
+Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execution-checklist.md`): Phase 1 is code-complete, but live evidence smoke is blocked until the dev VPS has OpenAI + Mux credentials; Phase 2 (auto-publish green) needs calibration data; Phase 3 (reports + block) is this plan's Phase B; Phase 4 (auto-reject) deferred.
+
+## Live Smoke Findings (2026-06-10)
+
+- Commit `4d04b2f` deployed successfully through `dev-vps-deploy.yml` run `27236875247`.
+- Public API checks passed: `/health` = 200, `/v1/config` = 200, `POST /v1/session` = 201 with a 64-character opaque token.
+- Public admin ingress is closed as expected: `https://circle.nemec.app/` = 401.
+- Runtime moderation flags are safe for calibration: moderation/preflight enabled, auto-publish green disabled, `shadowPublishMode=manual`.
+- Live upload smoke with a safe 1-second MP4 reached `ready + under_review`; another session did not see it in `/v1/feed`, while the owner did see it through `focusUploadId` with `viewerContext.relation=own_upload`.
+- Live auto-moderation is not active yet: safe-frame preflight returns `decision=manual_allow`, `outcome=gray`, `reasonCodes=["visual_vendor_unavailable"]`; admin moderation stats show `totalRuns30d=0`.
+- Current shared dev upload provider is `stub-api`, not Mux direct upload, because the deployed env has no Mux credentials.
 
 ---
 
