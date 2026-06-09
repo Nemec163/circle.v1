@@ -6,6 +6,7 @@ import { getAdminSession } from '../../src/auth';
 
 const navItems = [
   { href: '/moderation', label: 'Moderation queue' },
+  { href: '/reports', label: 'Reports' },
   { href: '/runtime-config', label: 'Runtime config' },
 ];
 

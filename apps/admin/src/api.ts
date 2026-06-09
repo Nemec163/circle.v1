@@ -5,15 +5,20 @@ import type {
   BroadcastNotificationResponse,
   Config,
   FeedHealth,
+  ModerationReport,
+  ModerationReportList,
   ModerationAction,
   ModerationQueue,
   ModerationUploadDetail,
+  ReportResolutionRequest,
   RuntimeConfigPatch,
 } from '@circle/contracts';
 import {
   BroadcastNotificationResponseSchema,
   ConfigSchema,
   FeedHealthSchema,
+  ModerationReportListSchema,
+  ModerationReportSchema,
   ModerationQueueItemSchema,
   ModerationQueueSchema,
   ModerationUploadDetailSchema,
@@ -93,6 +98,49 @@ export async function getFeedHealth(actorId: string): Promise<FeedHealth> {
     actorId,
     method: 'GET',
   });
+}
+
+export async function listModerationReports(
+  actorId: string,
+  options: {
+    cursor?: string | null;
+    limit?: number;
+  } = {},
+): Promise<ModerationReportList> {
+  const searchParams = new URLSearchParams();
+
+  searchParams.set('limit', String(options.limit ?? 50));
+
+  if (options.cursor) {
+    searchParams.set('cursor', options.cursor);
+  }
+
+  return adminRequest(
+    `/v1/moderation/reports?${searchParams.toString()}`,
+    ModerationReportListSchema,
+    {
+      actorId,
+      method: 'GET',
+    },
+  );
+}
+
+export async function resolveModerationReport(params: {
+  actorId: string;
+  reportId: string;
+  status: ReportResolutionRequest['status'];
+}): Promise<ModerationReport> {
+  return adminRequest(
+    `/v1/moderation/reports/${params.reportId}/resolve`,
+    ModerationReportSchema,
+    {
+      actorId: params.actorId,
+      body: {
+        status: params.status,
+      },
+      method: 'POST',
+    },
+  );
 }
 
 export async function moderateUpload(params: {
