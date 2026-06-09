@@ -1,7 +1,7 @@
 # Product-Ready Dev Build Plan
 
 Date: 2026-06-09
-Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through G5 is deployed to the VPS dev stack; TestFlight delivery remains on the latest QA build with the expo-haptics native change. Sentry is live on both API and mobile (project nmc-vd/circlev1). Live smoke on commit `4d04b2f` proved API health/config, anonymous session creation, admin ingress protection, and self-visible shadow feed behavior. Current product-ready blockers: the dev VPS `DEV_VPS_ENV_FILE` has no working `OPENAI_API_KEY` and no Mux credentials, so AI moderation readiness is `degraded`; live playable inventory is `1`, below the `30` clip private-beta minimum; moderation calibration has `0/100` completed runs. Outstanding: provision OpenAI + Mux secrets and rerun E1 evidence/preflight smoke tests, seed 30-50 playable approved clips, collect the E4 calibration window (1–2 weeks of real moderation data) before flipping `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED`, run the Phase F manual QA script on a physical iPhone, and decide deferred F7/F8 polish.
+Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through G5 is deployed to the VPS dev stack; TestFlight delivery remains on the latest QA build with the expo-haptics native change. Sentry is live on both API and mobile (project nmc-vd/circlev1). Live smoke on commit `4d04b2f` proved API health/config, anonymous session creation, admin ingress protection, and self-visible shadow feed behavior. Live smoke on commit `dd5a43d` shows private-beta seed inventory at `30/30`; public-launch inventory is still below the `100+` target. Current product-ready blockers: the dev VPS `DEV_VPS_ENV_FILE` has no working `OPENAI_API_KEY` and no Mux credentials, so AI moderation readiness is `degraded`; moderation calibration has `0/100` completed runs. Outstanding: provision OpenAI + Mux secrets and rerun E1 evidence/preflight smoke tests, collect the E4 calibration window (1–2 weeks of real moderation data) before flipping `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED`, run the Phase F manual QA script on a physical iPhone, and decide deferred F7/F8 polish.
 Scope: full-repo audit + execution plan to reach the target state:
 
 1. Fully working, UI/UX-polished dev build on iPhone (TestFlight, existing `qa` lane)
@@ -26,7 +26,7 @@ Blocking gaps (the actual work):
 | # | Gap | Severity | Area |
 |---|-----|----------|------|
 | 1 | Push tokens never registered by the app — push is non-functional despite full backend support | Blocker | Mobile |
-| 2 | Phase C Apple 1.2 report/hide flow needs live acceptance evidence after deploy | Major | API+Mobile+Admin |
+| 2 | Phase C Apple 1.2 report/hide flow needs recurring live acceptance evidence before each release | Major | API+Mobile+Admin |
 | 3 | Admin moderation queue has no video preview and no pagination | Blocker | Admin |
 | 4 | Moderation daily spend guard (`RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD`) loaded but never enforced; no job timeout on moderation enrichment | Major | Worker |
 | 5 | Unsafe config defaults: `ADMIN_SESSION_SECRET` empty default, `ADMIN_AUTH_PASSWORD` hardcoded `change-me` | Major | Config |
@@ -46,7 +46,8 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 - Live upload smoke with a safe 1-second MP4 reached `ready + under_review`; another session did not see it in `/v1/feed`, while the owner did see it through `focusUploadId` with `viewerContext.relation=own_upload`.
 - Live auto-moderation is not active yet: safe-frame preflight returns `decision=manual_allow`, `outcome=gray`, `reasonCodes=["visual_vendor_unavailable"]`; admin moderation stats show `totalRuns30d=0`.
 - Current shared dev upload provider is `stub-api`, not Mux direct upload, because the deployed env has no Mux credentials.
-- Live inventory is `1`, below the private beta seed minimum of `30` and public launch target of `100+`; the admin product-ready QA gate exposes this as `seed_inventory_below_private_beta_minimum`.
+- Live inventory is now `30`, meeting the private beta seed minimum of `30`; the public launch target remains `100+`.
+- Commit `dd5a43d` fixed the feed-health metric so `liveInventoryCount` counts full eligible inventory instead of the bounded feed sample, and updated `seed:inventory` to satisfy required upload preflight frames.
 - Seed recovery now has an executable operator path: `pnpm seed:inventory -- --dir ./seed-clips --target 30` imports local reviewed clips through the deployed upload API; add `--publish-reviewed` only after human seed-owner review.
 - Product-ready live verification has a single operator command: `pnpm smoke:product-ready`. It fails when API health, admin ingress protection, AI/Mux readiness, seed inventory, playback integrity, or moderation calibration gates are not met; use `-- --allow-blocked` only to collect evidence from a known-blocked dev stack.
 
@@ -86,7 +87,7 @@ Exit criteria: fresh install on a physical iPhone → record/upload → permissi
 
 ## Phase C — Reports & block (Apple 1.2 + admin queue input, ~3–4 days)
 
-This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete as of 2026-06-10; keep live smoke evidence current before treating Apple 1.2 as launch-ready.
+This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete with live hide-creator acceptance evidence as of 2026-06-10; keep live smoke evidence current before treating Apple 1.2 as launch-ready.
 
 C1. API
 - `POST /v1/reports` — body `{ videoAssetId, reason, details? }`, session-authenticated, rate-limited (e.g. 10/min/session), dedupe per (session, video). Persist to `report`, bump report counts used by the moderation queue ordering.

@@ -60,6 +60,7 @@ Companion docs:
 - [x] Add report queue handling in admin
 - [x] Add user hide/block abusive uploader control
   - 2026-06-10: `POST /v1/feed/creators/:creatorId/hide` stores viewer-scoped hidden creators and feed selection filters them out; the mobile feed menu removes hidden creators from the visible queue.
+  - 2026-06-10: live acceptance on the shared dev API passed: a fresh session hid creator `c2371ddf-6b38-4cfd-89b8-732b67ca0b54`; subsequent `/v1/feed` and `/v1/feed/next` responses did not return that creator.
 - [x] Ensure support contact and guidelines are reachable from settings/legal surfaces
 
 ## Phase 4: Selective Auto-Reject
