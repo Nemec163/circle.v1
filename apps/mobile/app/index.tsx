@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   View,
@@ -42,6 +43,7 @@ export default function HomeScreen() {
     activeIndex,
     errorMessage,
     feedState,
+    isRefreshing,
     items,
     refresh,
     setViewedIndex,
@@ -66,6 +68,11 @@ export default function HomeScreen() {
     },
     [pageHeight, setViewedIndex],
   );
+
+  const onFeedRefresh = useCallback(() => {
+    listRef.current?.scrollToOffset({ animated: false, offset: 0 });
+    void refresh({ preserveVisibleItems: true });
+  }, [refresh]);
 
   const maintenanceMessage = configQuery.data?.copy.maintenanceMessage;
   const feedPageHeight = Math.max(pageHeight, 1);
@@ -211,6 +218,15 @@ export default function HomeScreen() {
         removeClippedSubviews={false}
         extraData={activeIndex}
         pagingEnabled
+        refreshControl={
+          <RefreshControl
+            colors={[colors.textPrimary]}
+            onRefresh={onFeedRefresh}
+            progressBackgroundColor={colors.surface1}
+            refreshing={isRefreshing}
+            tintColor={colors.textPrimary}
+          />
+        }
         showsVerticalScrollIndicator={false}
         onMomentumScrollEnd={(event) =>
           void onMomentumScrollEnd(event.nativeEvent.contentOffset.y)

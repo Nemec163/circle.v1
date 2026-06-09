@@ -14,6 +14,10 @@ import { useMobileShellStore } from '../store/mobile-shell-store';
 
 type FeedState = 'idle' | 'loading' | 'ready' | 'empty' | 'error';
 
+type FeedRefreshOptions = {
+  preserveVisibleItems?: boolean;
+};
+
 export function useFeedQueue(
   enabled: boolean,
   sessionKey?: string | null,
@@ -23,6 +27,7 @@ export function useFeedQueue(
   const [items, setItems] = useState<FeedItem[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const prefetchInFlightRef = useRef(false);
   const itemsRef = useRef<FeedItem[]>([]);
   const recentItemIdsRef = useRef<string[]>([]);
@@ -47,58 +52,78 @@ export function useFeedQueue(
     }
   }, [activeIndex, items.length]);
 
-  const refresh = useCallback(async () => {
-    const requestGeneration = requestGenerationRef.current + 1;
-    requestGenerationRef.current = requestGeneration;
-    setFeedState('loading');
-    setItems([]);
-    itemsRef.current = [];
-    useMobileShellStore.getState().setFeedSnapshot([]);
-    setActiveIndex(0);
-    setErrorMessage(null);
-    recentItemIdsRef.current = [];
+  const refresh = useCallback(
+    async (options: FeedRefreshOptions = {}) => {
+      const requestGeneration = requestGenerationRef.current + 1;
+      requestGenerationRef.current = requestGeneration;
+      const preserveVisibleItems = options.preserveVisibleItems ?? false;
 
-    if (!enabled) {
-      setFeedState('idle');
-      return;
-    }
-
-    try {
-      const response = await retryRequest(() =>
-        mobileApiClient.getFeed({ focusUploadId }),
-      );
-
-      if (requestGenerationRef.current !== requestGeneration) {
-        return;
-      }
-
-      const nextItems = mergeFeedItems({
-        currentItems: [],
-        incomingItems: response.items,
-        recentItemIds: recentItemIdsRef.current,
-      });
-
-      setItems(nextItems);
-      itemsRef.current = nextItems;
-      useMobileShellStore.getState().setFeedSnapshot(nextItems);
-      recentItemIdsRef.current = rememberFeedItem([], nextItems[0]?.id);
-      setFeedState(
-        nextItems.length === 0 && response.emptyReason === 'inventory_empty'
-          ? 'empty'
-          : 'ready',
-      );
+      setIsRefreshing(true);
+      setActiveIndex(0);
       setErrorMessage(null);
-    } catch (error) {
-      if (requestGenerationRef.current !== requestGeneration) {
-        return;
-      }
+      recentItemIdsRef.current = [];
 
-      setFeedState('error');
-      setErrorMessage(
-        error instanceof Error ? error.message : 'Could not load the feed.',
-      );
-    }
-  }, [enabled, focusUploadId, sessionKey]);
+      try {
+        if (!enabled) {
+          setFeedState('idle');
+          setItems([]);
+          itemsRef.current = [];
+          useMobileShellStore.getState().setFeedSnapshot([]);
+          return;
+        }
+
+        if (preserveVisibleItems) {
+          setFeedState((current) =>
+            current === 'ready' ? current : 'loading',
+          );
+        } else {
+          setFeedState('loading');
+          setItems([]);
+          itemsRef.current = [];
+          useMobileShellStore.getState().setFeedSnapshot([]);
+        }
+
+        const response = await retryRequest(() =>
+          mobileApiClient.getFeed({ focusUploadId }),
+        );
+
+        if (requestGenerationRef.current !== requestGeneration) {
+          return;
+        }
+
+        const nextItems = mergeFeedItems({
+          currentItems: [],
+          incomingItems: response.items,
+          recentItemIds: recentItemIdsRef.current,
+        });
+
+        setItems(nextItems);
+        itemsRef.current = nextItems;
+        useMobileShellStore.getState().setFeedSnapshot(nextItems);
+        recentItemIdsRef.current = rememberFeedItem([], nextItems[0]?.id);
+        setFeedState(
+          nextItems.length === 0 && response.emptyReason === 'inventory_empty'
+            ? 'empty'
+            : 'ready',
+        );
+        setErrorMessage(null);
+      } catch (error) {
+        if (requestGenerationRef.current !== requestGeneration) {
+          return;
+        }
+
+        setFeedState('error');
+        setErrorMessage(
+          error instanceof Error ? error.message : 'Could not load the feed.',
+        );
+      } finally {
+        if (requestGenerationRef.current === requestGeneration) {
+          setIsRefreshing(false);
+        }
+      }
+    },
+    [enabled, focusUploadId],
+  );
 
   const prefetch = useCallback(async () => {
     if (!enabled || prefetchInFlightRef.current) {
@@ -137,6 +162,7 @@ export function useFeedQueue(
       activeFocusUploadIdRef.current = focusUploadId ?? null;
       requestGenerationRef.current += 1;
       prefetchInFlightRef.current = false;
+      setIsRefreshing(false);
       setFeedState('idle');
       setItems([]);
       itemsRef.current = [];
@@ -157,6 +183,7 @@ export function useFeedQueue(
       activeFocusUploadIdRef.current = nextFocusUploadId;
       requestGenerationRef.current += 1;
       prefetchInFlightRef.current = false;
+      setIsRefreshing(false);
       setFeedState('idle');
       setItems([]);
       itemsRef.current = [];
@@ -200,6 +227,7 @@ export function useFeedQueue(
     activeIndex,
     errorMessage,
     feedState,
+    isRefreshing,
     items,
     refresh,
     setViewedIndex,

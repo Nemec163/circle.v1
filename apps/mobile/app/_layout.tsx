@@ -5,6 +5,7 @@ import { Pressable, StatusBar, StyleSheet, Text, View } from 'react-native';
 
 import { colors } from '@circle/design-tokens';
 
+import { OfflineBanner } from '../src/components/offline-banner';
 import { AppProviders } from '../src/providers/app-providers';
 import {
   captureMobileException,
@@ -51,6 +52,7 @@ function RootLayout() {
           }}
         />
       </Stack>
+      <OfflineBanner />
     </AppProviders>
   );
 }

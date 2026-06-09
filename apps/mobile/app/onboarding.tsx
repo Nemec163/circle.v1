@@ -99,6 +99,14 @@ export default function OnboardingScreen() {
           >
             <Text style={styles.primaryButtonText}>{step.cta}</Text>
           </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => void finish()}
+            style={styles.skipButton}
+            testID="onboarding.skip"
+          >
+            <Text style={styles.skipButtonText}>Skip</Text>
+          </Pressable>
         </View>
       </View>
     </SafeAreaView>
@@ -260,7 +268,7 @@ const styles = StyleSheet.create({
   },
   skipButton: {
     alignItems: 'center',
-    marginTop: -18,
+    marginTop: 8,
     paddingVertical: 12,
   },
   skipButtonText: {

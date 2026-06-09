@@ -187,11 +187,17 @@ function QueryRuntimeBridge() {
 
     return onlineManager.setEventListener((setOnline) => {
       void Network.getNetworkStateAsync().then((networkState) => {
-        setOnline(Boolean(networkState.isConnected));
+        setOnline(
+          networkState.isConnected !== false &&
+            networkState.isInternetReachable !== false,
+        );
       });
 
       const subscription = Network.addNetworkStateListener((networkState) => {
-        setOnline(Boolean(networkState.isConnected));
+        setOnline(
+          networkState.isConnected !== false &&
+            networkState.isInternetReachable !== false,
+        );
       });
 
       return () => {
