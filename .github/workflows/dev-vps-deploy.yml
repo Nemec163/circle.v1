@@ -120,6 +120,13 @@ jobs:
           printf '%s\n' "$DEV_VPS_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
           chmod 600 "$HOME/.ssh/known_hosts"
           printf '%s' "$DEV_VPS_ENV_FILE" > /tmp/circle-vps-dev.env
+          # Sentry DSN is a public client key; append it only when the
+          # authoritative DEV_VPS_ENV_FILE secret does not define it yet.
+          if ! grep -q '^SENTRY_DSN=.' /tmp/circle-vps-dev.env; then
+            printf '\nSENTRY_DSN=%s\n' \
+              'https://176a9a2dabc22eb23264996adc4982c7@o4511537382227968.ingest.de.sentry.io/4511537387405392' \
+              >> /tmp/circle-vps-dev.env
+          fi
 
       - name: Pack release
         run: |
