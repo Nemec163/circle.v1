@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  getUploadFailureRecoveryAction,
   getUploadDetailState,
   shouldShowUploadDraftPreview,
 } from './upload-detail-state';
@@ -219,5 +220,151 @@ describe('shouldShowUploadDraftPreview', () => {
         status: 'waiting_for_upload',
       }),
     ).toBe(false);
+  });
+});
+
+describe('getUploadFailureRecoveryAction', () => {
+  it('does not return an action for healthy upload states', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: true,
+        hasUploadTarget: true,
+        isUploadDraftError: false,
+        status: 'waiting_for_upload',
+      }),
+    ).toBeNull();
+
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: false,
+        hasUploadTarget: false,
+        isUploadDraftError: false,
+        status: 'processing',
+      }),
+    ).toBeNull();
+  });
+
+  it('retries the current upload target after a local direct-upload failure', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: true,
+        hasUploadTarget: true,
+        isUploadDraftError: true,
+        status: 'waiting_for_upload',
+      }),
+    ).toMatchObject({
+      kind: 'retry-upload',
+      label: 'Try again',
+    });
+  });
+
+  it('refreshes the slot when the saved draft lost its usable target', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: true,
+        hasUploadTarget: false,
+        isUploadDraftError: false,
+        status: 'waiting_for_upload',
+      }),
+    ).toMatchObject({
+      kind: 'refresh-slot',
+      label: 'Try again',
+    });
+  });
+
+  it('refreshes the slot for locally expired upload targets', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: true,
+        hasLinkedDraft: true,
+        hasUploadTarget: true,
+        isUploadDraftError: true,
+        status: 'waiting_for_upload',
+      }),
+    ).toMatchObject({
+      kind: 'refresh-slot',
+    });
+  });
+
+  it.each(['upload_expired', 'upload_grant_expired'])(
+    'refreshes the slot for %s failures while the draft is still local',
+    (failureCode) => {
+      expect(
+        getUploadFailureRecoveryAction({
+          failureCode,
+          hasExpiredUploadTarget: false,
+          hasLinkedDraft: true,
+          hasUploadTarget: true,
+          isUploadDraftError: false,
+          status: 'failed',
+        }),
+      ).toMatchObject({
+        kind: 'refresh-slot',
+      });
+    },
+  );
+
+  it('recreates a slot for failed lifecycle states when the local draft remains', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        failureCode: 'mux_asset_errored',
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: true,
+        hasUploadTarget: true,
+        isUploadDraftError: false,
+        status: 'failed',
+      }),
+    ).toMatchObject({
+      kind: 'refresh-slot',
+    });
+  });
+
+  it('routes to recording when the provider failed and no local draft remains', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        failureCode: 'mux_asset_errored',
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: false,
+        hasUploadTarget: false,
+        isUploadDraftError: false,
+        status: 'failed',
+      }),
+    ).toMatchObject({
+      kind: 're-record',
+      label: 'Record a new circle',
+    });
+  });
+
+  it('routes to recording for expired-slot failures when no local draft remains', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        failureCode: 'upload_expired',
+        hasExpiredUploadTarget: true,
+        hasLinkedDraft: false,
+        hasUploadTarget: true,
+        isUploadDraftError: false,
+        status: 'failed',
+      }),
+    ).toMatchObject({
+      kind: 're-record',
+    });
+  });
+
+  it('routes to recording for local upload errors without a saved draft', () => {
+    expect(
+      getUploadFailureRecoveryAction({
+        hasExpiredUploadTarget: false,
+        hasLinkedDraft: false,
+        hasUploadTarget: true,
+        isUploadDraftError: true,
+        status: 'waiting_for_upload',
+      }),
+    ).toMatchObject({
+      kind: 're-record',
+    });
   });
 });

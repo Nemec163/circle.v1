@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 
-import * as Network from 'expo-network';
 import { Link, type Href, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import {
+  onlineManager,
+  useMutation,
+  useQueryClient,
+} from '@tanstack/react-query';
 import {
   AppState,
-  type AppStateStatus,
   Image,
   Pressable,
   ScrollView,
@@ -30,10 +32,10 @@ import { ensurePushNotificationsRegistered } from '../../src/lib/push-notificati
 import { linkRecordingDraftToUpload } from '../../src/lib/recording-draft';
 import {
   getUploadDetailState,
+  getUploadFailureRecoveryAction,
   shouldShowUploadDraftPreview,
 } from '../../src/lib/upload-detail-state';
 import { getUploadJourneyState } from '../../src/lib/upload-journey-state';
-import { canRefreshUploadGrant } from '../../src/lib/upload-retry';
 import { getUploadStatusTone } from '../../src/lib/upload-status-ui';
 import { buildUploadIntentRequestWithPreflight } from '../../src/lib/upload-preflight';
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
@@ -46,10 +48,16 @@ export default function UploadDetailScreen() {
   const router = useRouter();
   const { id } = useLocalSearchParams<{ id?: string }>();
   const queryClient = useQueryClient();
-  const appStateRef = useRef<AppStateStatus>(AppState.currentState);
+  const isOnline = useSyncExternalStore(
+    (onStoreChange) => onlineManager.subscribe(onStoreChange),
+    () => onlineManager.isOnline(),
+    () => true,
+  );
   const autoUploadStartedForIdRef = useRef<string | null>(null);
+  const autoRetriedOfflineFailureRef = useRef<string | null>(null);
   const autoReturnToFeedRef = useRef(false);
   const autoReturnedForIdRef = useRef<string | null>(null);
+  const offlineUploadFailureRef = useRef<string | null>(null);
   const pushPromptedForUploadIdRef = useRef<string | null>(null);
   const previousUploadStatusRef = useRef<{
     status: string | null;
@@ -75,12 +83,8 @@ export default function UploadDetailScreen() {
   );
   const [isRefreshingUploadSlot, setIsRefreshingUploadSlot] = useState(false);
   const hasLinkedDraft = Boolean(linkedDraft);
+  const hasUploadTarget = Boolean(persistedUpload?.uploadUrl);
   const hasExpiredUploadTarget = uploadDraftExpired(persistedUpload?.expiresAt);
-  const canRefreshExpiredUpload = canRefreshUploadGrant({
-    failureCode: uploadStatus?.failureCode,
-    hasExpiredUploadTarget,
-    hasLinkedDraft,
-  });
   const uploadDraft = useMutation({
     mutationFn: async () => {
       if (!id || !persistedUpload || !linkedDraft) {
@@ -123,7 +127,7 @@ export default function UploadDetailScreen() {
   const detailState = getUploadDetailState({
     failureMessage: uploadStatus?.failureMessage,
     hasLinkedDraft,
-    hasUploadTarget: Boolean(persistedUpload?.uploadUrl),
+    hasUploadTarget,
     isErrorWithoutStatus: uploadQuery.isError && !uploadStatus,
     isLoadingWithoutStatus: uploadQuery.isLoading && !uploadStatus,
     isUploading,
@@ -133,6 +137,14 @@ export default function UploadDetailScreen() {
   });
   const canSendCurrentUploadTarget =
     detailState.showUploadButton && !hasExpiredUploadTarget;
+  const failureRecoveryAction = getUploadFailureRecoveryAction({
+    failureCode: uploadStatus?.failureCode,
+    hasExpiredUploadTarget,
+    hasLinkedDraft,
+    hasUploadTarget,
+    isUploadDraftError: uploadDraft.isError,
+    status: uploadStatus?.status,
+  });
   const journeyState = getUploadJourneyState({
     detailCopy: detailState.copy,
     failureMessage: uploadStatus?.failureMessage,
@@ -157,6 +169,33 @@ export default function UploadDetailScreen() {
     isUploading,
     status: uploadStatus?.status,
   });
+  const localUploadFailureMessage = uploadDraft.isError
+    ? getUploadDraftErrorMessage(uploadDraft.error)
+    : null;
+  const uploadFailureMessage =
+    uploadStatus?.status === 'failed' ? uploadStatus.failureMessage : null;
+  const technicalFailureMessage =
+    refreshUploadError ??
+    localUploadFailureMessage ??
+    uploadFailureMessage ??
+    null;
+  const heroBody = failureRecoveryAction
+    ? failureRecoveryAction.summary
+    : detailState.copy;
+  const isFailureActionPending =
+    failureRecoveryAction?.kind === 'retry-upload'
+      ? uploadDraft.isPending
+      : failureRecoveryAction?.kind === 'refresh-slot'
+        ? isRefreshingUploadSlot || createUploadIntent.isPending
+        : false;
+  const failureActionButtonText = getFailureActionButtonText(
+    failureRecoveryAction,
+    isFailureActionPending,
+    uploadProgressPercent,
+  );
+  const failureActionTestId = failureRecoveryAction
+    ? getFailureActionTestId(failureRecoveryAction.kind)
+    : undefined;
 
   useEffect(() => {
     if (id && hasLinkedDraft) {
@@ -232,40 +271,50 @@ export default function UploadDetailScreen() {
   ]);
 
   useEffect(() => {
-    if (!uploadDraft.isError || !canSendCurrentUploadTarget) {
+    if (
+      !uploadDraft.isError ||
+      isOnline ||
+      !failureRecoveryAction ||
+      failureRecoveryAction.kind === 're-record'
+    ) {
       return;
     }
 
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      const becameActive =
-        appStateRef.current.match(/inactive|background/) &&
-        nextState === 'active';
-
-      appStateRef.current = nextState;
-
-      if (!becameActive || uploadDraft.isPending) {
-        return;
-      }
-
-      void Network.getNetworkStateAsync().then((networkState) => {
-        const hasConnectivity =
-          networkState.isConnected &&
-          networkState.isInternetReachable !== false;
-
-        if (hasConnectivity) {
-          uploadDraft.mutate();
-        }
-      });
-    });
-
-    return () => {
-      subscription.remove();
-    };
+    offlineUploadFailureRef.current = getUploadFailureInstanceKey(
+      id,
+      localUploadFailureMessage,
+      uploadDraft.failureCount,
+    );
   }, [
-    canSendCurrentUploadTarget,
-    uploadDraft,
+    failureRecoveryAction?.kind,
+    id,
+    isOnline,
+    localUploadFailureMessage,
+    uploadDraft.failureCount,
     uploadDraft.isError,
+  ]);
+
+  useEffect(() => {
+    const failureKey = offlineUploadFailureRef.current;
+
+    if (
+      !isOnline ||
+      !failureKey ||
+      !failureRecoveryAction ||
+      failureRecoveryAction.kind === 're-record' ||
+      uploadDraft.isPending ||
+      autoRetriedOfflineFailureRef.current === failureKey
+    ) {
+      return;
+    }
+
+    autoRetriedOfflineFailureRef.current = failureKey;
+    runFailureRecoveryAction();
+  }, [
+    failureRecoveryAction?.kind,
+    isOnline,
     uploadDraft.isPending,
+    technicalFailureMessage,
   ]);
 
   async function createFreshUploadSlot() {
@@ -290,6 +339,7 @@ export default function UploadDetailScreen() {
 
           await recordingDraftStorage.setDraft(nextDraft);
           useMobileShellStore.getState().setRecordingDraft(nextDraft);
+          setIsRefreshingUploadSlot(false);
           router.replace({
             pathname: '/upload/[id]',
             params: { id: uploadIntent.uploadId },
@@ -311,6 +361,23 @@ export default function UploadDetailScreen() {
           ? error.message
           : 'Circle could not prepare this draft for retry.',
       );
+    }
+  }
+
+  function runFailureRecoveryAction() {
+    switch (failureRecoveryAction?.kind) {
+      case 'retry-upload':
+        setRefreshUploadError(null);
+        uploadDraft.mutate();
+        return;
+      case 'refresh-slot':
+        void createFreshUploadSlot();
+        return;
+      case 're-record':
+        router.push('/record');
+        return;
+      default:
+        return;
     }
   }
 
@@ -397,7 +464,7 @@ export default function UploadDetailScreen() {
           </View>
 
           <Text style={styles.heroTitle}>{detailState.title}</Text>
-          <Text style={styles.heroBody}>{detailState.copy}</Text>
+          <Text style={styles.heroBody}>{heroBody}</Text>
           {isShowingLocalRecovery ? (
             <View style={styles.recoveryNote}>
               <Text style={styles.heroNote}>
@@ -444,70 +511,29 @@ export default function UploadDetailScreen() {
           </View>
         ) : null}
 
-        {uploadDraft.isError ? (
+        {failureRecoveryAction ? (
+          <Pressable
+            accessibilityLabel={failureActionButtonText}
+            accessibilityRole="button"
+            disabled={isFailureActionPending}
+            onPress={runFailureRecoveryAction}
+            style={[
+              styles.primaryButton,
+              isFailureActionPending && styles.primaryButtonDisabled,
+            ]}
+            testID={failureActionTestId}
+          >
+            <Text style={styles.primaryButtonText}>
+              {failureActionButtonText}
+            </Text>
+          </Pressable>
+        ) : null}
+
+        {technicalFailureMessage ? (
           <View style={styles.errorCard}>
-            <Text style={styles.errorTitle}>Upload failed</Text>
-            <Text style={styles.errorBody}>
-              {uploadDraft.error instanceof Error
-                ? uploadDraft.error.message
-                : 'The draft could not be uploaded.'}
-            </Text>
+            <Text style={styles.errorTitle}>Failure details</Text>
+            <Text style={styles.errorBody}>{technicalFailureMessage}</Text>
           </View>
-        ) : null}
-
-        {canSendCurrentUploadTarget && uploadDraft.isError ? (
-          <Pressable
-            accessibilityLabel={
-              isUploading
-                ? `Publishing ${uploadProgressPercent}%`
-                : uploadDraft.isError
-                  ? 'Retry'
-                  : 'Publish'
-            }
-            accessibilityRole="button"
-            disabled={isUploading}
-            onPress={() => uploadDraft.mutate()}
-            style={[
-              styles.primaryButton,
-              isUploading && styles.primaryButtonDisabled,
-            ]}
-            testID="upload-detail.send-draft"
-          >
-            <Text style={styles.primaryButtonText}>
-              {isUploading
-                ? `Publishing ${uploadProgressPercent}%`
-                : uploadDraft.isError
-                  ? 'Retry'
-                  : 'Publish'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {canRefreshExpiredUpload ? (
-          <Pressable
-            accessibilityLabel="Try again"
-            accessibilityRole="button"
-            disabled={isRefreshingUploadSlot || createUploadIntent.isPending}
-            onPress={() => {
-              void createFreshUploadSlot();
-            }}
-            style={[
-              styles.primaryButton,
-              (isRefreshingUploadSlot || createUploadIntent.isPending) &&
-                styles.primaryButtonDisabled,
-            ]}
-            testID="upload-detail.refresh-upload-link"
-          >
-            <Text style={styles.primaryButtonText}>
-              {isRefreshingUploadSlot || createUploadIntent.isPending
-                ? 'Preparing…'
-                : 'Try again'}
-            </Text>
-          </Pressable>
-        ) : null}
-
-        {refreshUploadError ? (
-          <Text style={styles.errorBody}>{refreshUploadError}</Text>
         ) : null}
 
         <View style={styles.footerRow}>
@@ -528,7 +554,7 @@ export default function UploadDetailScreen() {
               {isPublished ? 'Back to feed' : 'Done'}
             </Text>
           </Pressable>
-          {detailState.showRecordNewDraftLink ? (
+          {detailState.showRecordNewDraftLink && !failureRecoveryAction ? (
             <Link href="/record" asChild>
               <Pressable
                 accessibilityLabel="Record again"
@@ -552,6 +578,57 @@ function getCompactStatusLabel(label: string) {
   }
 
   return label.replace('Waiting for ', '');
+}
+
+function getUploadDraftErrorMessage(error: unknown) {
+  return error instanceof Error
+    ? error.message
+    : 'The draft could not be uploaded.';
+}
+
+function getFailureActionButtonText(
+  action: ReturnType<typeof getUploadFailureRecoveryAction>,
+  isPending: boolean,
+  uploadProgressPercent: number,
+) {
+  if (!action) {
+    return '';
+  }
+
+  if (!isPending) {
+    return action.label;
+  }
+
+  if (action.kind === 'retry-upload') {
+    return `Publishing ${uploadProgressPercent}%`;
+  }
+
+  if (action.kind === 'refresh-slot') {
+    return 'Preparing…';
+  }
+
+  return action.label;
+}
+
+function getFailureActionTestId(
+  kind: NonNullable<ReturnType<typeof getUploadFailureRecoveryAction>>['kind'],
+) {
+  switch (kind) {
+    case 'retry-upload':
+      return 'upload-detail.send-draft';
+    case 'refresh-slot':
+      return 'upload-detail.refresh-upload-link';
+    case 're-record':
+      return 'upload-detail.record-new-draft';
+  }
+}
+
+function getUploadFailureInstanceKey(
+  uploadId: string | undefined,
+  failureMessage: string | null,
+  failureCount: number,
+) {
+  return `${uploadId ?? 'unknown'}:${failureCount}:${failureMessage ?? 'unknown'}`;
 }
 
 function uploadDraftExpired(expiresAt: string | null | undefined) {

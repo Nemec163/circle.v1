@@ -27,6 +27,21 @@ type UploadDraftPreviewParams = {
   status?: UploadLifecycleStatus;
 };
 
+type UploadFailureRecoveryActionParams = {
+  failureCode?: string | null;
+  hasExpiredUploadTarget: boolean;
+  hasLinkedDraft: boolean;
+  hasUploadTarget: boolean;
+  isUploadDraftError: boolean;
+  status?: UploadLifecycleStatus;
+};
+
+export type UploadFailureRecoveryAction = {
+  kind: 'retry-upload' | 'refresh-slot' | 're-record';
+  label: string;
+  summary: string;
+};
+
 export type UploadDetailState = {
   copy: string;
   label: string;
@@ -101,6 +116,58 @@ export function shouldShowUploadDraftPreview(params: UploadDraftPreviewParams) {
   }
 
   return params.status === 'waiting_for_upload' || params.status === 'failed';
+}
+
+const uploadGrantExpiredFailureCodes = new Set([
+  'upload_expired',
+  'upload_grant_expired',
+]);
+
+export function getUploadFailureRecoveryAction(
+  params: UploadFailureRecoveryActionParams,
+): UploadFailureRecoveryAction | null {
+  const hasFailedLifecycle = params.status === 'failed';
+  const lostUploadTarget =
+    !params.hasUploadTarget ||
+    params.hasExpiredUploadTarget ||
+    uploadGrantExpiredFailureCodes.has(params.failureCode ?? '');
+  const hasLocalRecoveryFailure =
+    params.hasLinkedDraft &&
+    params.status === 'waiting_for_upload' &&
+    lostUploadTarget;
+
+  if (
+    !params.isUploadDraftError &&
+    !hasFailedLifecycle &&
+    !hasLocalRecoveryFailure
+  ) {
+    return null;
+  }
+
+  if (!params.hasLinkedDraft) {
+    return {
+      kind: 're-record',
+      label: 'Record a new circle',
+      summary:
+        'This upload cannot be retried from this device because the saved draft is no longer here.',
+    };
+  }
+
+  if (lostUploadTarget || hasFailedLifecycle) {
+    return {
+      kind: 'refresh-slot',
+      label: 'Try again',
+      summary:
+        'Your saved draft is still on this device. Circle will create a fresh publishing link and send it again.',
+    };
+  }
+
+  return {
+    kind: 'retry-upload',
+    label: 'Try again',
+    summary:
+      'Your saved draft is still on this device. Circle can send it again with the current publishing link.',
+  };
 }
 
 function getLocalDraftCopy(hasLinkedDraft: boolean, hasUploadTarget: boolean) {
