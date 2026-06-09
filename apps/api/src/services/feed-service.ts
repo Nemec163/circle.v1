@@ -36,6 +36,7 @@ type FeedServiceOptions = {
   database?: Pick<Pool, 'query'>;
   now?: () => Date;
   cache?: FeedCacheAdapter;
+  hiddenCreators?: FeedHiddenCreatorStore;
   loadDatabaseInventory?: () => Promise<FeedItem[]>;
   loadFocusedUpload?: (params: FocusedUploadLookup) => Promise<FeedItem | null>;
 };
@@ -61,6 +62,15 @@ type DatabaseInventoryLoader = {
   loadFocusedUpload(params: FocusedUploadLookup): Promise<FeedItem | null>;
 };
 
+export interface FeedHiddenCreatorStore {
+  close(): Promise<void>;
+  hideCreator(params: {
+    creatorId: string;
+    viewerSessionId: string;
+  }): Promise<void>;
+  listHiddenCreatorIds(viewerSessionId: string): Promise<Set<string>>;
+}
+
 type FallbackSessionState = {
   expiresAt: number;
   lastServedId: string | null;
@@ -75,6 +85,7 @@ export interface FeedService {
   ): Promise<FeedListResponse>;
   getLiveInventory(): Promise<FeedItem[]>;
   getNext(sessionId: string): Promise<FeedResponse>;
+  hideCreator(viewerSessionId: string, creatorId: string): Promise<void>;
   getInventory(): Promise<FeedItem[]>;
   invalidateInventory(): Promise<void>;
   close(): Promise<void>;
@@ -96,6 +107,11 @@ export function createFeedService(
 ): FeedService {
   const now = options.now ?? (() => new Date());
   const cache = options.cache ?? createDefaultFeedCache(env);
+  const hiddenCreators =
+    options.hiddenCreators ??
+    (options.database
+      ? createPostgresHiddenCreatorStore(env, options.database)
+      : createInMemoryHiddenCreatorStore());
   const databaseInventoryLoader: DatabaseInventoryLoader =
     options.loadDatabaseInventory === undefined
       ? createDatabaseInventoryLoader(env, now, options.database)
@@ -107,7 +123,11 @@ export function createFeedService(
 
   return {
     async getList(sessionId, options = {}) {
-      const inventory = await this.getInventory();
+      const inventory = await getVisibleInventoryForSession(
+        sessionId,
+        await this.getInventory(),
+        hiddenCreators,
+      );
       const focusedUpload =
         options.focusUploadId && options.viewer
           ? await databaseInventoryLoader.loadFocusedUpload({
@@ -170,7 +190,11 @@ export function createFeedService(
       await cache.invalidatePool();
     },
     async getNext(sessionId) {
-      const inventory = await this.getInventory();
+      const inventory = await getVisibleInventoryForSession(
+        sessionId,
+        await this.getInventory(),
+        hiddenCreators,
+      );
 
       if (inventory.length === 0) {
         return {
@@ -202,10 +226,38 @@ export function createFeedService(
         emptyReason: null,
       };
     },
+    async hideCreator(viewerSessionId, creatorId) {
+      await hiddenCreators.hideCreator({
+        creatorId,
+        viewerSessionId,
+      });
+    },
     async close() {
-      await Promise.all([cache.close(), databaseInventoryLoader.close()]);
+      await Promise.all([
+        cache.close(),
+        databaseInventoryLoader.close(),
+        hiddenCreators.close(),
+      ]);
     },
   };
+}
+
+async function getVisibleInventoryForSession(
+  sessionId: string,
+  inventory: FeedItem[],
+  hiddenCreators: FeedHiddenCreatorStore,
+) {
+  if (inventory.length === 0) {
+    return inventory;
+  }
+
+  const hiddenCreatorIds = await hiddenCreators.listHiddenCreatorIds(sessionId);
+
+  if (hiddenCreatorIds.size === 0) {
+    return inventory;
+  }
+
+  return inventory.filter((item) => !hiddenCreatorIds.has(item.creator.id));
 }
 
 function orderInventoryForSession(
@@ -300,6 +352,7 @@ function createDatabaseInventoryLoader(
 
       try {
         const result = await executor.query<{
+          creator_device_session_id: string | null;
           id: string;
           local_object_key: string | null;
           mux_playback_id: string | null;
@@ -309,6 +362,7 @@ function createDatabaseInventoryLoader(
           `
             select
               va.id,
+              coalesce(ui.device_session_id, va.device_session_id) as creator_device_session_id,
               ui.local_object_key,
               va.mux_playback_id,
               va.duration_seconds,
@@ -395,8 +449,78 @@ function createDatabaseInventoryLoader(
   };
 }
 
+function createPostgresHiddenCreatorStore(
+  env: ApiEnv,
+  database?: Pick<Pool, 'query'>,
+): FeedHiddenCreatorStore {
+  const ownedPool = database ? null : createDatabasePool(env.DATABASE_URL);
+  const executor = database ?? ownedPool;
+
+  return {
+    async close() {
+      await ownedPool?.end().catch(() => undefined);
+    },
+    async hideCreator({ creatorId, viewerSessionId }) {
+      if (!executor) {
+        return;
+      }
+
+      await executor.query(
+        `
+          insert into viewer_hidden_creator (
+            viewer_device_session_id,
+            hidden_creator_id
+          )
+          values ($1::uuid, $2::uuid)
+          on conflict (viewer_device_session_id, hidden_creator_id)
+          do update set updated_at = now()
+        `,
+        [viewerSessionId, creatorId],
+      );
+    },
+    async listHiddenCreatorIds(viewerSessionId) {
+      if (!executor) {
+        return new Set<string>();
+      }
+
+      try {
+        const result = await executor.query<{ hidden_creator_id: string }>(
+          `
+            select hidden_creator_id
+            from viewer_hidden_creator
+            where viewer_device_session_id = $1::uuid
+          `,
+          [viewerSessionId],
+        );
+
+        return new Set(result.rows.map((row) => row.hidden_creator_id));
+      } catch {
+        return new Set<string>();
+      }
+    },
+  };
+}
+
+function createInMemoryHiddenCreatorStore(): FeedHiddenCreatorStore {
+  const hiddenCreatorIdsByViewer = new Map<string, Set<string>>();
+
+  return {
+    async close() {},
+    async hideCreator({ creatorId, viewerSessionId }) {
+      const hidden =
+        hiddenCreatorIdsByViewer.get(viewerSessionId) ?? new Set<string>();
+      hidden.add(creatorId);
+      hiddenCreatorIdsByViewer.set(viewerSessionId, hidden);
+    },
+    async listHiddenCreatorIds(viewerSessionId) {
+      return new Set(hiddenCreatorIdsByViewer.get(viewerSessionId) ?? []);
+    },
+  };
+}
+
 function createDatabaseFeedItem(
   row: {
+    creator_device_session_id?: string | null;
     id: string;
     local_object_key: string | null;
     mux_playback_id: string | null;
@@ -416,7 +540,7 @@ function createDatabaseFeedItem(
     caption: 'Fresh from the circle.',
     durationSeconds: row.duration_seconds ?? 15,
     creator: {
-      id: SEED_CREATOR_ID,
+      id: row.creator_device_session_id ?? SEED_CREATOR_ID,
       displayName: 'circle',
     },
     publishedAt: row.published_at ?? now().toISOString(),

@@ -381,6 +381,28 @@ export const reports = pgTable(
   }),
 );
 
+export const viewerHiddenCreators = pgTable(
+  'viewer_hidden_creator',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    viewerDeviceSessionId: uuid('viewer_device_session_id')
+      .notNull()
+      .references(() => deviceSessions.id, {
+        onDelete: 'cascade',
+      }),
+    hiddenCreatorId: uuid('hidden_creator_id').notNull(),
+    ...timestamps,
+  },
+  (table) => ({
+    uniqueViewerCreatorIndex: uniqueIndex(
+      'viewer_hidden_creator_unique_idx',
+    ).on(table.viewerDeviceSessionId, table.hiddenCreatorId),
+    viewerLookupIndex: index('viewer_hidden_creator_viewer_idx').on(
+      table.viewerDeviceSessionId,
+    ),
+  }),
+);
+
 export const runtimeConfigs = pgTable('runtime_config', {
   key: text('key').primaryKey(),
   description: text('description'),
@@ -467,6 +489,7 @@ export const deviceSessionRelations = relations(
     notifications: many(notifications),
     pushTokens: many(pushTokens),
     reports: many(reports),
+    hiddenCreators: many(viewerHiddenCreators),
   }),
 );
 
@@ -537,3 +560,13 @@ export const moderationRunRelations = relations(moderationRuns, ({ one }) => ({
     references: [videoAssets.id],
   }),
 }));
+
+export const viewerHiddenCreatorRelations = relations(
+  viewerHiddenCreators,
+  ({ one }) => ({
+    viewerDeviceSession: one(deviceSessions, {
+      fields: [viewerHiddenCreators.viewerDeviceSessionId],
+      references: [deviceSessions.id],
+    }),
+  }),
+);

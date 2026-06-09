@@ -55,11 +55,12 @@ Companion docs:
 
 ## Phase 3: Apple 1.2 Completion
 
-- [ ] Implement [apps/api/src/routes/reports.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/routes/reports.ts)
-- [ ] Add report action in mobile feed/upload detail
-- [ ] Add report queue handling in admin
-- [ ] Add user hide/block abusive uploader control
-- [ ] Ensure support contact and guidelines are reachable from settings/legal surfaces
+- [x] Implement [apps/api/src/routes/reports.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/routes/reports.ts)
+- [x] Add report action in mobile feed/upload detail
+- [x] Add report queue handling in admin
+- [x] Add user hide/block abusive uploader control
+  - 2026-06-10: `POST /v1/feed/creators/:creatorId/hide` stores viewer-scoped hidden creators and feed selection filters them out; the mobile feed menu removes hidden creators from the visible queue.
+- [x] Ensure support contact and guidelines are reachable from settings/legal surfaces
 
 ## Phase 4: Selective Auto-Reject
 

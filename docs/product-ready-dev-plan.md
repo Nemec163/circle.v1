@@ -26,7 +26,7 @@ Blocking gaps (the actual work):
 | # | Gap | Severity | Area |
 |---|-----|----------|------|
 | 1 | Push tokens never registered by the app — push is non-functional despite full backend support | Blocker | Mobile |
-| 2 | No `POST /v1/reports`; no mobile report/block UI; no admin reports queue (Apple guideline 1.2) | Blocker | API+Mobile+Admin |
+| 2 | Phase C Apple 1.2 report/hide flow needs live acceptance evidence after deploy | Major | API+Mobile+Admin |
 | 3 | Admin moderation queue has no video preview and no pagination | Blocker | Admin |
 | 4 | Moderation daily spend guard (`RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD`) loaded but never enforced; no job timeout on moderation enrichment | Major | Worker |
 | 5 | Unsafe config defaults: `ADMIN_SESSION_SECRET` empty default, `ADMIN_AUTH_PASSWORD` hardcoded `change-me` | Major | Config |
@@ -86,12 +86,12 @@ Exit criteria: fresh install on a physical iPhone → record/upload → permissi
 
 ## Phase C — Reports & block (Apple 1.2 + admin queue input, ~3–4 days)
 
-This is auto-moderation rollout Phase 3 and the single most important compliance gap. The `report` table already exists with statuses; only routes and UI are missing.
+This is auto-moderation rollout Phase 3 and the single most important compliance gap. Status: code-complete as of 2026-06-10; keep live smoke evidence current before treating Apple 1.2 as launch-ready.
 
 C1. API
 - `POST /v1/reports` — body `{ videoAssetId, reason, details? }`, session-authenticated, rate-limited (e.g. 10/min/session), dedupe per (session, video). Persist to `report`, bump report counts used by the moderation queue ordering.
 - `GET /v1/moderation/reports` — admin list of open reports joined with upload/moderation context; actions to dismiss/resolve (writes `moderation_audit_log`).
-- `POST /v1/feed/creators/:sessionId/hide` — per-viewer hide list (new small table, e.g. `viewer_hidden_creator`), filtered in `feed-service.ts`.
+- `POST /v1/feed/creators/:creatorId/hide` — per-viewer hide list in `viewer_hidden_creator`, filtered in `feed-service.ts`.
 
 C2. Mobile
 - Three-dot overflow on feed card: "Report" (reason picker + optional text → `/v1/reports`, success toast) and "Hide videos from this creator" (→ hide endpoint, removes current card from queue).

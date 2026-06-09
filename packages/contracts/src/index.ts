@@ -40,14 +40,17 @@ export {
   FeedItemSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  HideFeedCreatorResponseSchema,
   type FeedItem,
   type FeedListResponse,
   type FeedResponse,
+  type HideFeedCreatorResponse,
 } from './feed.js';
 export {
   FeedItemSchema as feedItemSchema,
   FeedListResponseSchema as feedListResponseSchema,
   FeedResponseSchema as feedResponseSchema,
+  HideFeedCreatorResponseSchema as hideFeedCreatorResponseSchema,
 } from './feed.js';
 export {
   NotificationListSchema,

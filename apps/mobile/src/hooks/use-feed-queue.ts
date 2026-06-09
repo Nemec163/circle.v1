@@ -223,12 +223,25 @@ export function useFeedQueue(
     [items],
   );
 
+  const removeCreator = useCallback((creatorId: string) => {
+    setItems((currentItems) => {
+      const nextItems = currentItems.filter(
+        (item) => item.creator.id !== creatorId,
+      );
+      itemsRef.current = nextItems;
+      useMobileShellStore.getState().setFeedSnapshot(nextItems);
+      setFeedState(nextItems.length === 0 ? 'empty' : 'ready');
+      return nextItems;
+    });
+  }, []);
+
   return {
     activeIndex,
     errorMessage,
     feedState,
     isRefreshing,
     items,
+    removeCreator,
     refresh,
     setViewedIndex,
   };

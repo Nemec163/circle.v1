@@ -99,6 +99,44 @@ describe('createFeedService', () => {
     await service.close();
   });
 
+  it('filters hidden creators for the current session without changing the shared pool', async () => {
+    const creatorId = '83819690-e7c8-4c9e-89f2-c3c33016f428';
+    const cache = createInMemoryCache([
+      createFeedItem('a3b5fa91-5392-48d2-9c88-1cbf0d4ca001', 'playback-1', {
+        creatorId,
+      }),
+      createFeedItem('a3b5fa91-5392-48d2-9c88-1cbf0d4ca002', 'playback-2', {
+        creatorId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      }),
+    ]);
+    const service = createFeedService(env, {
+      cache,
+      loadDatabaseInventory: async () => [],
+    });
+
+    await service.hideCreator('viewer-1', creatorId);
+
+    const viewerOneFeed = await service.getList('viewer-1');
+    const viewerTwoFeed = await service.getList('viewer-2');
+
+    expect(viewerOneFeed).toMatchObject({
+      items: [
+        {
+          id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca002',
+        },
+      ],
+      emptyReason: null,
+    });
+    expect(viewerTwoFeed.emptyReason).toBeNull();
+    expect(viewerTwoFeed.items.map((item) => item.id).sort()).toEqual([
+      'a3b5fa91-5392-48d2-9c88-1cbf0d4ca001',
+      'a3b5fa91-5392-48d2-9c88-1cbf0d4ca002',
+    ]);
+    expect(await cache.getPool()).toHaveLength(2);
+
+    await service.close();
+  });
+
   it('falls back to database inventory when the cache is empty', async () => {
     const cache = createInMemoryCache([]);
     const service = createFeedService(env, {
@@ -237,9 +275,11 @@ describe('createFeedService', () => {
   });
 
   it('serves local stub-backed eligible uploads from persisted inventory', async () => {
+    const creatorDeviceSessionId = '0ad0f991-16d5-4c1d-ae68-42d73db1b41f';
     const query = vi.fn().mockResolvedValue({
       rows: [
         {
+          creator_device_session_id: creatorDeviceSessionId,
           id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
           local_object_key: 'stub:a3b5fa91-5392-48d2-9c88-1cbf0d4ca155',
           mux_playback_id: null,
@@ -261,6 +301,9 @@ describe('createFeedService', () => {
           'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
         fallbackPlaybackUrl:
           'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+        creator: {
+          id: creatorDeviceSessionId,
+        },
       },
     ]);
 
@@ -337,7 +380,13 @@ describe('createFeedService', () => {
   });
 });
 
-function createFeedItem(id: string, playbackId: string) {
+function createFeedItem(
+  id: string,
+  playbackId: string,
+  options: {
+    creatorId?: string;
+  } = {},
+) {
   return {
     id,
     playbackId,
@@ -347,7 +396,7 @@ function createFeedItem(id: string, playbackId: string) {
     caption: 'Cached feed item',
     durationSeconds: 15,
     creator: {
-      id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+      id: options.creatorId ?? '83819690-e7c8-4c9e-89f2-c3c33016f428',
       displayName: 'cache',
     },
     publishedAt: new Date().toISOString(),

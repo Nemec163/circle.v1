@@ -1096,6 +1096,7 @@ Core endpoints:
 - `GET /v1/config`
 - `GET /v1/feed`
 - `GET /v1/feed/next`
+- `POST /v1/feed/creators/:creatorId/hide`
 - `POST /v1/uploads`
 - `GET /v1/uploads`
 - `GET /v1/uploads/:id`
@@ -1104,11 +1105,11 @@ Core endpoints:
 - `GET /v1/notifications`
 - `POST /v1/notifications/:id/read`
 - `POST /v1/push-tokens`
+- `POST /v1/reports`
 - `GET /health`
 
 Deferred public endpoints:
 
-- `POST /v1/reports`
 - `POST /v1/analytics/events`
 
 These stay unregistered until they have real persistence, abuse limits, retention rules, and non-placeholder admin/operator surfaces.
@@ -1199,6 +1200,7 @@ This is required before public launch.
 MVP moderation capabilities:
 
 - hide / unhide video
+- viewer-scoped hide creator control
 - delete video
 - mark upload failed / unsafe
 - review latest reports

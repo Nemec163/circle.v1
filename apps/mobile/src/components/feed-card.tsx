@@ -27,6 +27,7 @@ import { ReportSheet } from './report-sheet';
 
 type FeedCardProps = {
   item: FeedItem;
+  onCreatorHidden?: (creatorId: string) => void;
   shouldPlay: boolean;
   shouldMountPlayer: boolean;
   useFallbackPlayback: boolean;
@@ -46,6 +47,7 @@ const EMPTY_REPORT_REASONS: string[] = [];
 
 export function FeedCard({
   item,
+  onCreatorHidden,
   shouldPlay,
   shouldMountPlayer,
   useFallbackPlayback,
@@ -90,6 +92,7 @@ export function FeedCard({
   const viewerStatusLabel = getViewerStatusLabel(
     item.viewerContext?.moderationStatus,
   );
+  const canHideCreator = item.viewerContext?.relation !== 'own_upload';
 
   useEffect(() => {
     setFailedPlaybackSource(null);
@@ -223,6 +226,30 @@ export function FeedCard({
     setReportSheetOpen(true);
   }, [reportingEnabled]);
 
+  const hideCreator = useCallback(async () => {
+    if (!reportingEnabled || !canHideCreator) {
+      return;
+    }
+
+    setActionsOpen(false);
+    try {
+      await mobileApiClient.hideFeedCreator(item.creator.id);
+      onCreatorHidden?.(item.creator.id);
+      void triggerNotification('success');
+      showShareNotice('Creator hidden.');
+    } catch (error) {
+      showShareNotice(
+        error instanceof Error ? error.message : 'Could not hide creator.',
+      );
+    }
+  }, [
+    canHideCreator,
+    item.creator.id,
+    onCreatorHidden,
+    reportingEnabled,
+    showShareNotice,
+  ]);
+
   const submitReport = useCallback(
     async (body: { reason: string; details?: string }) => {
       await mobileApiClient.submitReport({
@@ -321,19 +348,38 @@ export function FeedCard({
                   </Text>
                 </Pressable>
                 {reportingEnabled ? (
-                  <Pressable
-                    accessibilityLabel="Report this circle"
-                    accessibilityRole="button"
-                    onPress={openReportSheet}
-                    style={({ pressed }) => [
-                      styles.actionMenuItem,
-                      pressed && styles.pressed,
-                    ]}
-                    testID="feed.action-report"
-                  >
-                    <Icon name="shield" size={17} />
-                    <Text style={styles.actionMenuText}>Report</Text>
-                  </Pressable>
+                  <>
+                    {canHideCreator ? (
+                      <Pressable
+                        accessibilityLabel="Hide this creator"
+                        accessibilityRole="button"
+                        onPress={() => {
+                          void hideCreator();
+                        }}
+                        style={({ pressed }) => [
+                          styles.actionMenuItem,
+                          pressed && styles.pressed,
+                        ]}
+                        testID="feed.action-hide-creator"
+                      >
+                        <Icon name="person_remove" size={17} />
+                        <Text style={styles.actionMenuText}>Hide creator</Text>
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      accessibilityLabel="Report this circle"
+                      accessibilityRole="button"
+                      onPress={openReportSheet}
+                      style={({ pressed }) => [
+                        styles.actionMenuItem,
+                        pressed && styles.pressed,
+                      ]}
+                      testID="feed.action-report"
+                    >
+                      <Icon name="shield" size={17} />
+                      <Text style={styles.actionMenuText}>Report</Text>
+                    </Pressable>
+                  </>
                 ) : null}
               </View>
             ) : null}

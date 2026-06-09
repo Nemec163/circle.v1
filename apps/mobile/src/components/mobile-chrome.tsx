@@ -82,6 +82,7 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   more_horiz: 'more-horizontal',
   notifications: 'bell',
   person: 'user',
+  person_remove: 'user-x',
   photo_library: 'image',
   profile: 'user',
   public: 'globe',

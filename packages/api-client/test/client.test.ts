@@ -161,6 +161,40 @@ describe('api client transport', () => {
     );
   });
 
+  it('hides feed creators through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          creatorId: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+          hidden: true,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await expect(
+      client.hideFeedCreator('83819690-e7c8-4c9e-89f2-c3c33016f428'),
+    ).resolves.toEqual({
+      creatorId: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+      hidden: true,
+    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/feed/creators/83819690-e7c8-4c9e-89f2-c3c33016f428/hide',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
+
   it('marks notifications as read through the typed client', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(

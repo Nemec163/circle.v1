@@ -35,6 +35,14 @@ export const FeedListResponseSchema = z.object({
   emptyReason: z.enum(['inventory_empty']).nullable(),
 });
 
+export const HideFeedCreatorResponseSchema = z.object({
+  creatorId: z.uuid(),
+  hidden: z.literal(true),
+});
+
 export type FeedItem = z.infer<typeof FeedItemSchema>;
 export type FeedResponse = z.infer<typeof FeedResponseSchema>;
 export type FeedListResponse = z.infer<typeof FeedListResponseSchema>;
+export type HideFeedCreatorResponse = z.infer<
+  typeof HideFeedCreatorResponseSchema
+>;

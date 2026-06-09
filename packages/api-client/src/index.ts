@@ -4,6 +4,7 @@ import {
   ErrorEnvelopeSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  HideFeedCreatorResponseSchema,
   LoginEmailSessionRequestSchema,
   NotificationListSchema,
   NotificationSchema,
@@ -23,6 +24,7 @@ import {
   type ErrorEnvelope,
   type FeedListResponse,
   type FeedResponse,
+  type HideFeedCreatorResponse,
   type LoginEmailSessionRequest,
   type Notification,
   type NotificationList,
@@ -140,6 +142,12 @@ export function createApiClient(options: CircleApiClientOptions) {
     },
     getNextFeed(): Promise<FeedResponse> {
       return getFeedNext();
+    },
+    hideFeedCreator(creatorId: string): Promise<HideFeedCreatorResponse> {
+      return request(HideFeedCreatorResponseSchema, {
+        path: `/v1/feed/creators/${encodeURIComponent(creatorId)}/hide`,
+        method: 'POST',
+      });
     },
     createUploadIntent(
       body?: UploadIntentCreateRequest,

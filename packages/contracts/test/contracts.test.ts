@@ -4,6 +4,7 @@ import {
   ConfigSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  HideFeedCreatorResponseSchema,
   ModerationReadinessSchema,
   RegisterEmailSessionRequestSchema,
   SessionTokenResponseSchema,
@@ -61,6 +62,18 @@ describe('contracts', () => {
         emptyReason: null,
       }),
     ).toBeTruthy();
+  });
+
+  it('parses hidden creator responses', () => {
+    expect(
+      HideFeedCreatorResponseSchema.parse({
+        creatorId: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+        hidden: true,
+      }),
+    ).toEqual({
+      creatorId: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+      hidden: true,
+    });
   });
 
   it('parses runtime config payloads', () => {

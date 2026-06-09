@@ -45,6 +45,7 @@ export default function HomeScreen() {
     feedState,
     isRefreshing,
     items,
+    removeCreator,
     refresh,
     setViewedIndex,
   } = useFeedQueue(
@@ -235,6 +236,7 @@ export default function HomeScreen() {
           <View style={{ height: feedPageHeight }}>
             <FeedCard
               item={item}
+              onCreatorHidden={removeCreator}
               shouldPlay={index === activeIndex}
               shouldMountPlayer={shouldMountFeedPlayer(index, activeIndex)}
               useFallbackPlayback={useFallbackPlayback}
