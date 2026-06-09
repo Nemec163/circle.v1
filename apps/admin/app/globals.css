@@ -268,6 +268,18 @@ textarea {
 .moderationCard {
   display: grid;
   gap: 0.9rem;
+  transition:
+    border-color 120ms ease,
+    box-shadow 120ms ease,
+    background 120ms ease;
+}
+
+.moderationCard--selected {
+  border-color: rgba(125, 211, 252, 0.92);
+  background: rgba(125, 211, 252, 0.08);
+  box-shadow:
+    0 0 0 3px rgba(125, 211, 252, 0.22),
+    0 18px 42px rgba(0, 0, 0, 0.32);
 }
 
 .moderationCard__summary {
@@ -365,6 +377,81 @@ textarea {
     monospace;
   font-size: 0.82rem;
   overflow-wrap: anywhere;
+}
+
+.moderationHotkeys__hint {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 0.9rem;
+}
+
+.moderationHotkeys__help {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 50;
+  width: min(360px, calc(100vw - 2rem));
+  display: grid;
+  gap: 0.9rem;
+  padding: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 18px;
+  background: rgba(8, 8, 8, 0.96);
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.44);
+}
+
+.moderationHotkeys__helpHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.moderationHotkeys__close {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.35rem 0.6rem;
+  color: #050505;
+  background: #f5f5f5;
+  cursor: pointer;
+}
+
+.moderationHotkeys__list {
+  display: grid;
+  gap: 0.7rem;
+  margin: 0;
+}
+
+.moderationHotkeys__list div {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.moderationHotkeys__list dt {
+  color: rgba(255, 255, 255, 0.68);
+  font-size: 0.8rem;
+}
+
+.moderationHotkeys__list dd {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.moderationHotkeys__list kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.7rem;
+  min-height: 1.55rem;
+  padding: 0.1rem 0.35rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: #f5f5f5;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    monospace;
+  font-size: 0.78rem;
 }
 
 @media (max-width: 860px) {

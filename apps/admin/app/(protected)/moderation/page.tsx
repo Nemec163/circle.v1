@@ -12,6 +12,7 @@ import {
   getModerationStats,
   moderateUpload,
 } from '../../../src/api';
+import { ModerationHotkeys } from '../../../src/components/moderation-hotkeys';
 
 const moderationQueueLimit = 25;
 
@@ -261,7 +262,16 @@ export default async function ModerationPage({
           </Link>
         </div>
       </article>
-      <section className="table" data-testid="admin.moderation.queue">
+      <p className="moderationHotkeys__hint">
+        Keyboard: j/k navigate &middot; p publish &middot; h hide &middot; r
+        reject &middot; b ban &middot; ? help
+      </p>
+      <ModerationHotkeys />
+      <section
+        className="table"
+        data-moderation-queue
+        data-testid="admin.moderation.queue"
+      >
         {queue.items.length === 0 ? (
           <article className="card" data-testid="admin.moderation.empty">
             <strong>No uploads need action right now.</strong>
@@ -274,13 +284,16 @@ export default async function ModerationPage({
           queue.items.map((item) => (
             <article
               className="card moderationCard"
+              data-moderation-card
               data-testid={`admin.moderation.upload.${item.uploadId}`}
+              data-upload-id={item.uploadId}
               key={item.uploadId}
             >
               <div className="moderationCard__summary">
                 <Link
                   aria-label={`Open upload ${item.uploadId}`}
                   className="moderationCard__thumbnail"
+                  data-hotkey-action="open"
                   href={`/uploads/${item.uploadId}`}
                 >
                   {item.posterUrl ? (
@@ -367,19 +380,25 @@ export default async function ModerationPage({
               <div className="moderationCard__actions">
                 <Link
                   className="button button--ghost"
+                  data-hotkey-action="open"
                   href={`/uploads/${item.uploadId}`}
                 >
                   Open detail
                 </Link>
                 {item.status === 'ready' ? (
-                  <form action={moderateAction}>
+                  <form action={moderateAction} data-hotkey-action="publish">
                     <input
                       name="uploadId"
                       type="hidden"
                       value={item.uploadId}
                     />
                     <input name="action" type="hidden" value="approve" />
-                    <button className="button button--primary" type="submit">
+                    <button
+                      className="button button--primary"
+                      data-hotkey-action="publish"
+                      data-hotkey-button="publish"
+                      type="submit"
+                    >
                       Publish
                     </button>
                   </form>
@@ -392,28 +411,43 @@ export default async function ModerationPage({
                     Waiting for ready
                   </button>
                 )}
-                <form action={moderateAction}>
+                <form action={moderateAction} data-hotkey-action="hide">
                   <input name="uploadId" type="hidden" value={item.uploadId} />
                   <input name="action" type="hidden" value="hide" />
-                  <button className="button button--ghost" type="submit">
+                  <button
+                    className="button button--ghost"
+                    data-hotkey-action="hide"
+                    data-hotkey-button="hide"
+                    type="submit"
+                  >
                     Hide
                   </button>
                 </form>
-                <form action={moderateAction}>
+                <form action={moderateAction} data-hotkey-action="reject">
                   <input name="uploadId" type="hidden" value={item.uploadId} />
                   <input name="action" type="hidden" value="reject" />
-                  <button className="button button--ghost" type="submit">
+                  <button
+                    className="button button--ghost"
+                    data-hotkey-action="reject"
+                    data-hotkey-button="reject"
+                    type="submit"
+                  >
                     Reject
                   </button>
                 </form>
                 {item.sessionId ? (
-                  <form action={banAction}>
+                  <form action={banAction} data-hotkey-action="ban">
                     <input
                       name="sessionId"
                       type="hidden"
                       value={item.sessionId}
                     />
-                    <button className="button button--ghost" type="submit">
+                    <button
+                      className="button button--ghost"
+                      data-hotkey-action="ban"
+                      data-hotkey-button="ban"
+                      type="submit"
+                    >
                       Ban session
                     </button>
                   </form>
