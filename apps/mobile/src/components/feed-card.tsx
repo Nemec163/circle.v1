@@ -18,8 +18,11 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import type { FeedItem } from '@circle/contracts';
 import { colors, motion, shape, spacing } from '@circle/design-tokens';
 
+import { useRuntimeConfig } from '../hooks/use-runtime-config';
+import { mobileApiClient } from '../lib/circle-api-client';
 import { supportsNativeFeedPlayback } from '../lib/video-runtime';
 import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
+import { ReportSheet } from './report-sheet';
 
 type FeedCardProps = {
   item: FeedItem;
@@ -38,6 +41,8 @@ type SharePayload = {
   url: string;
 };
 
+const EMPTY_REPORT_REASONS: string[] = [];
+
 export function FeedCard({
   item,
   shouldPlay,
@@ -47,6 +52,7 @@ export function FeedCard({
   const [reaction, setReaction] = useState<FeedReaction>(null);
   const [reactionHint, setReactionHint] = useState<FeedReaction>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
   const reactionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
@@ -55,6 +61,10 @@ export function FeedCard({
     null,
   );
   const { height, width } = useWindowDimensions();
+  const { data: runtimeConfig } = useRuntimeConfig(true);
+  const reportingEnabled = runtimeConfig?.features.reportingEnabled === true;
+  const reportReasons =
+    runtimeConfig?.moderation.reportReasons ?? EMPTY_REPORT_REASONS;
   const source = useFallbackPlayback
     ? (item.fallbackPlaybackUrl ?? item.playbackUrl)
     : item.playbackUrl;
@@ -94,6 +104,7 @@ export function FeedCard({
     Boolean(playableSource) &&
     shouldMountPlayer &&
     failedPlaybackSource !== playableSource;
+  const shouldPlayMedia = shouldPlay && !reportSheetOpen;
 
   useEffect(() => {
     return () => {
@@ -185,6 +196,12 @@ export function FeedCard({
     setActionsOpen((current) => !current);
   }, []);
 
+  useEffect(() => {
+    if (!reportingEnabled && reportSheetOpen) {
+      setReportSheetOpen(false);
+    }
+  }, [reportSheetOpen, reportingEnabled]);
+
   const passCircle = useCallback(() => {
     setActionsOpen(false);
     commitReaction('disliked');
@@ -194,6 +211,27 @@ export function FeedCard({
     setActionsOpen(false);
     void shareCircle();
   }, [shareCircle]);
+
+  const openReportSheet = useCallback(() => {
+    if (!reportingEnabled) {
+      return;
+    }
+
+    setActionsOpen(false);
+    setReportSheetOpen(true);
+  }, [reportingEnabled]);
+
+  const submitReport = useCallback(
+    async (body: { reason: string; details?: string }) => {
+      await mobileApiClient.submitReport({
+        videoAssetId: item.id,
+        ...body,
+      });
+      setReportSheetOpen(false);
+      showShareNotice('Report sent. Thank you.');
+    },
+    [item.id, showShareNotice],
+  );
 
   const reactionStatus =
     reaction === 'liked' ? 'Liked' : reaction === 'disliked' ? 'Passed' : null;
@@ -279,6 +317,21 @@ export function FeedCard({
                     {reaction === 'disliked' ? 'Undo pass' : 'Pass'}
                   </Text>
                 </Pressable>
+                {reportingEnabled ? (
+                  <Pressable
+                    accessibilityLabel="Report this circle"
+                    accessibilityRole="button"
+                    onPress={openReportSheet}
+                    style={({ pressed }) => [
+                      styles.actionMenuItem,
+                      pressed && styles.pressed,
+                    ]}
+                    testID="feed.action-report"
+                  >
+                    <Icon name="shield" size={17} />
+                    <Text style={styles.actionMenuText}>Report</Text>
+                  </Pressable>
+                ) : null}
               </View>
             ) : null}
           </View>
@@ -298,7 +351,7 @@ export function FeedCard({
                   <PlayableVideo
                     key={playableSource}
                     onPlaybackError={handlePlaybackError}
-                    shouldPlay={shouldPlay}
+                    shouldPlay={shouldPlayMedia}
                     source={playableSource}
                   />
                 ) : !canUseNativePlayback ? (
@@ -311,7 +364,7 @@ export function FeedCard({
               <PlayableVideo
                 key={playableSource}
                 onPlaybackError={handlePlaybackError}
-                shouldPlay={shouldPlay}
+                shouldPlay={shouldPlayMedia}
                 source={playableSource}
               />
             ) : !canUseNativePlayback ? (
@@ -397,6 +450,14 @@ export function FeedCard({
           </View>
         ) : null}
       </View>
+      <ReportSheet
+        onCancel={() => {
+          setReportSheetOpen(false);
+        }}
+        onSubmit={submitReport}
+        reportReasons={reportReasons}
+        visible={reportSheetOpen}
+      />
     </View>
   );
 }

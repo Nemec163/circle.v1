@@ -230,6 +230,49 @@ describe('api client transport', () => {
     );
   });
 
+  it('submits reports through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
+          videoAssetId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+          reason: 'spam',
+          status: 'open',
+          createdAt: new Date().toISOString(),
+        }),
+        { status: 201 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await client.submitReport({
+      videoAssetId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      reason: 'spam',
+      details: 'Repeated repost.',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/reports',
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+          'Content-Type': 'application/json',
+        }),
+        body: JSON.stringify({
+          videoAssetId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+          reason: 'spam',
+          details: 'Repeated repost.',
+        }),
+      }),
+    );
+  });
+
   it('sends upload preflight frames through the typed client', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(

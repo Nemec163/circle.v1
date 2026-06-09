@@ -9,6 +9,8 @@ import {
   NotificationSchema,
   PushTokenRegistrationResponseSchema,
   RegisterEmailSessionRequestSchema,
+  ReportSchema,
+  ReportSubmissionRequestSchema,
   SessionTokenResponseSchema,
   UploadIntentSchema,
   UploadIntentCreateRequestSchema,
@@ -27,6 +29,7 @@ import {
   type PushPlatform,
   type PushTokenRegistrationResponse,
   type RegisterEmailSessionRequest,
+  type Report,
   type SessionTokenResponse,
   type UploadIntent,
   type UploadIntentCreateRequest,
@@ -185,6 +188,17 @@ export function createApiClient(options: CircleApiClientOptions) {
         path: '/v1/push-tokens',
         method: 'POST',
         body,
+      });
+    },
+    submitReport(body: {
+      videoAssetId: string;
+      reason: string;
+      details?: string;
+    }): Promise<Report> {
+      return request(ReportSchema, {
+        path: '/v1/reports',
+        method: 'POST',
+        body: ReportSubmissionRequestSchema.parse(body),
       });
     },
   };
