@@ -51,6 +51,15 @@ const baseEnv = {
   SEED_VIDEO_THREE_POSTER_URL: 'https://example.com/poster-3.jpg',
 };
 
+const productionStartupEnv = {
+  ...baseEnv,
+  NODE_ENV: 'production' as const,
+  REDIS_URL: '',
+  MUX_TOKEN_ID: 'test-mux-token-id',
+  MUX_TOKEN_SECRET: 'test-mux-token-secret',
+  MUX_WEBHOOK_SECRET: 'test-mux-webhook-secret',
+};
+
 describe('circle api', () => {
   it('creates authenticated sessions and returns health/config payloads', async () => {
     const app = await buildApp({ env: baseEnv });
@@ -283,26 +292,48 @@ describe('circle api', () => {
     await app.close();
   });
 
-  it('rejects production startup with an unsafe admin secret', async () => {
+  it('rejects production startup with an empty admin session secret', async () => {
     await expect(
       buildApp({
         env: {
-          ...baseEnv,
-          NODE_ENV: 'production',
+          ...productionStartupEnv,
           ADMIN_SESSION_SECRET: '',
         },
       }),
-    ).rejects.toThrow(/ADMIN_SESSION_SECRET/);
+    ).rejects.toThrow(
+      'ADMIN_SESSION_SECRET must be configured with a non-default value in production.',
+    );
+  });
 
+  it('rejects production startup with a short admin session secret', async () => {
     await expect(
       buildApp({
         env: {
-          ...baseEnv,
-          NODE_ENV: 'production',
-          ADMIN_SESSION_SECRET: 'short-admin-secret',
+          ...productionStartupEnv,
+          ADMIN_SESSION_SECRET: 'admin',
         },
       }),
-    ).rejects.toThrow(/ADMIN_SESSION_SECRET/);
+    ).rejects.toThrow(
+      'ADMIN_SESSION_SECRET must be configured with a non-default value in production.',
+    );
+  });
+
+  it('starts in production with a safe admin session secret', async () => {
+    const services = createAppServices(baseEnv);
+    const app = await buildApp({
+      env: {
+        ...productionStartupEnv,
+        ADMIN_SESSION_SECRET:
+          'qa-production-admin-secret-0123456789abcdef',
+      },
+      services,
+    });
+
+    const health = await app.inject({ method: 'GET', url: '/health' });
+
+    expect(health.statusCode).toBe(200);
+
+    await app.close();
   });
 
   it('serves feed items without immediate repeats for a session', async () => {
