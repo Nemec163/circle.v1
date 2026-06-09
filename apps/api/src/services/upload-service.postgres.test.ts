@@ -54,16 +54,11 @@ describe('createPostgresUploadService', () => {
 
     expect(provider.createUpload).toHaveBeenCalledTimes(1);
 
-    const firstCommitIndex = sequence.indexOf('commit');
     const providerCreateIndex = sequence.indexOf('provider.createUpload');
-    const secondBeginIndex = sequence.indexOf(
-      'begin',
-      sequence.indexOf('begin') + 1,
-    );
+    const firstBeginIndex = sequence.indexOf('begin');
 
-    expect(firstCommitIndex).toBeGreaterThan(-1);
-    expect(providerCreateIndex).toBeGreaterThan(firstCommitIndex);
-    expect(secondBeginIndex).toBeGreaterThan(providerCreateIndex);
+    expect(providerCreateIndex).toBeGreaterThan(-1);
+    expect(firstBeginIndex).toBeGreaterThan(providerCreateIndex);
   });
 
   it('cancels provider uploads when local persistence fails', async () => {
@@ -107,6 +102,59 @@ describe('createPostgresUploadService', () => {
 
     expect(provider.cancelUpload).toHaveBeenCalledWith('mux-upload-123');
     expect(query).toHaveBeenCalledWith('rollback');
+  });
+
+  it('logs provider upload cancellation failures without replacing the persistence error', async () => {
+    const query = vi.fn<PoolClient['query']>(async (queryText: unknown) => {
+      const sql = String(queryText);
+
+      if (sql.includes('count(*)::text as count')) {
+        return { rows: [{ count: '0' }] } as never;
+      }
+
+      if (sql.includes('insert into upload_intent')) {
+        throw new Error('database insert failed');
+      }
+
+      return { rows: [] } as never;
+    });
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const provider = {
+      cancelUpload: vi.fn(async () => {
+        throw new Error('mux cancel failed');
+      }),
+      createUpload: vi.fn(async () => ({
+        provider: 'mux' as const,
+        providerUploadId: 'mux-upload-456',
+        uploadUrl: 'https://storage.mux.test/upload',
+        expiresAt: '2026-04-09T00:05:00.000Z',
+      })),
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const service = createPostgresUploadService(env, pool, { provider });
+
+    try {
+      await expect(
+        service.createUpload({
+          sessionId: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+          userProfileId: null,
+        }),
+      ).rejects.toThrow('database insert failed');
+
+      expect(provider.cancelUpload).toHaveBeenCalledWith('mux-upload-456');
+      expect(warn).toHaveBeenCalledWith('[upload-cancel-provider-failed]', {
+        uploadId: expect.any(String),
+        message: 'mux cancel failed',
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('treats client-complete as a hint while exposing processing to the client', async () => {

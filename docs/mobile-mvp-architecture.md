@@ -1033,19 +1033,20 @@ Minimum backend entities:
 | `moderation_audit_log` | append-only admin action history                 |
 | `push_token`           | notification delivery token bound to a session   |
 
-### 12.1 Authenticated Session Model
+### 12.1 Anonymous And Claimable Session Model
 
-Auth is no longer deferred at the product or schema boundary.
-The mobile app requires onboarding and sign-in before feed access. Managed identity providers and local email/password auth create user-backed app sessions directly; existing authenticated sessions may still link additional providers.
+Anonymous sessions are real MVP auth, not placeholders.
+The mobile app can create an anonymous device session before feed, upload, and notification flows. Managed identity providers and local email/password auth can later claim or replace that session without losing session-owned history.
 
 - design ownership so session-owned records can later be re-parented to a `user_profile`
+- implemented anonymous session issuance: `POST /v1/session`
 - implemented claim flow shape: `POST /v1/session/claim`
 - implemented local auth flow shape: `POST /v1/session/email/register` and `POST /v1/session/email/login`
 - `user_profile` remains the app-owned identity shell; provider-specific linkage lives in `auth_identity`, while local password material lives in `auth_password_credential`
 - bind external identities by provider subject (`provider + sub`); the local password provider uses normalized email as its provider subject
-- on successful auth/link, owned entities such as videos, upload intents, notifications, and push tokens stay under the user profile while retaining session provenance
-- rotate the app bearer token immediately when linking from an existing session: revoke the old `device_session`, issue a fresh one, and move active push tokens to the replacement session
-- keep `user_profile_id` nullable only for legacy rows and operational backfills; new mobile-created records should be user-backed
+- on successful auth/link, owned entities such as videos, upload intents, notifications, and push tokens are re-parented to the user profile while retaining session provenance
+- rotate the app bearer token immediately when claiming from an existing session: revoke the old `device_session`, issue a fresh one, and move active push tokens to the replacement session
+- keep `user_profile_id` nullable for anonymous rows and operational backfills
 - Google mobile flow: native sign-in returns an ID token; the backend verifies `iss`, `aud`, signature, and expiry before claiming
 - Apple mobile flow: native sign-in returns identity token + authorization code + nonce; the backend verifies `iss`, `aud`, signature, expiry, and nonce before claiming
 - local password flow: hash passwords with a versioned `scrypt` record, store only the derived hash + salt, return the same `401` for unknown email vs wrong password, and lock the credential temporarily after repeated failures
@@ -1087,6 +1088,7 @@ Base path:
 
 Core endpoints:
 
+- `POST /v1/session`
 - `POST /v1/session/claim`
 - `POST /v1/session/email/register`
 - `POST /v1/session/email/login`
@@ -1319,6 +1321,7 @@ Baseline rate-limit strategy:
 
 - key limits by a combination of IP prefix, device/session identifier, and idempotency key where relevant
 - do not depend on raw IP alone because mobile carrier NATs will create false positives
+- `POST /v1/session`: strict per-IP anonymous creation backstop, currently `30/hour`
 - `POST /v1/session/claim` and email auth routes: strict burst limits
 - `GET /v1/feed`: session-based rate limit plus stale cached response fallback
 - `GET /v1/feed/next`: compatibility-only session-based rate limit if kept enabled

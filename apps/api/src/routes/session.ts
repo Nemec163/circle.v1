@@ -12,6 +12,12 @@ import { IdentityVerifierError } from '../services/identity-verifier.js';
 import { SessionStoreError } from '../services/session-store.js';
 
 export async function registerSessionRoutes(app: FastifyInstance) {
+  app.post('/', async (_request, reply) => {
+    const response = await app.services.sessions.createSession();
+
+    return reply.status(201).send(response);
+  });
+
   app.delete('/', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
 

@@ -1,6 +1,7 @@
 # Product-Ready Dev Build Plan
 
 Date: 2026-06-09
+Status update: 2026-06-10 — Phases A, B, C, D, E2/E3/E4, F1/F2/F4/F5/F6, F3, and G1-G5 implemented. Everything through F3/D3/G1/G2/G5 is deployed to the VPS dev stack and delivered to TestFlight (OTA + one native build for expo-haptics); G3/G4 are implemented and awaiting this commit's dev deploy. Sentry is live on both API and mobile (project nmc-vd/circlev1). Outstanding: E1 smoke tests on the dev stack, E4 calibration window (1–2 weeks of real moderation data) before flipping RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED, the Phase F manual QA script on a physical iPhone, and deferred F7/F8 polish.
 Scope: full-repo audit + execution plan to reach the target state:
 
 1. Fully working, UI/UX-polished dev build on iPhone (TestFlight, existing `qa` lane)

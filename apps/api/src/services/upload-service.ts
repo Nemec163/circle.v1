@@ -755,8 +755,6 @@ export function createPostgresUploadService(
       const uploadId = randomUUID();
       const videoAssetId = randomUUID();
 
-      await assertPersistedUploadQuota(pool, viewer, now);
-
       const providerUpload = await provider.createUpload(uploadId);
       const muxUploadId =
         providerUpload.provider === 'mux'
@@ -863,7 +861,7 @@ export function createPostgresUploadService(
           };
         });
       } catch (error) {
-        await cancelProviderUpload(provider, providerUpload);
+        await cancelProviderUpload(provider, providerUpload, uploadId);
         throw error;
       }
     },
@@ -1659,16 +1657,6 @@ function createUploadProvider(env: ApiEnv, now: () => Date): UploadProvider {
   };
 }
 
-async function assertPersistedUploadQuota(
-  pool: Pool,
-  viewer: SessionViewer,
-  now: () => Date,
-) {
-  return withTransaction(pool, (client) =>
-    assertPersistedUploadQuotaInTransaction(client, viewer, now),
-  );
-}
-
 async function assertPersistedUploadQuotaInTransaction(
   client: PgClient,
   viewer: SessionViewer,
@@ -1702,6 +1690,7 @@ async function assertPersistedUploadQuotaInTransaction(
 async function cancelProviderUpload(
   provider: UploadProvider,
   providerUpload: UploadProviderResult,
+  uploadId: string,
 ) {
   if (!provider.cancelUpload) {
     return;
@@ -1709,7 +1698,12 @@ async function cancelProviderUpload(
 
   try {
     await provider.cancelUpload(providerUpload.providerUploadId);
-  } catch {
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.warn('[upload-cancel-provider-failed]', {
+      uploadId,
+      message,
+    });
     // Persistence failure is already the primary error; reconciliation will
     // recover any provider-side upload that could not be cancelled immediately.
   }

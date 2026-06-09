@@ -212,6 +212,13 @@ function applySecurityHeaders(
 function createRateLimiter(env: AppEnv): RateLimiter {
   const rules: RateLimitRule[] = [
     {
+      name: 'session-create',
+      methods: ['POST'],
+      path: /^\/v1\/session$/,
+      limit: 30,
+      windowMs: 3_600_000,
+    },
+    {
       name: 'session-claim',
       methods: ['POST'],
       path: /^\/v1\/session\/claim$/,

@@ -195,6 +195,46 @@ describe('circle api', () => {
     await app.close();
   });
 
+  it('limits anonymous session creation bursts per client ip', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    for (let attempt = 0; attempt < 30; attempt += 1) {
+      const response = await app.inject({
+        method: 'POST',
+        url: '/v1/session',
+      });
+
+      expect(response.statusCode).toBe(201);
+      expect(response.headers['x-ratelimit-limit']).toBe('30');
+    }
+
+    const blocked = await app.inject({
+      method: 'POST',
+      url: '/v1/session',
+    });
+
+    expect(blocked.statusCode).toBe(429);
+    expect(blocked.headers['x-ratelimit-limit']).toBe('30');
+    expect(blocked.headers['x-ratelimit-remaining']).toBe('0');
+    expect(blocked.headers['x-ratelimit-reset']).toBeDefined();
+    expect(blocked.headers['retry-after']).toBeDefined();
+    expect(blocked.json()).toMatchObject({
+      error: {
+        code: 'RATE_LIMITED',
+        retryable: true,
+      },
+    });
+
+    const claimResponse = await app.inject({
+      method: 'POST',
+      url: '/v1/session/claim',
+      payload: {},
+    });
+    expect(claimResponse.headers['x-ratelimit-limit']).toBe('20');
+
+    await app.close();
+  });
+
   it('does not trust spoofed x-forwarded-for headers for rate limiting', async () => {
     const app = await buildApp({ env: baseEnv });
 

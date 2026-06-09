@@ -69,6 +69,7 @@ type RegisterEmailSessionParams = {
 export interface SessionStore {
   banSession(sessionId: string, reason: string): Promise<boolean>;
   claimSession(params: ClaimSessionParams): Promise<SessionTokenResponse>;
+  createSession(): Promise<SessionTokenResponse>;
   findByToken(token: string): Promise<StoredSession | null>;
   loginEmailSession(
     params: LoginEmailSessionParams,
@@ -249,6 +250,14 @@ export function createInMemorySessionStore(
         sessionTtlMs,
         sessionsByHash,
         user: nextUser,
+      });
+    },
+    async createSession() {
+      return createInMemoryAnonymousSession({
+        createdAt: now(),
+        installId: randomUUID(),
+        sessionTtlMs,
+        sessionsByHash,
       });
     },
     async findByToken(token) {
@@ -712,6 +721,28 @@ export function createPostgresSessionStore(
               timestamp,
               tokenHash,
             });
+
+        return buildSessionTokenResponse(token, nextSession);
+      });
+    },
+    async createSession() {
+      const token = randomBytes(32).toString('hex');
+      const tokenHash = hashToken(token);
+
+      return withTransaction(pool, async (client) => {
+        const timestamp = now().toISOString();
+        const expiresAt = getSessionExpiresAt(
+          new Date(timestamp),
+          sessionTtlMs,
+        );
+        const nextSession = await createPostgresAnonymousSession({
+          client,
+          expiresAt,
+          installId: randomUUID(),
+          nextSessionId: randomUUID(),
+          timestamp,
+          tokenHash,
+        });
 
         return buildSessionTokenResponse(token, nextSession);
       });
@@ -1393,6 +1424,31 @@ function createInMemoryUserSession(params: {
   return buildSessionTokenResponse(token, nextSession);
 }
 
+function createInMemoryAnonymousSession(params: {
+  createdAt: Date;
+  installId: string;
+  sessionTtlMs: number;
+  sessionsByHash: Map<string, StoredSession>;
+}) {
+  const token = randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  const nextSession: StoredSession = {
+    id: randomUUID(),
+    createdAt: params.createdAt.toISOString(),
+    expiresAt: getSessionExpiresAt(params.createdAt, params.sessionTtlMs),
+    bannedAt: null,
+    installId: params.installId,
+    revokedAt: null,
+    tokenHash,
+    user: null,
+    userProfileId: null,
+  };
+
+  params.sessionsByHash.set(tokenHash, nextSession);
+
+  return buildSessionTokenResponse(token, nextSession);
+}
+
 function rotateInMemorySession(params: {
   createdAt: Date;
   currentSession: StoredSession;
@@ -1535,6 +1591,52 @@ async function finalizeUserSessionReplacement(params: {
     throw new SessionStoreError(
       'SESSION_CREATE_FAILED',
       'Could not finalize the claimed session.',
+      500,
+    );
+  }
+
+  return nextSession;
+}
+
+async function createPostgresAnonymousSession(params: {
+  client: PoolClient;
+  expiresAt: string;
+  installId: string;
+  nextSessionId: string;
+  timestamp: string;
+  tokenHash: string;
+}) {
+  await params.client.query(
+    `
+      insert into device_session (
+        id,
+        token_hash,
+        install_id,
+        user_profile_id,
+        expires_at,
+        created_at,
+        updated_at
+      )
+      values ($1, $2, $3, null, $4::timestamptz, $5::timestamptz, $5::timestamptz)
+    `,
+    [
+      params.nextSessionId,
+      params.tokenHash,
+      params.installId,
+      params.expiresAt,
+      params.timestamp,
+    ],
+  );
+
+  const nextSession = await selectStoredSessionById(
+    params.client,
+    params.nextSessionId,
+  );
+
+  if (!nextSession) {
+    throw new SessionStoreError(
+      'SESSION_CREATE_FAILED',
+      'Could not create anonymous session.',
       500,
     );
   }
