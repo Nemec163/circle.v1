@@ -86,6 +86,67 @@ describe('runModerationEnrichment', () => {
     ).toBe(false);
   });
 
+  it('recovers a stale running moderation run before starting fresh work', async () => {
+    const staleRunId = '11111111-1111-4111-8111-111111111111';
+    const query = createReadyModerationQuery([
+      {
+        id: staleRunId,
+        started_at: '2000-01-01T00:00:00.000Z',
+        status: 'running',
+        transcript_summary_json: null,
+        updated_at: '2000-01-01T00:00:00.000Z',
+        visual_summary_json: {
+          outcome: 'green',
+          status: 'completed',
+        },
+      },
+    ]);
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+
+    const result = await runModerationEnrichment(
+      createModerationEnv(),
+      pool,
+      {
+        reason: 'bootstrap',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+      },
+    );
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+
+    const staleFailureUpdate = query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes("status = 'failed'") &&
+        call[0].includes("and status = 'running'"),
+    );
+    const staleFailureValues =
+      ((staleFailureUpdate as unknown as unknown[] | undefined)?.[1] as
+        | unknown[]
+        | undefined) ?? [];
+
+    expect(staleFailureValues[0]).toBe(staleRunId);
+    expect(JSON.parse(String(staleFailureValues[1]))).toEqual({
+      hasAutomatedEvidence: false,
+      reasons: ['stale_running_run_recovered'],
+    });
+    expect(
+      query.mock.calls.some(
+        (call) =>
+          typeof call[0] === 'string' &&
+          call[0].includes('insert into moderation_run'),
+      ),
+    ).toBe(true);
+  });
+
   it('records a failed run when a ready upload is missing playback metadata', async () => {
     const query = vi.fn(async (sql: string) => {
       if (
@@ -454,7 +515,9 @@ function createModerationEnv() {
   };
 }
 
-function createReadyModerationQuery() {
+function createReadyModerationQuery(
+  previousRunRows: Array<Record<string, unknown>> = [],
+) {
   return vi.fn(async (sql: string) => {
     if (
       sql === 'begin' ||
@@ -499,7 +562,7 @@ function createReadyModerationQuery() {
       sql.includes('from moderation_run') &&
       sql.includes('order by created_at desc')
     ) {
-      return { rows: [] } as never;
+      return { rows: previousRunRows } as never;
     }
 
     throw new Error(`Unexpected query: ${String(sql)}`);

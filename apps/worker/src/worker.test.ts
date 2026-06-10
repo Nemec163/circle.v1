@@ -329,6 +329,11 @@ describe('worker recovery bootstrap', () => {
           transcript_status: 'pending',
           upload_id: 'upload-pending-transcript',
         },
+        {
+          run_status: 'running',
+          transcript_status: null,
+          upload_id: 'upload-stale-running',
+        },
       ],
     } as never);
     const pool = createPool(query);
@@ -360,6 +365,19 @@ describe('worker recovery bootstrap', () => {
           'enrich-upload-moderation__bootstrap__transcript-rerun__upload-pending-transcript',
       }),
     );
+    expect(moderationQueue.add).toHaveBeenNthCalledWith(
+      3,
+      'enrich-upload-moderation',
+      {
+        reason: 'bootstrap',
+        uploadId: 'upload-stale-running',
+      },
+      expect.objectContaining({
+        jobId:
+          'enrich-upload-moderation__bootstrap__stale-running__upload-stale-running',
+      }),
+    );
+    expect(query).toHaveBeenCalledWith(expect.any(String), [600_000]);
   });
 });
 

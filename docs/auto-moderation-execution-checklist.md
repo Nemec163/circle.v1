@@ -23,6 +23,10 @@ Companion docs:
 - [x] Trigger moderation enrichment when upload becomes ready in [apps/api/src/services/upload-service.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/services/upload-service.ts)
 - [x] Keep feed visibility blocked until moderation policy explicitly allows publication
 - [x] Add runtime config flags for transcript moderation and spend guardrails
+- [x] Enforce transcription spend guard in the worker
+  - 2026-06-10: [apps/worker/src/moderation-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.ts) reserves a Redis daily spend estimate before transcription, records budget-skipped transcript evidence as `transcript_daily_budget_exhausted`, and keeps budget-skipped uploads gray/manual instead of green.
+- [x] Add moderation request timeout, job watchdog, and stale-running recovery
+  - 2026-06-10: OpenAI/Mux requests use `WORKER_MODERATION_REQUEST_TIMEOUT_MS`, BullMQ processing uses `WORKER_MODERATION_JOB_TIMEOUT_MS`, and stale `running` moderation runs older than 2x the job timeout are marked failed with `stale_running_run_recovered` before bootstrap starts a fresh moderation run.
 - [x] Extend admin contracts in [packages/contracts/src/admin.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/packages/contracts/src/admin.ts)
 - [x] Add admin evidence rendering to [apps/admin/app/(protected)/moderation/page.tsx](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/app/(protected)/moderation/page.tsx)
 - [x] Add upload detail evidence rendering to [apps/admin/app/(protected)/uploads/[uploadId]/page.tsx](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/app/(protected)/uploads/%5BuploadId%5D/page.tsx)

@@ -112,7 +112,9 @@ export function createQueueWorkers(env: WorkerEnv): QueueWorkers {
           maxBatches: MAX_RECOVERY_SCAN_BATCHES,
         },
       ),
-      enqueueOutstandingModerationEnrichment(pool, moderationQueue),
+      enqueueOutstandingModerationEnrichment(pool, moderationQueue, {
+        staleRunTimeoutMs: env.WORKER_MODERATION_JOB_TIMEOUT_MS,
+      }),
     ]).catch((error) =>
       console.warn('Could not rebuild worker bootstrap queues.', error),
     );
@@ -468,8 +470,13 @@ export async function enqueueOutstandingUploadRecovery(
 export async function enqueueOutstandingModerationEnrichment(
   pool: Pool,
   moderationQueue: Queue,
+  options: {
+    staleRunTimeoutMs?: number;
+  } = {},
 ) {
   const client = await pool.connect();
+  const staleRunThresholdMs =
+    normalizeJobTimeoutMs(options.staleRunTimeoutMs ?? 300_000) * 2;
 
   try {
     const result = await client.query<{
@@ -488,6 +495,8 @@ export async function enqueueOutstandingModerationEnrichment(
         left join lateral (
           select
             status,
+            started_at,
+            updated_at,
             transcript_summary_json
           from moderation_run
           where upload_intent_id = ui.id
@@ -502,11 +511,17 @@ export async function enqueueOutstandingModerationEnrichment(
             mr.status is null
             or mr.status = 'failed'
             or (
+              mr.status = 'running'
+              and coalesce(mr.started_at, mr.updated_at) <
+                now() - ($1::double precision * interval '1 millisecond')
+            )
+            or (
               mr.status = 'completed'
               and coalesce(mr.transcript_summary_json ->> 'status', 'skipped') in ('pending', 'failed')
             )
           )
       `,
+      [staleRunThresholdMs],
     );
 
     for (const row of result.rows) {
@@ -522,7 +537,7 @@ export async function enqueueOutstandingModerationEnrichment(
           buildBootstrapJobId(
             moderationJobNames.enrich,
             row.upload_id,
-            row.run_status === null ? 'initial' : 'transcript-rerun',
+            getModerationBootstrapLane(row.run_status),
           ),
         ),
       );
@@ -532,6 +547,18 @@ export async function enqueueOutstandingModerationEnrichment(
   } finally {
     client.release();
   }
+}
+
+function getModerationBootstrapLane(runStatus: string | null) {
+  if (runStatus === null) {
+    return 'initial';
+  }
+
+  if (runStatus === 'running') {
+    return 'stale-running';
+  }
+
+  return 'transcript-rerun';
 }
 
 function buildRecoveryJobOptions(

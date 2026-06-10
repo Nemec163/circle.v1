@@ -85,8 +85,11 @@ type MuxAsset = {
 };
 
 type PreviousModerationRunRow = {
+  id: string | null;
+  started_at: string | null;
   status: 'completed' | 'failed' | 'queued' | 'running' | null;
   transcript_summary_json: Record<string, unknown> | null;
+  updated_at: string | null;
   visual_summary_json: Record<string, unknown> | null;
 };
 
@@ -132,8 +135,21 @@ export async function runModerationEnrichment(
     }
 
     const previousRun = await selectLatestModerationRun(client, data.uploadId);
+    const timestamp = new Date().toISOString();
+    const staleRunningRunId =
+      previousRun?.status === 'running' &&
+      isStaleRunningModerationRun(
+        previousRun,
+        env.WORKER_MODERATION_JOB_TIMEOUT_MS,
+      )
+        ? previousRun.id
+        : null;
 
-    if (previousRun?.status === 'running') {
+    if (staleRunningRunId) {
+      await markStaleModerationRunFailed(client, staleRunningRunId, timestamp);
+    }
+
+    if (previousRun?.status === 'running' && !staleRunningRunId) {
       return {
         previousRun,
         row,
@@ -143,7 +159,6 @@ export async function runModerationEnrichment(
     }
 
     const runId = randomUUID();
-    const timestamp = new Date().toISOString();
     const vendorVersions = JSON.stringify({
       escalationVendor:
         settings.escalationVendor || AUTO_MODERATION_ESCALATION_VENDOR,
@@ -240,7 +255,7 @@ export async function runModerationEnrichment(
     );
 
     return {
-      previousRun,
+      previousRun: staleRunningRunId ? null : previousRun,
       row,
       runId,
       state: 'started',
@@ -793,6 +808,37 @@ function normalizeTimeoutMs(value: number, fallback: number) {
   return Math.max(1, Math.round(value));
 }
 
+function isStaleRunningModerationRun(
+  run: PreviousModerationRunRow,
+  jobTimeoutMs: number,
+) {
+  if (!run.id) {
+    return false;
+  }
+
+  const baseline = parseModerationRunTimestamp(
+    run.started_at ?? run.updated_at,
+  );
+
+  if (baseline === null) {
+    return false;
+  }
+
+  const staleAfterMs = normalizeTimeoutMs(jobTimeoutMs, 300_000) * 2;
+
+  return Date.now() - baseline >= staleAfterMs;
+}
+
+function parseModerationRunTimestamp(value: string | null) {
+  if (!value) {
+    return null;
+  }
+
+  const timestamp = new Date(value).getTime();
+
+  return Number.isFinite(timestamp) ? timestamp : null;
+}
+
 async function loadModerationSettings(pool: Pool, env: WorkerEnv) {
   const base: ModerationRuntimeSettings = {
     autoPublishGreenEnabled: env.RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED,
@@ -885,7 +931,10 @@ async function selectLatestModerationRun(client: PgClient, uploadId: string) {
   const result = await client.query<PreviousModerationRunRow>(
     `
       select
+        id,
+        started_at,
         status,
+        updated_at,
         visual_summary_json,
         transcript_summary_json
       from moderation_run
@@ -897,6 +946,33 @@ async function selectLatestModerationRun(client: PgClient, uploadId: string) {
   );
 
   return result.rows[0] ?? null;
+}
+
+async function markStaleModerationRunFailed(
+  client: PgClient,
+  runId: string,
+  timestamp: string,
+) {
+  await client.query(
+    `
+      update moderation_run
+      set
+        status = 'failed',
+        risk_summary_json = $2::jsonb,
+        completed_at = $3::timestamptz,
+        updated_at = $3::timestamptz
+      where id = $1::uuid
+        and status = 'running'
+    `,
+    [
+      runId,
+      JSON.stringify({
+        hasAutomatedEvidence: false,
+        reasons: ['stale_running_run_recovered'],
+      }),
+      timestamp,
+    ],
+  );
 }
 
 async function markModerationRunFailed(

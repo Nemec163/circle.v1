@@ -28,7 +28,7 @@ Original blocking gaps from the 2026-06-09 audit, kept for traceability. The cur
 | 1 | Push tokens never registered by the app — push is non-functional despite full backend support | Blocker | Mobile |
 | 2 | Phase C Apple 1.2 report/hide flow needs recurring live acceptance evidence before each release | Major | API+Mobile+Admin |
 | 3 | Admin moderation queue has no video preview and no pagination | Blocker | Admin |
-| 4 | Moderation daily spend guard (`RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD`) loaded but never enforced; no job timeout on moderation enrichment | Major | Worker |
+| 4 | Auto-moderation live evidence and calibration are still blocked by missing OpenAI + Mux credentials; spend guard, request timeout, job watchdog, and stale-running recovery are code-covered | Major | Ops+Worker |
 | 5 | Unsafe config defaults: `ADMIN_SESSION_SECRET` empty default, `ADMIN_AUTH_PASSWORD` hardcoded `change-me` | Major | Config |
 | 6 | Sentry wired but not provisioned (no DSNs) — flying blind on a remote dev stack | Major | Ops |
 | 7 | Mobile UX gaps: no draft preview before publish, no pull-to-refresh, no haptics, unclear upload-failure retry, no offline indicator, onboarding skip hidden on last step | Major | Mobile |
@@ -129,9 +129,11 @@ E1. Run the 4 pending Phase 1 smoke tests (from `docs/auto-moderation-execution-
 
 E2. Enforce the spend guard
 - Track daily transcription spend (Redis counter keyed by date, estimated per-clip cost) in `apps/worker/src/moderation-jobs.ts`; when `RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD` is exceeded, skip transcription (mark transcript summary `skipped_budget`, keep outcome conservative: never green without transcript when transcript is enabled-but-skipped → route to gray/manual).
+- 2026-06-10: implemented and verified in [apps/worker/src/moderation-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.ts). The Redis-backed spend counter is keyed by date, reserves the configured per-clip estimate before transcription, records skipped transcript evidence as `transcript_daily_budget_exhausted`, and keeps the combined outcome gray/manual instead of green when transcript coverage is budget-skipped.
 
 E3. Job robustness
 - Add timeout to moderation enrichment (AbortController around OpenAI calls + BullMQ-level watchdog); on timeout mark run `failed` and let bootstrap recovery retry.
+- 2026-06-10: implemented and verified in [apps/worker/src/moderation-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.ts) and [apps/worker/src/worker.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/worker.ts). OpenAI/Mux fetches are wrapped with `WORKER_MODERATION_REQUEST_TIMEOUT_MS`; BullMQ processing is guarded by `WORKER_MODERATION_JOB_TIMEOUT_MS`; stale `running` moderation runs older than 2x the job timeout are marked failed with `stale_running_run_recovered`, then bootstrap can enqueue a fresh moderation job.
 
 E4. Calibration toward auto-publish (Phase 2)
 - Track overturn metrics: auto-outcome vs. final moderator decision (query over `moderation_run` + `moderation_audit_log`; surface a small stats block on the admin moderation page).
