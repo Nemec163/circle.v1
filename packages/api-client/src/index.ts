@@ -1,4 +1,5 @@
 import {
+  AccountDeletionResponseSchema,
   ClaimSessionRequestSchema,
   ConfigSchema,
   ErrorEnvelopeSchema,
@@ -20,6 +21,7 @@ import {
   UploadPreflightResultSchema,
   UploadStatusSchema,
   type ClaimSessionRequest,
+  type AccountDeletionResponse,
   type Config,
   type ErrorEnvelope,
   type FeedListResponse,
@@ -100,6 +102,12 @@ export function createApiClient(options: CircleApiClientOptions) {
     });
 
   return {
+    deleteAccount(): Promise<AccountDeletionResponse> {
+      return request(AccountDeletionResponseSchema, {
+        path: '/v1/account',
+        method: 'DELETE',
+      });
+    },
     deleteSession(): Promise<null> {
       return request(z.null(), {
         path: '/v1/session',

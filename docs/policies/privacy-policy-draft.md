@@ -46,6 +46,7 @@ Providers should receive only the data required to perform the service.
 
 - account/session data is retained only as long as needed for service operation, abuse prevention, and legal obligations
 - uploaded videos and related metadata may be retained while needed for the product, moderation, dispute handling, or lawful requests
+- in-app account deletion removes the account, linked sessions, push tokens, notifications, and uploaded videos from product surfaces; provider asset deletion and final local hard-delete follow the worker retention cleanup path
 - rejected, failed, hidden, or stale data should be cleaned up according to product retention rules and legal needs
 - audit logs and abuse-prevention records may be kept longer when required for safety or compliance
 
@@ -56,7 +57,7 @@ Users should be able to:
 - request support
 - report harmful content
 - understand whether an upload is under review, published, or rejected
-- request account or session deletion when the app offers that flow
+- sign out of the current session or delete a signed-in account from Settings
 
 ## 7. Children
 

@@ -436,6 +436,42 @@ describe('upload lifecycle workers', () => {
     );
   });
 
+  it('deletes provider assets for already soft-deleted uploads', async () => {
+    const db = createDbState({
+      upload_status: 'failed',
+      asset_status: 'deleted',
+      visibility_state: 'deleted',
+      failure_code: 'account_deleted',
+      failure_message:
+        'This upload was removed because the account was deleted.',
+    });
+    const pool = createPool(db.query);
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(null, { status: 204 }));
+
+    const result = await cleanupStaleUploadLifecycle(
+      env,
+      pool,
+      { uploadId: db.row.upload_id },
+      {
+        fetchImpl,
+        now: () => new Date('2026-04-09T13:10:00.000Z'),
+      },
+    );
+
+    expect(result).toEqual({
+      outcome: 'deleted',
+      uploadId: db.row.upload_id,
+    });
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'https://api.mux.com/video/v1/assets/asset-1',
+      expect.objectContaining({
+        method: 'DELETE',
+      }),
+    );
+  });
+
   it('keeps feed-eligible ready uploads out of retention cleanup until view data exists', async () => {
     const db = createDbState({
       ready_at: '2026-03-01T11:00:00.000Z',

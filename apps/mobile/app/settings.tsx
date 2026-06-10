@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 import { type Href, useRouter } from 'expo-router';
 import {
+  Alert,
   Linking,
   Pressable,
   ScrollView,
@@ -49,6 +50,33 @@ export default function SettingsScreen() {
       await queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
+  const deleteAccount = useMutation({
+    mutationFn: async () => {
+      await mobileApiClient.deleteAccount();
+    },
+    onSuccess: async () => {
+      await clearLocalSessionState();
+      await queryClient.invalidateQueries({ queryKey: ['uploads'] });
+      await queryClient.invalidateQueries({ queryKey: ['upload-status'] });
+      await queryClient.invalidateQueries({ queryKey: ['notifications'] });
+      router.replace('/');
+    },
+  });
+
+  const confirmDeleteAccount = () => {
+    Alert.alert(
+      'Delete account?',
+      'This removes your Circle account, signs out all sessions, and removes your uploaded circles from Circle.',
+      [
+        { style: 'cancel', text: 'Cancel' },
+        {
+          onPress: () => deleteAccount.mutate(),
+          style: 'destructive',
+          text: 'Delete',
+        },
+      ],
+    );
+  };
 
   return (
     <SafeAreaView style={styles.safeArea} testID="screen.settings">
@@ -184,19 +212,41 @@ export default function SettingsScreen() {
         {currentSession?.user ? (
           <View style={styles.card}>
             <Pressable
-              disabled={endSession.isPending}
+              disabled={endSession.isPending || deleteAccount.isPending}
               onPress={() => endSession.mutate()}
               style={[
                 styles.sessionButton,
-                endSession.isPending && styles.sessionButtonDisabled,
+                (endSession.isPending || deleteAccount.isPending) &&
+                  styles.sessionButtonDisabled,
               ]}
             >
               <Text style={styles.sessionButtonText}>
                 {endSession.isPending ? 'Signing out…' : 'Sign out'}
               </Text>
             </Pressable>
+            <Pressable
+              disabled={deleteAccount.isPending || endSession.isPending}
+              onPress={confirmDeleteAccount}
+              style={[
+                styles.destructiveButton,
+                (deleteAccount.isPending || endSession.isPending) &&
+                  styles.sessionButtonDisabled,
+              ]}
+              testID="settings.delete-account"
+            >
+              <Text style={styles.destructiveButtonText}>
+                {deleteAccount.isPending
+                  ? 'Deleting account…'
+                  : 'Delete account'}
+              </Text>
+            </Pressable>
             {endSession.error instanceof Error ? (
               <Text style={styles.errorText}>{endSession.error.message}</Text>
+            ) : null}
+            {deleteAccount.error instanceof Error ? (
+              <Text style={styles.errorText}>
+                {deleteAccount.error.message}
+              </Text>
             ) : null}
           </View>
         ) : null}
@@ -328,6 +378,22 @@ const styles = StyleSheet.create({
   },
   sessionButtonText: {
     color: colors.background,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  destructiveButton: {
+    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.02)',
+    borderColor: colors.destructive,
+    borderRadius: 999,
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+    minHeight: 48,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  destructiveButtonText: {
+    color: colors.destructive,
     fontSize: 15,
     fontWeight: '600',
   },

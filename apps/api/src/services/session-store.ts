@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
 
 import type {
+  AccountDeletionResponse,
   ClaimSessionProfile,
   Session,
   SessionAuthProvider,
@@ -48,6 +49,15 @@ type ClaimSessionParams = {
   profile?: ClaimSessionProfile | undefined;
 };
 
+type DeleteAccountParams = {
+  requestedBySessionId: string;
+  userProfileId: string;
+};
+
+type AccountDeletionResult = AccountDeletionResponse & {
+  cleanupUploadIds: string[];
+};
+
 type ListActiveSessionIdsOptions = {
   afterId?: string;
   limit?: number;
@@ -70,6 +80,7 @@ export interface SessionStore {
   banSession(sessionId: string, reason: string): Promise<boolean>;
   claimSession(params: ClaimSessionParams): Promise<SessionTokenResponse>;
   createSession(): Promise<SessionTokenResponse>;
+  deleteAccount(params: DeleteAccountParams): Promise<AccountDeletionResult>;
   findByToken(token: string): Promise<StoredSession | null>;
   loginEmailSession(
     params: LoginEmailSessionParams,
@@ -157,6 +168,12 @@ type UserProfileRow = {
   avatar_url: string | null;
   display_name: string | null;
   id: string;
+};
+
+type AccountDeletionVideoRow = {
+  id: string;
+  mux_asset_id: string | null;
+  upload_intent_id: string;
 };
 
 export function createInMemorySessionStore(
@@ -259,6 +276,40 @@ export function createInMemorySessionStore(
         sessionTtlMs,
         sessionsByHash,
       });
+    },
+    async deleteAccount(params) {
+      const deletedAt = now().toISOString();
+      let sessionsDeleted = 0;
+
+      for (const [tokenHash, session] of sessionsByHash.entries()) {
+        if (session.userProfileId === params.userProfileId) {
+          sessionsByHash.delete(tokenHash);
+          sessionsDeleted += 1;
+        }
+      }
+
+      for (const [identityKey, identity] of identitiesByKey.entries()) {
+        if (identity.userProfileId === params.userProfileId) {
+          identitiesByKey.delete(identityKey);
+          passwordCredentialsByIdentityKey.delete(identityKey);
+        }
+      }
+
+      usersById.delete(params.userProfileId);
+
+      return {
+        accountDeleted: true,
+        cleanupUploadIds: [],
+        deletedAt,
+        providerAssetDeletion: 'not_applicable',
+        reportsDeleted: 0,
+        reportsResolved: 0,
+        sessionsDeleted,
+        uploadsDeleted: 0,
+        videosDeleted: 0,
+        notificationsDeleted: 0,
+        pushTokensDeleted: 0,
+      };
     },
     async findByToken(token) {
       const session = sessionsByHash.get(hashToken(token)) ?? null;
@@ -745,6 +796,181 @@ export function createPostgresSessionStore(
         });
 
         return buildSessionTokenResponse(token, nextSession);
+      });
+    },
+    async deleteAccount(params) {
+      return withTransaction(pool, async (client) => {
+        const timestamp = now().toISOString();
+        const profile = await selectUserProfile(client, params.userProfileId);
+
+        if (!profile) {
+          throw new SessionStoreError(
+            'ACCOUNT_NOT_FOUND',
+            'Circle account was not found.',
+            404,
+          );
+        }
+
+        const sessionRows = await client.query<{ id: string }>(
+          `
+            select id
+            from device_session
+            where user_profile_id = $1
+            for update
+          `,
+          [params.userProfileId],
+        );
+        const sessionIds = sessionRows.rows.map((row) => row.id);
+
+        if (!sessionIds.includes(params.requestedBySessionId)) {
+          throw new SessionStoreError(
+            'ACCOUNT_SESSION_MISMATCH',
+            'Current session is not linked to this Circle account.',
+            409,
+          );
+        }
+
+        const videoRows = await client.query<AccountDeletionVideoRow>(
+          `
+            select
+              va.id,
+              va.mux_asset_id,
+              va.upload_intent_id
+            from video_asset va
+            inner join upload_intent ui on ui.id = va.upload_intent_id
+            where va.user_profile_id = $1
+              or ui.user_profile_id = $1
+              or va.device_session_id = any($2::uuid[])
+              or ui.device_session_id = any($2::uuid[])
+            for update of va
+          `,
+          [params.userProfileId, sessionIds],
+        );
+        const videoIds = videoRows.rows.map((row) => row.id);
+        const cleanupUploadIds = [
+          ...new Set(videoRows.rows.map((row) => row.upload_intent_id)),
+        ];
+        const hasProviderAssets = videoRows.rows.some((row) =>
+          Boolean(row.mux_asset_id),
+        );
+
+        const reportsDeleted = await client.query(
+          `
+            delete from report
+            where device_session_id = any($1::uuid[])
+          `,
+          [sessionIds],
+        );
+        const reportsResolved = await client.query(
+          `
+            update report
+            set
+              status = 'resolved',
+              updated_at = $2::timestamptz
+            where video_asset_id = any($1::uuid[])
+              and status in ('open', 'reviewing')
+          `,
+          [videoIds, timestamp],
+        );
+        const notificationsDeleted = await client.query(
+          `
+            delete from notification
+            where user_profile_id = $1
+              or device_session_id = any($2::uuid[])
+          `,
+          [params.userProfileId, sessionIds],
+        );
+        const pushTokensDeleted = await client.query(
+          `
+            delete from push_token
+            where user_profile_id = $1
+              or device_session_id = any($2::uuid[])
+          `,
+          [params.userProfileId, sessionIds],
+        );
+        await client.query(
+          `
+            update video_visibility
+            set
+              state = 'deleted',
+              hidden_reason = 'account_deletion',
+              updated_at = $2::timestamptz
+            where video_asset_id = any($1::uuid[])
+              and state <> 'deleted'
+          `,
+          [videoIds, timestamp],
+        );
+        const videosDeleted = await client.query(
+          `
+            update video_asset
+            set
+              status = 'deleted',
+              mux_playback_id = null,
+              device_session_id = null,
+              user_profile_id = null,
+              updated_at = $2::timestamptz
+            where id = any($1::uuid[])
+              and status <> 'deleted'
+          `,
+          [videoIds, timestamp],
+        );
+        const uploadsDeleted = await client.query(
+          `
+            update upload_intent
+            set
+              status = case
+                when status in ('failed', 'expired') then status
+                else 'failed'::upload_intent_status
+              end,
+              failure_code = coalesce(failure_code, 'account_deleted'),
+              failure_message = coalesce(
+                failure_message,
+                'This upload was removed because the account was deleted.'
+              ),
+              device_session_id = null,
+              user_profile_id = null,
+              updated_at = $3::timestamptz
+            where user_profile_id = $1
+              or device_session_id = any($2::uuid[])
+              or id in (
+                select upload_intent_id
+                from video_asset
+                where id = any($4::uuid[])
+              )
+          `,
+          [params.userProfileId, sessionIds, timestamp, videoIds],
+        );
+        const sessionsDeleted = await client.query(
+          `
+            delete from device_session
+            where user_profile_id = $1
+          `,
+          [params.userProfileId],
+        );
+
+        await client.query(
+          `
+            delete from user_profile
+            where id = $1
+          `,
+          [params.userProfileId],
+        );
+
+        return {
+          accountDeleted: true,
+          cleanupUploadIds,
+          deletedAt: timestamp,
+          providerAssetDeletion: hasProviderAssets
+            ? ('scheduled' as const)
+            : ('not_applicable' as const),
+          reportsDeleted: reportsDeleted.rowCount ?? 0,
+          reportsResolved: reportsResolved.rowCount ?? 0,
+          sessionsDeleted: sessionsDeleted.rowCount ?? 0,
+          uploadsDeleted: uploadsDeleted.rowCount ?? 0,
+          videosDeleted: videosDeleted.rowCount ?? 0,
+          notificationsDeleted: notificationsDeleted.rowCount ?? 0,
+          pushTokensDeleted: pushTokensDeleted.rowCount ?? 0,
+        };
       });
     },
     async findByToken(token) {

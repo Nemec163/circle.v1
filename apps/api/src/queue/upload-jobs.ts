@@ -20,6 +20,7 @@ export interface UploadLifecycleJobScheduler {
     uploadId: string,
     reason?: ModerationEnrichmentJobData['reason'],
   ): Promise<void>;
+  scheduleDeletedUploadCleanup(uploadId: string): Promise<void>;
   scheduleInitialReconciliation(
     uploadId: string,
     expiresAt: string,
@@ -34,6 +35,9 @@ export function createNoopUploadLifecycleJobScheduler(): UploadLifecycleJobSched
       return undefined;
     },
     async scheduleModerationEnrichment() {
+      return undefined;
+    },
+    async scheduleDeletedUploadCleanup() {
       return undefined;
     },
     async scheduleInitialReconciliation() {
@@ -88,6 +92,9 @@ export function createBullMqUploadLifecycleJobScheduler(
         },
         `moderation__${uploadId}__${reason}`,
       );
+    },
+    async scheduleDeletedUploadCleanup(uploadId) {
+      await enqueueCleanup(queues.staleUploadCleanup, { uploadId }, 0);
     },
     async scheduleStaleCleanup(uploadId, expiresAt) {
       await enqueueCleanup(

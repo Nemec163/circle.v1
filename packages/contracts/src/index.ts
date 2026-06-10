@@ -99,6 +99,7 @@ export {
   ReportSubmissionResponseSchema as reportSubmissionResponseSchema,
 } from './report.js';
 export {
+  AccountDeletionResponseSchema,
   ClaimSessionRequestSchema,
   ClaimSessionProfileSchema,
   LoginEmailSessionRequestSchema,
@@ -107,6 +108,7 @@ export {
   SessionAuthProviderSchema,
   SessionTokenResponseSchema,
   SessionUserSchema,
+  type AccountDeletionResponse,
   type ClaimSessionProfile,
   type ClaimSessionRequest,
   type LoginEmailSessionRequest,
@@ -117,6 +119,7 @@ export {
   type SessionUser,
 } from './session.js';
 export {
+  AccountDeletionResponseSchema as accountDeletionResponseSchema,
   ClaimSessionRequestSchema as claimSessionRequestSchema,
   LoginEmailSessionRequestSchema as loginEmailSessionRequestSchema,
   RegisterEmailSessionRequestSchema as registerEmailSessionRequestSchema,

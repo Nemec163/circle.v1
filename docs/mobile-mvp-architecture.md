@@ -1093,6 +1093,7 @@ Core endpoints:
 - `POST /v1/session/email/register`
 - `POST /v1/session/email/login`
 - `DELETE /v1/session`
+- `DELETE /v1/account`
 - `GET /v1/config`
 - `GET /v1/feed`
 - `GET /v1/feed/next`
@@ -1355,7 +1356,7 @@ Transport and data-protection rules:
 
 - complete App Store Connect `App Privacy Details` before external TestFlight or App Review; include first-party collection plus third-party SDK behavior
 - publish a public `Privacy Policy` URL and `Terms of Service` URL before submission, and link both from Settings
-- because this app requires sign-in, support in-app session revocation with `DELETE /v1/session`; full account/data deletion should remain a separate explicit route
+- because this app requires sign-in, support in-app session revocation with `DELETE /v1/session` and account/data deletion with `DELETE /v1/account`
 - answer the App Store age-rating questionnaire conservatively; do not assume a low rating for an unscreened UGC feed
 - publish clear support/contact information both in the app and in App Store metadata
 - answer export-compliance questions in App Store Connect before TestFlight/App Review; standard platform encryption may be exempt from extra paperwork, but it still must be declared
@@ -1375,7 +1376,8 @@ Transport and data-protection rules:
 ### 19.3 Data Deletion and PII Inventory
 
 - `DELETE /v1/session` is the current-session revocation/logout surface, not the account-deletion surface
-- define full account/data deletion separately before public launch: session rows, upload intents, video assets, Mux assets, impressions, playback events, notifications, push tokens, and other directly session-bound records
+- `DELETE /v1/account` deletes the signed-in user profile/auth identities, all linked device sessions, push tokens, notifications, and reporter-owned reports; it immediately removes owned videos from feed/admin review surfaces by marking video assets and visibility as `deleted`, nulling playback IDs, resolving open reports against those videos, and leaving provider asset deletion/hard-delete cleanup to the existing worker retention path
+- before public launch, extend deletion coverage if new session-bound stores are added, especially impressions, playback events, analytics events, or support-ticket metadata
 - preserve reports and moderation audit logs only in anonymized or legally-required form
 - document the PII inventory for launch: IP-derived abuse signals, device/session identifiers, push tokens, uploaded media, and support communications
 - document where each data type is stored, its retention window, and who can access it

@@ -61,6 +61,22 @@ export const LoginEmailSessionRequestSchema = z.object({
   password: z.string().min(1).max(200),
 });
 
+export const AccountDeletionResponseSchema = z.object({
+  accountDeleted: z.literal(true),
+  deletedAt: z.iso.datetime(),
+  providerAssetDeletion: z.enum(['not_applicable', 'scheduled']),
+  reportsDeleted: z.number().int().nonnegative(),
+  reportsResolved: z.number().int().nonnegative(),
+  sessionsDeleted: z.number().int().nonnegative(),
+  uploadsDeleted: z.number().int().nonnegative(),
+  videosDeleted: z.number().int().nonnegative(),
+  notificationsDeleted: z.number().int().nonnegative(),
+  pushTokensDeleted: z.number().int().nonnegative(),
+});
+
+export type AccountDeletionResponse = z.infer<
+  typeof AccountDeletionResponseSchema
+>;
 export type Session = z.infer<typeof SessionSchema>;
 export type SessionAuthProvider = z.infer<typeof SessionAuthProviderSchema>;
 export type SessionUser = z.infer<typeof SessionUserSchema>;

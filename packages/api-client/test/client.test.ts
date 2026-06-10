@@ -474,4 +474,44 @@ describe('api client transport', () => {
       }),
     );
   });
+
+  it('deletes the signed-in account through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          accountDeleted: true,
+          deletedAt: new Date().toISOString(),
+          providerAssetDeletion: 'scheduled',
+          reportsDeleted: 1,
+          reportsResolved: 2,
+          sessionsDeleted: 3,
+          uploadsDeleted: 4,
+          videosDeleted: 5,
+          notificationsDeleted: 6,
+          pushTokensDeleted: 7,
+        }),
+        { status: 200 },
+      ),
+    );
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await expect(client.deleteAccount()).resolves.toMatchObject({
+      accountDeleted: true,
+      providerAssetDeletion: 'scheduled',
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/account',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
 });

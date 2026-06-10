@@ -957,6 +957,17 @@ function getRetentionCleanupPlan(
   now: () => Date,
 ): RetentionCleanupPlan {
   if (isDeletedUpload(row)) {
+    if (row.mux_asset_id) {
+      return {
+        kind: 'delete',
+        failureCode: row.failure_code ?? 'upload_deleted',
+        failureMessage:
+          row.failure_message ?? 'This upload was removed from Circle.',
+        hiddenReason: 'deleted_upload_cleanup',
+        muxAssetId: row.mux_asset_id,
+      };
+    }
+
     return {
       kind: 'none',
       outcome: 'deleted',

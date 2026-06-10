@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 
+import { registerAccountRoutes } from './account.js';
 import { registerConfigRoutes } from './config.js';
 import { registerFeedRoutes } from './feed.js';
 import { registerLegalRoutes } from './legal.js';
@@ -20,6 +21,7 @@ export async function registerRoutes(app: FastifyInstance) {
 
   await registerLegalRoutes(app);
 
+  await app.register(registerAccountRoutes, { prefix: '/v1/account' });
   await app.register(registerSessionRoutes, { prefix: '/v1/session' });
   await app.register(registerConfigRoutes, { prefix: '/v1/config' });
   await app.register(registerFeedRoutes, { prefix: '/v1/feed' });
