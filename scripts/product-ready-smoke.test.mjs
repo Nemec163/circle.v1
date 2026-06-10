@@ -76,6 +76,12 @@ describe('product-ready smoke helpers', () => {
       greenOverturnRate: null,
       liveInventory: 1,
     });
+    expect(report.nextActions.map((action) => action.code)).toEqual([
+      'openai_api_key_missing',
+      'mux_credentials_missing',
+      'mux_webhook_secret_missing',
+      'moderation_calibration_sample_below_target',
+    ]);
   });
 
   it('moves to watch when beta gates pass but public inventory is below target', () => {
@@ -92,6 +98,13 @@ describe('product-ready smoke helpers', () => {
     expect(report.status).toBe('watch');
     expect(report.blockers).toEqual([]);
     expect(report.warnings).toEqual(['public_launch_inventory_below_target']);
+    expect(report.nextActions).toEqual([
+      {
+        code: 'public_launch_inventory_below_target',
+        action:
+          'Seed 60 more reviewed playable clips before public launch, or keep this as a beta-only warning.',
+      },
+    ]);
   });
 
   it('is ready when all product-ready gates pass', () => {
@@ -108,6 +121,7 @@ describe('product-ready smoke helpers', () => {
     expect(report.status).toBe('ready');
     expect(report.blockers).toEqual([]);
     expect(report.warnings).toEqual([]);
+    expect(report.nextActions).toEqual([]);
     expect(report.publicPages).toMatchObject({
       communityGuidelines: {
         ok: true,

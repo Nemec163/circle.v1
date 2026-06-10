@@ -354,6 +354,15 @@ export function buildProductReadySmokeReport(snapshot) {
 
   const uniqueBlockers = [...new Set(blockers)];
   const uniqueWarnings = [...new Set(warnings)];
+  const nextActions = buildNextActions({
+    blockers: uniqueBlockers,
+    counts: {
+      calibrationRuns,
+      liveInventory,
+    },
+    readiness,
+    warnings: uniqueWarnings,
+  });
 
   return {
     blockers: uniqueBlockers,
@@ -381,6 +390,7 @@ export function buildProductReadySmokeReport(snapshot) {
         },
       ]),
     ),
+    nextActions,
     status:
       uniqueBlockers.length > 0
         ? 'blocked'
@@ -483,6 +493,87 @@ function printProductReadySmokeReport(report, config) {
   if (report.warnings.length > 0) {
     console.log(`Warnings: ${report.warnings.join(', ')}`);
   }
+
+  if (report.nextActions.length > 0) {
+    console.log('Next actions:');
+
+    for (const nextAction of report.nextActions) {
+      console.log(`- ${nextAction.code}: ${nextAction.action}`);
+    }
+  }
+}
+
+function buildNextActions({ blockers, counts, readiness, warnings }) {
+  const actions = [];
+  const blockerSet = new Set(blockers);
+  const warningSet = new Set(warnings);
+
+  if (blockerSet.has('openai_api_key_missing')) {
+    actions.push({
+      code: 'openai_api_key_missing',
+      action:
+        'Add OPENAI_API_KEY to DEV_VPS_ENV_FILE, redeploy dev, then verify /v1/moderation/readiness.',
+    });
+  }
+
+  if (blockerSet.has('mux_credentials_missing')) {
+    actions.push({
+      code: 'mux_credentials_missing',
+      action:
+        'Add MUX_TOKEN_ID and MUX_TOKEN_SECRET to DEV_VPS_ENV_FILE, redeploy dev, and confirm uploadProvider becomes mux.',
+    });
+  }
+
+  if (blockerSet.has('mux_webhook_secret_missing')) {
+    actions.push({
+      code: 'mux_webhook_secret_missing',
+      action:
+        'Add MUX_WEBHOOK_SECRET and configure the Mux webhook URL to the public API /v1/webhooks/mux endpoint.',
+    });
+  }
+
+  if (
+    blockerSet.has('mux_upload_provider_not_live') &&
+    !blockerSet.has('mux_credentials_missing')
+  ) {
+    actions.push({
+      code: 'mux_upload_provider_not_live',
+      action:
+        'Create a fresh upload intent after redeploy and verify the direct-upload response uses the Mux provider.',
+    });
+  }
+
+  if (
+    blockerSet.has('ai_moderation_not_ready') &&
+    !blockerSet.has('openai_api_key_missing') &&
+    readiness
+  ) {
+    actions.push({
+      code: 'ai_moderation_not_ready',
+      action:
+        'Run the Phase 1 moderation smoke checks: admin evidence rendering, preflight block, shadow feed, and transcript-disabled policy.',
+    });
+  }
+
+  if (blockerSet.has('moderation_calibration_sample_below_target')) {
+    actions.push({
+      code: 'moderation_calibration_sample_below_target',
+      action: `Collect ${
+        moderationCalibrationRunTarget - counts.calibrationRuns
+      } more reviewed moderation runs before enabling green auto-publish.`,
+    });
+  }
+
+  if (warningSet.has('public_launch_inventory_below_target')) {
+    actions.push({
+      code: 'public_launch_inventory_below_target',
+      action: `Seed ${
+        publicLaunchInventoryTarget - counts.liveInventory
+      } more reviewed playable clips before public launch, or keep this as a beta-only warning.`,
+    });
+  }
+
+  return actions;
 }
 
 async function request(fetchImpl, url, options = {}) {
