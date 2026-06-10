@@ -43,7 +43,7 @@ export function getUploadDetailState(
 
   if (params.isUploading) {
     return {
-      copy: `Sending the saved draft directly to the upload target now. ${params.progressPercent}% complete. Keep the app open until this step finishes.`,
+      copy: `Sending your circle now. ${params.progressPercent}% complete. Keep the app open until this finishes.`,
       label: `Uploading ${params.progressPercent}%`,
       localDraftCopy: getLocalDraftCopy(
         params.hasLinkedDraft,
@@ -86,13 +86,13 @@ export function getUploadDetailState(
 function getLocalDraftCopy(hasLinkedDraft: boolean, hasUploadTarget: boolean) {
   if (hasLinkedDraft) {
     if (!hasUploadTarget) {
-      return 'This saved draft is linked, but the current upload slot no longer has a direct upload target. Create a fresh upload slot before sending bytes.';
+      return 'This draft needs a fresh upload. Record again or start a new send.';
     }
 
-    return 'This saved draft is linked to the current upload slot and can be sent now.';
+    return 'This draft is ready to send.';
   }
 
-  return 'This upload slot is still waiting for a linked local draft. Return to record, save a clip, then create a fresh upload slot.';
+  return 'Record a clip first, then send it from here.';
 }
 
 function createRecoveryState(label: string): UploadDetailState {

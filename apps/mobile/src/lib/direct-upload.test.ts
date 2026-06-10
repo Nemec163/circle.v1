@@ -5,7 +5,12 @@ import { uploadRecordingDraft } from './direct-upload';
 describe('uploadRecordingDraft', () => {
   it('uploads a linked draft to the direct upload URL with PUT', async () => {
     const onProgress = vi.fn<(progress: number) => void>();
+    const onTask = vi.fn();
     const uploadAsync = vi.fn().mockResolvedValue({ status: 200 });
+    const uploadTask = {
+      cancelAsync: vi.fn(),
+      uploadAsync,
+    };
     const createUploadTask = vi
       .fn()
       .mockImplementation(
@@ -17,7 +22,7 @@ describe('uploadRecordingDraft', () => {
           progressCallback?.(0.5);
 
           return {
-            uploadAsync,
+            ...uploadTask,
             url,
             fileUri,
           };
@@ -33,6 +38,7 @@ describe('uploadRecordingDraft', () => {
           },
           expiresAt: new Date(Date.now() + 60_000).toISOString(),
           uploadUrl: 'https://upload.circle.invalid/upload-123',
+          onTask,
           onProgress,
         },
         { createUploadTask },
@@ -45,6 +51,7 @@ describe('uploadRecordingDraft', () => {
       onProgress,
     );
     expect(uploadAsync).toHaveBeenCalled();
+    expect(onTask).toHaveBeenCalledWith(expect.objectContaining(uploadTask));
     expect(onProgress).toHaveBeenCalledWith(0.5);
     expect(onProgress).toHaveBeenCalledWith(1);
   });

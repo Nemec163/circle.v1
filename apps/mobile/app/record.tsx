@@ -119,8 +119,8 @@ export default function RecordScreen() {
   return (
     <ScreenShell
       eyebrow="Record"
-      title="Camera preview"
-      description="Ask for camera and microphone only after record intent. Record a short vertical draft first, then prepare the upload status flow once the clip exists."
+      title="Record a circle"
+      description="Keep it short. Save a draft, then send it when you are ready."
     >
       <View style={styles.preview}>
         {canShowCamera ? (
@@ -228,22 +228,20 @@ export default function RecordScreen() {
       </View>
       <View style={styles.controls}>
         <Text style={styles.controlLabel}>
-          Direct uploads stay short-lived. Prepare an upload slot only after a
-          local draft exists, so the user is not left with an expired grant.
+          Send your saved draft while this app is open. You can cancel it from
+          the upload status screen.
         </Text>
         {recordingDraft ? (
           <View style={styles.card}>
             <Text style={styles.cardTitle}>Local draft saved</Text>
             <Text style={styles.controlLabel}>
-              The clip is stored in the app cache for now. The next step
-              prepares an upload status slot without pretending that transport
-              already finished.
+              Your clip is saved on this device. Send it now or discard it and
+              record again.
             </Text>
-            <Text style={styles.mono}>{recordingDraft.uri}</Text>
             <View style={styles.inlineActions}>
               <Pressable
-                accessibilityHint="Creates an upload slot for the saved draft, links the draft to it, and opens the upload status screen."
-                accessibilityLabel="Create upload slot"
+                accessibilityHint="Opens the upload status screen and starts sending the saved draft."
+                accessibilityLabel="Send circle"
                 accessibilityRole="button"
                 disabled={createUploadIntent.isPending}
                 onPress={() =>
@@ -266,9 +264,7 @@ export default function RecordScreen() {
                 ]}
               >
                 <Text style={styles.primaryButtonText}>
-                  {createUploadIntent.isPending
-                    ? 'Creating upload slot…'
-                    : 'Create upload slot'}
+                  {createUploadIntent.isPending ? 'Preparing…' : 'Send circle'}
                 </Text>
               </Pressable>
               <Pressable
@@ -284,7 +280,7 @@ export default function RecordScreen() {
           </View>
         ) : (
           <Text style={styles.controlLabel}>
-            Finish a recording to save a local draft first.
+            Finish a recording to save a draft.
           </Text>
         )}
         {createUploadIntent.isError ? (

@@ -68,10 +68,12 @@ export {
 export { AnonymousSessionResponseSchema as anonymousSessionResponseSchema } from './session.js';
 export {
   UploadIntentSchema,
+  UploadDeleteResponseSchema,
   UploadListSchema,
   UploadLifecycleStatusSchema,
   UploadModerationStatusSchema,
   UploadStatusSchema,
+  type UploadDeleteResponse,
   type UploadIntent,
   type UploadList,
   type UploadLifecycleStatus,
@@ -79,6 +81,7 @@ export {
   type UploadStatus,
 } from './upload.js';
 export {
+  UploadDeleteResponseSchema as uploadDeleteResponseSchema,
   UploadIntentSchema as uploadIntentSchema,
   UploadListSchema as uploadListSchema,
   UploadStatusSchema as uploadStatusSchema,

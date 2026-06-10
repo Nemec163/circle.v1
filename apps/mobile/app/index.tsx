@@ -79,7 +79,7 @@ export default function HomeScreen() {
         <ActivityIndicator color={colors.textPrimary} />
         <Text style={styles.centeredText}>
           {shellState === 'session-error'
-            ? 'Could not create your anonymous session.'
+            ? 'Could not get Circle ready.'
             : 'Preparing your circle...'}
         </Text>
         {shellState === 'session-error' ? (
@@ -112,8 +112,7 @@ export default function HomeScreen() {
         <View style={styles.emptyCircle}>
           <Text style={styles.emptyTitle}>No circles yet</Text>
           <Text style={styles.emptyCopy}>
-            Seed 30 to 50 clips before external testers so the feed feels alive
-            on first open.
+            Record the first circle and it will appear here once it goes live.
           </Text>
         </View>
         <BottomNav />

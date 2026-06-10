@@ -6,6 +6,7 @@ import {
   persistUploadIntent,
   persistUploadStatuses,
   persistUploadStatus,
+  removePersistedUpload,
   serializePersistedUploads,
   type PersistedUploadRecord,
 } from './upload-recovery';
@@ -78,6 +79,15 @@ export const uploadRecoveryStorage = {
   ) {
     const uploads = await this.getUploads(sessionToken);
     const nextUploads = persistUploadStatus(uploads, status);
+    await this.setUploads(sessionToken, nextUploads);
+    return nextUploads;
+  },
+  async removeUpload(
+    sessionToken: string | null | undefined,
+    uploadId: string,
+  ) {
+    const uploads = await this.getUploads(sessionToken);
+    const nextUploads = removePersistedUpload(uploads, uploadId);
     await this.setUploads(sessionToken, nextUploads);
     return nextUploads;
   },

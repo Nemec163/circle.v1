@@ -42,9 +42,7 @@ export default function NotificationsScreen() {
       return (
         <View style={styles.card}>
           <Text style={styles.title}>Loading your inbox</Text>
-          <Text style={styles.body}>
-            Pulling the latest status updates for this session now.
-          </Text>
+          <Text style={styles.body}>Checking the latest circle updates.</Text>
         </View>
       );
     }
@@ -109,8 +107,8 @@ export default function NotificationsScreen() {
   return (
     <ScreenShell
       eyebrow="Notifications"
-      title="Stay in the loop"
-      description="Publish, moderation, and system updates land here. Humane status copy matters more than raw backend state."
+      title="Updates"
+      description="Upload results and Circle notices appear here."
     >
       {!notificationsEnabled ? (
         <View style={styles.card}>
@@ -134,15 +132,13 @@ export default function NotificationsScreen() {
               {registerPushToken.data?.message ??
                 (pushDisabled
                   ? getPushNotificationsDisabledMessage()
-                  : 'Ask only when there is value. This button registers the current device for upload updates after you choose to allow notifications.')}
+                  : 'Turn on device alerts for upload and review updates.')}
             </Text>
             {registerPushToken.data?.status === 'registered' ? (
-              <Text style={styles.meta}>
-                Registered for this anonymous session.
-              </Text>
+              <Text style={styles.meta}>Alerts are active on this device.</Text>
             ) : pushDisabled ? (
               <Text style={styles.meta}>
-                Re-enable push only after moving off a personal Apple team.
+                Push is unavailable in this build.
               </Text>
             ) : (
               <Pressable

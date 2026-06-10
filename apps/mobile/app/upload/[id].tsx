@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 import * as Network from 'expo-network';
-import { Link, useLocalSearchParams } from 'expo-router';
+import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   AppState,
@@ -15,10 +15,14 @@ import {
 import { colors, shape } from '@circle/design-tokens';
 
 import { ScreenShell } from '../../src/components/screen-shell';
+import { useDeleteUpload } from '../../src/hooks/use-delete-upload';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
 import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import { mobileApiClient } from '../../src/lib/circle-api-client';
-import { uploadRecordingDraft } from '../../src/lib/direct-upload';
+import {
+  uploadRecordingDraft,
+  type DirectUploadTask,
+} from '../../src/lib/direct-upload';
 import { recordingDraftStorage } from '../../src/lib/recording-draft-storage';
 import { getUploadModerationLabel } from '../../src/lib/upload-status-ui';
 import { getUploadDetailState } from '../../src/lib/upload-detail-state';
@@ -26,9 +30,11 @@ import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function UploadDetailScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
+  const router = useRouter();
   const queryClient = useQueryClient();
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const autoUploadStartedForIdRef = useRef<string | null>(null);
+  const uploadTaskRef = useRef<DirectUploadTask | null>(null);
   const configQuery = useRuntimeConfig(true);
   const uploadQuery = useUploadStatus(id);
   const uploadStatus = uploadQuery.data;
@@ -52,12 +58,19 @@ export default function UploadDetailScreen() {
         );
       }
 
-      await uploadRecordingDraft({
-        draft: linkedDraft,
-        expiresAt: persistedUpload.expiresAt,
-        onProgress: setUploadProgress,
-        uploadUrl: persistedUpload.uploadUrl,
-      });
+      try {
+        await uploadRecordingDraft({
+          draft: linkedDraft,
+          expiresAt: persistedUpload.expiresAt,
+          onProgress: setUploadProgress,
+          onTask: (task) => {
+            uploadTaskRef.current = task;
+          },
+          uploadUrl: persistedUpload.uploadUrl,
+        });
+      } finally {
+        uploadTaskRef.current = null;
+      }
 
       clearRecordingDraft();
       await recordingDraftStorage.clearDraft();
@@ -78,6 +91,20 @@ export default function UploadDetailScreen() {
       await queryClient.invalidateQueries({ queryKey: ['upload-status', id] });
     },
   });
+  const deleteUpload = useDeleteUpload({
+    beforeDelete: async () => {
+      await uploadTaskRef.current?.cancelAsync?.().catch(() => undefined);
+      uploadTaskRef.current = null;
+    },
+    onDeleted: async (deletedUploadId) => {
+      if (linkedDraft?.linkedUploadId === deletedUploadId) {
+        clearRecordingDraft();
+        await recordingDraftStorage.clearDraft();
+      }
+
+      router.replace('/uploads');
+    },
+  });
   const isUploading = uploadDraft.isPending;
   const uploadProgressPercent = Math.max(1, Math.round(uploadProgress * 100));
   const detailState = getUploadDetailState({
@@ -91,6 +118,12 @@ export default function UploadDetailScreen() {
     progressPercent: uploadProgressPercent,
     status: uploadStatus?.status,
   });
+  const canDeleteUpload = Boolean(id && (uploadStatus || persistedUpload));
+  const deleteLabel = isUploading
+    ? 'Cancel upload'
+    : uploadStatus?.status === 'ready'
+      ? 'Delete circle'
+      : 'Delete upload';
 
   useEffect(() => {
     if (
@@ -165,13 +198,11 @@ export default function UploadDetailScreen() {
       }
       withBottomNav={false}
     >
-      <View style={styles.card}>
-        <Text style={styles.label}>Current upload</Text>
-        <Text style={styles.value}>{id ?? 'missing'}</Text>
-      </View>
-      <View style={styles.card}>
-        <Text style={styles.label}>Status</Text>
-        <Text style={styles.value}>{detailState.label}</Text>
+      <View style={styles.statusCard}>
+        <View style={styles.statusHeader}>
+          <Text style={styles.label}>Status</Text>
+          <Text style={styles.statusPill}>{detailState.label}</Text>
+        </View>
         <Text style={styles.body}>{detailState.copy}</Text>
         {detailState.showProgressBar ? (
           <View style={styles.progressTrack}>
@@ -187,14 +218,14 @@ export default function UploadDetailScreen() {
         ) : null}
         {isShowingLocalRecovery ? (
           <Text style={styles.body}>
-            Showing the last status saved on this device until the server is
-            reachable again.
+            Showing the latest status saved on this device until the network
+            comes back.
           </Text>
         ) : null}
         {uploadDraft.isSuccess && !uploadDraft.data.hintAccepted ? (
           <Text style={styles.body}>
-            The draft finished uploading. Server status may stay behind until
-            webhook truth catches up.
+            Upload finished. This screen will refresh when processing catches
+            up.
           </Text>
         ) : null}
         {uploadDraft.isError ? (
@@ -206,18 +237,19 @@ export default function UploadDetailScreen() {
         ) : null}
         {uploadDraft.isError && detailState.showUploadButton ? (
           <Text style={styles.body}>
-            Keep the draft on this screen. Circle will retry when you return to
-            the app with connectivity, or you can retry manually now.
+            Keep this screen open. Circle will retry when the network returns,
+            or you can retry now.
           </Text>
         ) : null}
       </View>
+      <View style={styles.card}>
+        <Text style={styles.label}>Upload</Text>
+        <Text style={styles.value}>{id ? shortUploadId(id) : 'Missing'}</Text>
+      </View>
       {detailState.showLocalDraftCard ? (
         <View style={styles.card}>
-          <Text style={styles.label}>Local draft</Text>
+          <Text style={styles.label}>Draft</Text>
           <Text style={styles.body}>{detailState.localDraftCopy}</Text>
-          {linkedDraft ? (
-            <Text style={styles.value}>{linkedDraft.uri}</Text>
-          ) : null}
         </View>
       ) : null}
       {uploadStatus ? (
@@ -246,6 +278,28 @@ export default function UploadDetailScreen() {
           </Text>
         </Pressable>
       ) : null}
+      {canDeleteUpload ? (
+        <Pressable
+          accessibilityRole="button"
+          disabled={deleteUpload.isPending}
+          onPress={() => id && deleteUpload.mutate(id)}
+          style={[
+            styles.destructiveButton,
+            deleteUpload.isPending && styles.primaryButtonDisabled,
+          ]}
+        >
+          <Text style={styles.destructiveButtonText}>
+            {deleteUpload.isPending ? 'Deleting…' : deleteLabel}
+          </Text>
+        </Pressable>
+      ) : null}
+      {deleteUpload.isError ? (
+        <Text style={styles.errorText}>
+          {deleteUpload.error instanceof Error
+            ? deleteUpload.error.message
+            : 'Could not delete this upload.'}
+        </Text>
+      ) : null}
       {detailState.showRecordNewDraftLink ? (
         <Link href="/record" style={styles.linkChip}>
           Record a new draft
@@ -262,6 +316,20 @@ const styles = StyleSheet.create({
     padding: 20,
     gap: 8,
   },
+  statusCard: {
+    borderRadius: 16,
+    backgroundColor: colors.surface1,
+    padding: 20,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.surface2,
+  },
+  statusHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
   label: {
     color: colors.textSecondary,
     fontSize: 13,
@@ -269,6 +337,16 @@ const styles = StyleSheet.create({
   value: {
     color: colors.textPrimary,
     fontSize: 18,
+    fontWeight: '600',
+  },
+  statusPill: {
+    borderRadius: shape.buttonRadius,
+    backgroundColor: colors.surface2,
+    color: colors.textPrimary,
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    fontSize: 12,
     fontWeight: '600',
   },
   body: {
@@ -305,6 +383,19 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
+  destructiveButton: {
+    alignItems: 'center',
+    borderRadius: shape.buttonRadius,
+    borderWidth: 1,
+    borderColor: colors.destructive,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+  },
+  destructiveButtonText: {
+    color: colors.destructive,
+    fontSize: 15,
+    fontWeight: '600',
+  },
   progressTrack: {
     width: '100%',
     height: 8,
@@ -317,3 +408,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textPrimary,
   },
 });
+
+function shortUploadId(uploadId: string) {
+  return `#${uploadId.slice(0, 8)}`;
+}

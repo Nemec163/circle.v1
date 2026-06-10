@@ -8,19 +8,19 @@ export default function SettingsScreen() {
   return (
     <ScreenShell
       eyebrow="Settings"
-      title="Keep it simple"
-      description="Support, recovery, and app info belong here without crowding the tab bar."
+      title="Settings"
+      description="App details and upload recovery."
       withBottomNav={false}
     >
       <View style={styles.card}>
         <Text style={styles.label}>App</Text>
-        <Text style={styles.value}>Circle mobile MVP</Text>
+        <Text style={styles.value}>Circle</Text>
       </View>
       <View style={styles.card}>
-        <Text style={styles.label}>Session</Text>
+        <Text style={styles.label}>Uploads</Text>
         <Text style={styles.value}>
-          Anonymous session recovery stays available through upload history and
-          config-backed copy.
+          Upload history is saved on this device so unfinished circles can be
+          recovered.
         </Text>
       </View>
     </ScreenShell>

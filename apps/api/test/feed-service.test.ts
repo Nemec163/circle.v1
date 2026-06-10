@@ -188,6 +188,34 @@ describe('createFeedService', () => {
 
     await service.close();
   });
+
+  it('serves published local stub uploads from database inventory', async () => {
+    const query = vi.fn().mockResolvedValue({
+      rows: [
+        {
+          id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+          local_object_key: 'stub:a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+          mux_playback_id: null,
+          duration_seconds: 12,
+          published_at: '2026-04-09T00:00:00.000Z',
+        },
+      ],
+    });
+    const service = createFeedService(env, {
+      cache: createInMemoryCache([]),
+      database: { query },
+    });
+
+    await expect(service.getLiveInventory()).resolves.toMatchObject([
+      {
+        id: 'a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+        playbackId: 'local:a3b5fa91-5392-48d2-9c88-1cbf0d4ca099',
+        playbackUrl: expect.stringContaining('interactive-examples'),
+      },
+    ]);
+
+    await service.close();
+  });
 });
 
 function createFeedItem(id: string, playbackId: string) {

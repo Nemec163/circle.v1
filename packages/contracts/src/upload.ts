@@ -37,9 +37,15 @@ export const UploadListSchema = z.object({
   items: z.array(UploadStatusSchema),
 });
 
+export const UploadDeleteResponseSchema = z.object({
+  uploadId: z.uuid(),
+  deleted: z.literal(true),
+});
+
 export type UploadIntent = z.infer<typeof UploadIntentSchema>;
 export type UploadStatus = z.infer<typeof UploadStatusSchema>;
 export type UploadList = z.infer<typeof UploadListSchema>;
+export type UploadDeleteResponse = z.infer<typeof UploadDeleteResponseSchema>;
 export type UploadLifecycleStatus = z.infer<typeof UploadLifecycleStatusSchema>;
 export type UploadModerationStatus = z.infer<
   typeof UploadModerationStatusSchema

@@ -5,14 +5,20 @@ type DirectUploadDeps = {
     url: string,
     fileUri: string,
     onProgress?: (progress: number) => void,
-  ) => Promise<{ uploadAsync: () => Promise<{ status: number } | null> }>;
+  ) => Promise<DirectUploadTask>;
 };
 
 type DirectUploadParams = {
   draft: RecordingDraft;
   expiresAt: string | null;
+  onTask?: (task: DirectUploadTask) => void;
   onProgress?: (progress: number) => void;
   uploadUrl: string | null;
+};
+
+export type DirectUploadTask = {
+  cancelAsync?: () => Promise<void>;
+  uploadAsync: () => Promise<{ status: number } | null | undefined>;
 };
 
 export async function uploadRecordingDraft(
@@ -35,6 +41,7 @@ export async function uploadRecordingDraft(
     params.draft.uri,
     params.onProgress,
   );
+  params.onTask?.(uploadTask);
   const response = await uploadTask.uploadAsync();
 
   if (!response || response.status < 200 || response.status >= 300) {

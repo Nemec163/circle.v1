@@ -77,6 +77,13 @@ export function replacePersistedUploads(
     .slice(0, MAX_PERSISTED_UPLOADS);
 }
 
+export function removePersistedUpload(
+  uploads: PersistedUploadRecord[],
+  uploadId: string,
+) {
+  return uploads.filter((upload) => upload.uploadId !== uploadId);
+}
+
 export function persistedUploadToStatus(
   upload: PersistedUploadRecord,
 ): UploadStatus {

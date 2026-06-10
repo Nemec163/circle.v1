@@ -102,6 +102,8 @@ export async function selectUploadLifecycleRow(
       ${uploadLifecycleRowSelect}
       where ui.id = $1
         and ($2::uuid is null or ui.device_session_id = $2::uuid)
+        and va.status <> 'deleted'
+        and coalesce(vv.state, 'shadow') <> 'deleted'
       limit 1
       for update of ui, va
     `,
@@ -119,6 +121,8 @@ export async function selectUploadLifecycleRowsBySession(
     `
       ${uploadLifecycleRowSelect}
       where ui.device_session_id = $1
+        and va.status <> 'deleted'
+        and coalesce(vv.state, 'shadow') <> 'deleted'
       order by ui.updated_at desc
       for update of ui, va
     `,

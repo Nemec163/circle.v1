@@ -246,6 +246,68 @@ describe('createPostgresUploadService', () => {
     expect(query).toHaveBeenCalledWith('commit');
   });
 
+  it('marks owner-deleted uploads as deleted and removes them from future session reads', async () => {
+    const row = {
+      upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      device_session_id: '7819ddf5-c407-4e25-a416-e60a7ce43567',
+      mux_upload_id: 'mux-upload-123',
+      local_object_key: null,
+      upload_status: 'ready',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      upload_created_at: '2026-04-09T00:00:00.000Z',
+      upload_updated_at: '2026-04-09T00:00:00.000Z',
+      client_completed_at: '2026-04-09T00:00:05.000Z',
+      failure_code: null,
+      failure_message: null,
+      video_asset_id: '0cc72ba3-f845-40b8-bf32-60a7d3292be9',
+      mux_asset_id: 'asset-1',
+      mux_playback_id: 'playback-1',
+      asset_status: 'ready',
+      ready_at: '2026-04-09T00:00:10.000Z',
+      visibility_state: 'eligible',
+    };
+    const query = vi
+      .fn<PoolClient['query']>()
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [row] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+    const client = {
+      query,
+      release: vi.fn(),
+    } as unknown as PoolClient;
+    const pool = {
+      connect: vi.fn().mockResolvedValue(client),
+    } as unknown as Pool;
+    const service = createPostgresUploadService(env, pool);
+
+    await expect(
+      service.deleteUpload(
+        '7819ddf5-c407-4e25-a416-e60a7ce43567',
+        '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      ),
+    ).resolves.toEqual({
+      uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      deleted: true,
+    });
+
+    const assetUpdateCall = query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' && call[0].includes('update video_asset'),
+    );
+    const visibilityUpdateCall = query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('update video_visibility'),
+    );
+
+    expect(assetUpdateCall?.[0]).toContain("status = 'deleted'");
+    expect(visibilityUpdateCall?.[0]).toContain("state = 'deleted'");
+    expect(query).toHaveBeenCalledWith('commit');
+  });
+
   it('resolves webhook uploads deterministically from passthrough before fallback ids', async () => {
     const row = {
       upload_id: '6988d796-b561-4f5c-bd27-768e5f992dd4',
