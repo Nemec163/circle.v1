@@ -110,6 +110,30 @@ describe('circle api', () => {
     await app.close();
   });
 
+  it('serves public legal and support pages without session auth', async () => {
+    const app = await buildApp({ env: baseEnv });
+
+    for (const path of [
+      '/privacy',
+      '/terms',
+      '/community-guidelines',
+      '/support',
+    ]) {
+      const response = await app.inject({ method: 'GET', url: path });
+
+      expect(response.statusCode).toBe(200);
+      expect(response.headers['content-type']).toContain('text/html');
+      expect(response.headers['cache-control']).toBe('public, max-age=300');
+      expect(response.headers['content-security-policy']).toContain(
+        "default-src 'none'",
+      );
+      expect(response.body).toContain('<main>');
+      expect(response.body).toContain('support@circle.app');
+    }
+
+    await app.close();
+  });
+
   it('adds CORS headers for configured web origins and answers preflight requests', async () => {
     const app = await buildApp({
       env: {

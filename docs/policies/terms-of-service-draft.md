@@ -1,7 +1,9 @@
 # Terms Of Service Draft
 
-Status: draft text, publishing URL pending  
-Last updated: 2026-04-10
+Status: beta text published from the dev API host
+Last updated: 2026-06-10
+
+Dev/public beta URL: `https://api.circle.nemec.app/terms`
 
 ## 1. Acceptance
 
@@ -55,5 +57,4 @@ service changes.
 
 ## 9. Contact
 
-The published version of these terms must include a live support contact and a
-public URL before store submission.
+Terms and support questions during beta go to `support@circle.app`.

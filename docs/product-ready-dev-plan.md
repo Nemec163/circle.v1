@@ -163,6 +163,7 @@ F7. Stretch polish: buffering spinner in `feed-card.tsx` PlayableVideo, skeleton
 - 2026-06-10: feed cards now expose a visible `Next circle` rail button backed by the same paged feed queue state, giving VoiceOver/TalkBack users a non-gesture path to advance the feed.
 F8. Explicitly deferred (decision): preset filters (warm/mono/vivid) and caption editing from the prototype — real scope (video processing pipeline / metadata model). Cut from this milestone; revisit after beta feedback.
 - 2026-06-10: `docs/design/mobile-mvp-ui.md` now calls these prototype-only controls out as non-binding for this milestone, with explicit requirements before filters or creator-entered captions can be promoted.
+- 2026-06-10: public support, privacy, terms, and community-guidelines pages are served from the open API host (`/support`, `/privacy`, `/terms`, `/community-guidelines`), and mobile settings defaults point to those URLs instead of placeholder `circle.app` links.
 
 Exit criteria: e2e Maestro flows (`e2e/maestro/feed-smoke.yaml`, `record-surface.yaml`) pass; manual QA script on a physical iPhone covers: cold start → onboarding skip → feed scroll/swipe → record → preview → publish → push received → notification deep link → report a video → pull-to-refresh — all without dead ends.
 

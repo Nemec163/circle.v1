@@ -2,6 +2,7 @@ import type { FastifyInstance } from 'fastify';
 
 import { registerConfigRoutes } from './config.js';
 import { registerFeedRoutes } from './feed.js';
+import { registerLegalRoutes } from './legal.js';
 import { registerModerationRoutes } from './moderation.js';
 import { registerNotificationRoutes } from './notifications.js';
 import { registerPushTokenRoutes } from './push-tokens.js';
@@ -16,6 +17,8 @@ export async function registerRoutes(app: FastifyInstance) {
     service: 'circle-api',
     uptimeSeconds: process.uptime(),
   }));
+
+  await registerLegalRoutes(app);
 
   await app.register(registerSessionRoutes, { prefix: '/v1/session' });
   await app.register(registerConfigRoutes, { prefix: '/v1/config' });

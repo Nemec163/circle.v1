@@ -1,7 +1,7 @@
 # Store Metadata Draft
 
 Status: drafted enough for submission prep  
-Last updated: 2026-04-10
+Last updated: 2026-06-10
 
 This document is the working draft for App Store and Play listing copy plus the
 asset shot list needed before submission crunch.
@@ -33,11 +33,12 @@ asset shot list needed before submission crunch.
 
 ## 4. Required URLs To Publish Before Submission
 
-- support URL
-- privacy policy URL
-- terms of service URL
+- Support URL: `https://api.circle.nemec.app/support`
+- Privacy policy URL: `https://api.circle.nemec.app/privacy`
+- Terms of service URL: `https://api.circle.nemec.app/terms`
+- Community guidelines URL: `https://api.circle.nemec.app/community-guidelines`
 
-For now, the source drafts live in:
+The source policy drafts live in:
 
 - [privacy-policy-draft.md](../policies/privacy-policy-draft.md)
 - [terms-of-service-draft.md](../policies/terms-of-service-draft.md)

@@ -574,8 +574,8 @@ Public launch exit criteria:
 
 ### Before public launch
 
-- [-] Privacy Policy text + URL
-- [-] Terms of Service text + URL
+- [x] Privacy Policy text + URL
+- [x] Terms of Service text + URL
 - [x] Community Guidelines text
 - [x] moderator escalation guide
 - [x] “everything is down” runbook

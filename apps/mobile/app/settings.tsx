@@ -24,13 +24,13 @@ const supportEmail =
 const policyLinks = {
   communityGuidelines:
     process.env.EXPO_PUBLIC_COMMUNITY_GUIDELINES_URL?.trim() ||
-    'https://circle.app/community-guidelines',
+    'https://api.circle.nemec.app/community-guidelines',
   privacy:
     process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() ||
-    'https://circle.app/privacy',
+    'https://api.circle.nemec.app/privacy',
   terms:
     process.env.EXPO_PUBLIC_TERMS_OF_SERVICE_URL?.trim() ||
-    'https://circle.app/terms',
+    'https://api.circle.nemec.app/terms',
 };
 
 export default function SettingsScreen() {

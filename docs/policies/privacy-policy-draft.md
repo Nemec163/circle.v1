@@ -1,7 +1,9 @@
 # Privacy Policy Draft
 
-Status: draft text, publishing URL pending  
-Last updated: 2026-04-10
+Status: beta text published from the dev API host
+Last updated: 2026-06-10
+
+Dev/public beta URL: `https://api.circle.nemec.app/privacy`
 
 ## 1. Overview
 
@@ -70,5 +72,4 @@ a later enterprise add-on.
 
 ## 9. Contact
 
-The public version of this policy must include a live support or privacy contact
-address and a published URL before external beta or store review.
+Support and privacy requests during beta go to `support@circle.app`.
