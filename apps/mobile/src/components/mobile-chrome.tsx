@@ -1,8 +1,10 @@
 import type { ComponentProps, PropsWithChildren, ReactNode } from 'react';
 
 import Feather from '@expo/vector-icons/Feather';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import { Link, type Href } from 'expo-router';
 import {
+  Platform,
   Pressable,
   type StyleProp,
   StyleSheet,
@@ -53,57 +55,138 @@ type CircleMediaFrameProps = PropsWithChildren<{
   style?: StyleProp<ViewStyle>;
 }>;
 
-const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
-  add: 'plus',
-  arrow_back: 'arrow-left',
-  arrow_upward: 'arrow-up',
-  auto_fix_high: 'zap',
-  bolt: 'zap',
-  cameraswitch: 'refresh-cw',
-  check: 'check',
-  check_circle: 'check-circle',
-  chevronDown: 'chevron-down',
-  chevron_left: 'chevron-left',
-  chevron_right: 'chevron-right',
-  close: 'x',
-  done_all: 'check-circle',
-  edit: 'edit-3',
-  expand_more: 'chevron-down',
-  favorite: 'heart',
-  file_text: 'file-text',
-  grid_view: 'grid',
-  heart: 'heart',
-  help_outline: 'help-circle',
-  home: 'home',
-  hourglass_empty: 'clock',
-  ios_share: 'share-2',
-  lock: 'lock',
-  location_on: 'map-pin',
-  more: 'more-horizontal',
-  more_horiz: 'more-horizontal',
-  notifications: 'bell',
-  person: 'user',
-  person_remove: 'user-x',
-  photo_library: 'image',
-  profile: 'user',
-  public: 'globe',
-  refresh: 'refresh-cw',
-  schedule: 'clock',
-  search: 'search',
-  settings: 'settings',
-  share: 'share-2',
-  shield: 'shield',
-  timer: 'clock',
-  thumbs_down: 'thumbs-down',
-  thumbs_up: 'thumbs-up',
-  tune: 'sliders',
-  video: 'video',
-  videocam: 'video',
-  visibility: 'eye',
-  volume_2: 'volume-2',
-  volume_x: 'volume-x',
-  watch: 'eye',
+type FeatherIconName = ComponentProps<typeof Feather>['name'];
+type IconAlias = {
+  feather: FeatherIconName;
+  sfSymbol: SFSymbol;
+  sfSymbolFilled?: SFSymbol;
 };
+
+export const iconAliases = {
+  add: { feather: 'plus', sfSymbol: 'plus' },
+  arrow_back: { feather: 'arrow-left', sfSymbol: 'arrow.left' },
+  arrow_upward: { feather: 'arrow-up', sfSymbol: 'arrow.up' },
+  auto_fix_high: { feather: 'zap', sfSymbol: 'wand.and.sparkles' },
+  bolt: { feather: 'zap', sfSymbol: 'bolt', sfSymbolFilled: 'bolt.fill' },
+  cameraswitch: { feather: 'refresh-cw', sfSymbol: 'camera.rotate' },
+  check: { feather: 'check', sfSymbol: 'checkmark' },
+  check_circle: {
+    feather: 'check-circle',
+    sfSymbol: 'checkmark.circle',
+    sfSymbolFilled: 'checkmark.circle.fill',
+  },
+  chevronDown: { feather: 'chevron-down', sfSymbol: 'chevron.down' },
+  chevron_left: { feather: 'chevron-left', sfSymbol: 'chevron.left' },
+  chevron_right: { feather: 'chevron-right', sfSymbol: 'chevron.right' },
+  close: { feather: 'x', sfSymbol: 'xmark' },
+  done_all: {
+    feather: 'check-circle',
+    sfSymbol: 'checkmark.circle',
+    sfSymbolFilled: 'checkmark.circle.fill',
+  },
+  edit: { feather: 'edit-3', sfSymbol: 'pencil' },
+  expand_more: { feather: 'chevron-down', sfSymbol: 'chevron.down' },
+  favorite: {
+    feather: 'heart',
+    sfSymbol: 'heart',
+    sfSymbolFilled: 'heart.fill',
+  },
+  file_text: {
+    feather: 'file-text',
+    sfSymbol: 'doc.text',
+    sfSymbolFilled: 'doc.text.fill',
+  },
+  grid_view: { feather: 'grid', sfSymbol: 'grid' },
+  heart: { feather: 'heart', sfSymbol: 'heart', sfSymbolFilled: 'heart.fill' },
+  help_outline: {
+    feather: 'help-circle',
+    sfSymbol: 'questionmark.circle',
+    sfSymbolFilled: 'questionmark.circle.fill',
+  },
+  home: { feather: 'home', sfSymbol: 'house', sfSymbolFilled: 'house.fill' },
+  hourglass_empty: { feather: 'clock', sfSymbol: 'hourglass' },
+  ios_share: { feather: 'share-2', sfSymbol: 'square.and.arrow.up' },
+  lock: { feather: 'lock', sfSymbol: 'lock', sfSymbolFilled: 'lock.fill' },
+  location_on: { feather: 'map-pin', sfSymbol: 'mappin' },
+  more: { feather: 'more-horizontal', sfSymbol: 'ellipsis' },
+  more_horiz: { feather: 'more-horizontal', sfSymbol: 'ellipsis' },
+  notifications: {
+    feather: 'bell',
+    sfSymbol: 'bell',
+    sfSymbolFilled: 'bell.fill',
+  },
+  person: {
+    feather: 'user',
+    sfSymbol: 'person',
+    sfSymbolFilled: 'person.fill',
+  },
+  person_remove: {
+    feather: 'user-x',
+    sfSymbol: 'person.badge.minus',
+    sfSymbolFilled: 'person.badge.minus.fill',
+  },
+  photo_library: {
+    feather: 'image',
+    sfSymbol: 'photo',
+    sfSymbolFilled: 'photo.fill',
+  },
+  profile: {
+    feather: 'user',
+    sfSymbol: 'person',
+    sfSymbolFilled: 'person.fill',
+  },
+  public: { feather: 'globe', sfSymbol: 'globe', sfSymbolFilled: 'globe.fill' },
+  refresh: { feather: 'refresh-cw', sfSymbol: 'arrow.clockwise' },
+  schedule: {
+    feather: 'clock',
+    sfSymbol: 'clock',
+    sfSymbolFilled: 'clock.fill',
+  },
+  search: { feather: 'search', sfSymbol: 'magnifyingglass' },
+  settings: {
+    feather: 'settings',
+    sfSymbol: 'gearshape',
+    sfSymbolFilled: 'gearshape.fill',
+  },
+  share: { feather: 'share-2', sfSymbol: 'square.and.arrow.up' },
+  shield: {
+    feather: 'shield',
+    sfSymbol: 'shield',
+    sfSymbolFilled: 'shield.fill',
+  },
+  timer: { feather: 'clock', sfSymbol: 'timer' },
+  thumbs_down: {
+    feather: 'thumbs-down',
+    sfSymbol: 'hand.thumbsdown',
+    sfSymbolFilled: 'hand.thumbsdown.fill',
+  },
+  thumbs_up: {
+    feather: 'thumbs-up',
+    sfSymbol: 'hand.thumbsup',
+    sfSymbolFilled: 'hand.thumbsup.fill',
+  },
+  tune: { feather: 'sliders', sfSymbol: 'slider.horizontal.3' },
+  video: { feather: 'video', sfSymbol: 'video', sfSymbolFilled: 'video.fill' },
+  videocam: {
+    feather: 'video',
+    sfSymbol: 'video',
+    sfSymbolFilled: 'video.fill',
+  },
+  visibility: { feather: 'eye', sfSymbol: 'eye', sfSymbolFilled: 'eye.fill' },
+  volume_2: {
+    feather: 'volume-2',
+    sfSymbol: 'speaker.wave.2',
+    sfSymbolFilled: 'speaker.wave.2.fill',
+  },
+  volume_x: {
+    feather: 'volume-x',
+    sfSymbol: 'speaker.slash',
+    sfSymbolFilled: 'speaker.slash.fill',
+  },
+  watch: { feather: 'eye', sfSymbol: 'eye', sfSymbolFilled: 'eye.fill' },
+} satisfies Record<string, IconAlias>;
+
+const iconAliasLookup: Record<string, IconAlias> = iconAliases;
 
 export function TopNav({ left, right, title, wordmark }: TopNavProps) {
   return (
@@ -141,9 +224,35 @@ export function Icon({
     typeof flattenedStyle?.fontSize === 'number'
       ? flattenedStyle.fontSize
       : size;
-  const featherName = iconNames[name];
+  const iconAlias = iconAliasLookup[name];
 
-  if (featherName) {
+  if (iconAlias) {
+    if (Platform.OS === 'ios') {
+      return (
+        <View
+          style={[
+            styles.vectorIcon,
+            { height: iconSize, pointerEvents: 'none', width: iconSize },
+            style as StyleProp<ViewStyle>,
+          ]}
+        >
+          <SymbolView
+            colors={iconColor}
+            name={
+              filled
+                ? (iconAlias.sfSymbolFilled ?? iconAlias.sfSymbol)
+                : iconAlias.sfSymbol
+            }
+            resizeMode="scaleAspectFit"
+            size={iconSize}
+            tintColor={iconColor}
+            type="monochrome"
+            weight={filled ? 'semibold' : 'regular'}
+          />
+        </View>
+      );
+    }
+
     return (
       <View
         style={[
@@ -154,7 +263,7 @@ export function Icon({
       >
         <Feather
           color={iconColor}
-          name={featherName}
+          name={iconAlias.feather}
           size={iconSize}
           style={{ opacity: filled ? 1 : 0.96 }}
         />

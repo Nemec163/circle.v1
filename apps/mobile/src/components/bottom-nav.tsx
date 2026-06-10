@@ -1,6 +1,4 @@
-import Feather from '@expo/vector-icons/Feather';
 import { usePathname, useRouter } from 'expo-router';
-import type { ComponentProps } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,6 +15,7 @@ import {
   type MobileTabItem,
   resolveActiveMobileTab,
 } from '../lib/mobile-tab-routes';
+import { Icon } from './mobile-chrome';
 
 type TabIconName = (typeof mobileTabItems)[number]['icon'];
 type BottomNavTabRoute = {
@@ -30,17 +29,6 @@ type BottomNavProps = {
     index: number;
     routes: BottomNavTabRoute[];
   };
-};
-
-const tabIconNames: Record<
-  TabIconName,
-  ComponentProps<typeof Feather>['name']
-> = {
-  add: 'plus',
-  home: 'home',
-  notifications: 'bell',
-  profile: 'user',
-  search: 'search',
 };
 
 const tabRouteNames = {
@@ -174,9 +162,10 @@ function TabIcon({
   size: number;
 }) {
   return (
-    <Feather
+    <Icon
       color={color}
-      name={tabIconNames[name]}
+      filled={filled}
+      name={name}
       size={size}
       style={{ opacity: filled ? 1 : 0.96 }}
     />
