@@ -95,6 +95,52 @@ export async function registerModerationRoutes(app: FastifyInstance) {
     return app.services.uploads.getModerationStats({ days });
   });
 
+  app.get('/calibration-runs', async (request, reply) => {
+    const admin = requireAdmin(app.services, request, reply);
+
+    if (!admin) {
+      return reply;
+    }
+
+    const days = readPositiveIntegerQuery(request, reply, 'days', {
+      errorCode: 'MODERATION_CALIBRATION_DAYS_INVALID',
+      max: 90,
+      message: 'Moderation calibration days must be between 1 and 90.',
+      min: 1,
+    });
+
+    if (days === null) {
+      return reply;
+    }
+
+    const limit = readPositiveIntegerQuery(request, reply, 'limit', {
+      errorCode: 'MODERATION_CALIBRATION_LIMIT_INVALID',
+      max: 100,
+      message: 'Moderation calibration limit must be between 1 and 100.',
+      min: 1,
+    });
+
+    if (limit === null) {
+      return reply;
+    }
+
+    const cursor = readModerationCalibrationCursorQuery(request, reply);
+
+    if (cursor === null) {
+      return reply;
+    }
+
+    try {
+      return await app.services.uploads.listModerationCalibrationRuns({
+        cursor,
+        days,
+        limit,
+      });
+    } catch (error) {
+      return sendUploadError(request, reply, error);
+    }
+  });
+
   app.get('/queue', async (request, reply) => {
     const admin = requireAdmin(app.services, request, reply);
 
@@ -421,6 +467,33 @@ function readModerationQueueCursorQuery(
     createErrorEnvelope(
       'MODERATION_QUEUE_CURSOR_INVALID',
       'Moderation queue cursor is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readModerationCalibrationCursorQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+) {
+  const value = (request.query as Record<string, unknown> | undefined)?.cursor;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'MODERATION_CALIBRATION_CURSOR_INVALID',
+      'Moderation calibration cursor is invalid.',
       undefined,
       {
         requestId: getRequestId(request),

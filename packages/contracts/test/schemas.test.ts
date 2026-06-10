@@ -4,6 +4,7 @@ import {
   BroadcastNotificationResponseSchema,
   FeedHealthSchema,
   ModerationActionRequestSchema,
+  ModerationCalibrationRunListSchema,
   ModerationStatsSchema,
   FeedItemSchema,
   ModerationQueueSchema,
@@ -96,6 +97,32 @@ describe('schema modules', () => {
         greenOverturnRate: 0.04,
         grayApprovals: 12,
         autoPublished: 0,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses moderation calibration run lists', () => {
+    expect(
+      ModerationCalibrationRunListSchema.parse({
+        items: [
+          {
+            runId: '0ad0f991-16d5-4c1d-ae68-42d73db1b440',
+            uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+            videoAssetId: '0ad0f991-16d5-4c1d-ae68-42d73db1b450',
+            completedAt: new Date().toISOString(),
+            outcome: 'green',
+            policyVersion: 'mvp-2026-06',
+            moderatorDecision: {
+              action: 'hide',
+              actorId: 'moderator@circle.test',
+              decidedAt: new Date().toISOString(),
+            },
+            greenOverturned: true,
+            riskReasons: ['manual_review'],
+            transcriptStatus: 'completed',
+          },
+        ],
+        nextCursor: null,
       }),
     ).toBeTruthy();
   });

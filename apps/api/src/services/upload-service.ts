@@ -5,9 +5,12 @@ import { buildRuntimeConfig, type ApiEnv } from '@circle/config';
 import type {
   AutoModerationOutcome,
   ModerationAction,
+  ModerationCalibrationRun,
+  ModerationCalibrationRunList,
   ModerationQueue,
   ModerationQueueItem,
   ModerationStats,
+  ModerationTranscriptStatus,
   ModerationUploadDetail,
   NotificationType,
   UploadIntent,
@@ -35,9 +38,11 @@ import type { RuntimeConfigService } from './runtime-config-service.js';
 import type { SessionViewer } from './session-store.js';
 
 const ACTIVE_UPLOAD_LIMIT = 3;
+const DEFAULT_MODERATION_CALIBRATION_LIMIT = 25;
 const DEFAULT_MODERATION_STATS_DAYS = 30;
 const DEFAULT_MODERATION_QUEUE_LIMIT = 25;
 const DIRECT_UPLOAD_TTL_MS = 5 * 60 * 1000;
+const MAX_MODERATION_CALIBRATION_LIMIT = 100;
 const MAX_MODERATION_STATS_DAYS = 90;
 const MAX_MODERATION_QUEUE_LIMIT = 100;
 const STUB_PROCESSING_DELAY_MS = 2_000;
@@ -72,8 +77,12 @@ export type InMemoryModerationRunSeed = {
   createdAt?: string | undefined;
   id?: string | undefined;
   outcome: AutoModerationOutcome | null;
+  policyVersion?: string | null | undefined;
+  riskSummaryJson?: Record<string, unknown> | null | undefined;
   status: 'completed' | 'failed' | 'queued' | 'running';
+  transcriptSummaryJson?: Record<string, unknown> | null | undefined;
   uploadId: string;
+  videoAssetId?: string | null | undefined;
 };
 
 export type InMemoryModerationAuditLogSeed = {
@@ -116,7 +125,27 @@ type ModerationDetailRow = ModerationQueueRow & {
   vendor_versions_json: Record<string, unknown> | null;
 };
 
+type ModerationCalibrationRunRow = {
+  completed_at: string;
+  decision_action: ModerationAction | null;
+  decision_actor_id: string | null;
+  decision_created_at: string | null;
+  outcome: AutoModerationOutcome;
+  policy_version: string | null;
+  risk_summary_json: Record<string, unknown> | null;
+  run_id: string;
+  transcript_summary_json: Record<string, unknown> | null;
+  upload_id: string;
+  video_asset_id: string;
+};
+
 type ModerationQueueOutcomeFilter = AutoModerationOutcome | 'unscored';
+
+type ListModerationCalibrationRunsOptions = {
+  cursor?: string | undefined;
+  days?: number | undefined;
+  limit?: number | undefined;
+};
 
 type ListModerationQueueOptions = {
   cursor?: string | undefined;
@@ -152,6 +181,11 @@ type ModerationQueueCursor = {
   uploadId: string;
 };
 
+type ModerationCalibrationCursor = {
+  completedAt: string;
+  runId: string;
+};
+
 export interface UploadService {
   acceptStubUpload(uploadId: string): Promise<boolean>;
   banSession(actorId: string, sessionId: string): Promise<boolean>;
@@ -169,6 +203,9 @@ export interface UploadService {
   getModerationStats(
     options?: ModerationStatsOptions,
   ): Promise<ModerationStats>;
+  listModerationCalibrationRuns(
+    options?: ListModerationCalibrationRunsOptions,
+  ): Promise<ModerationCalibrationRunList>;
   listUploads(viewer: SessionViewer): Promise<UploadList>;
   listModerationQueue(
     options?: ListModerationQueueOptions,
@@ -416,6 +453,16 @@ export function createUploadService(
       return buildInMemoryModerationStats({
         auditLogs: moderationAuditLogs,
         days: options.days,
+        now: now(),
+        runs: moderationRuns,
+      });
+    },
+    async listModerationCalibrationRuns(options = {}) {
+      return buildInMemoryModerationCalibrationRunList({
+        auditLogs: moderationAuditLogs,
+        cursor: options.cursor,
+        days: options.days,
+        limit: options.limit,
         now: now(),
         runs: moderationRuns,
       });
@@ -1066,6 +1113,78 @@ export function createPostgresUploadService(
         grayApprovals: toNonNegativeCount(decisionRow?.gray_approvals),
         autoPublished: toNonNegativeCount(decisionRow?.auto_published),
       };
+    },
+    async listModerationCalibrationRuns(options = {}) {
+      return withTransaction(pool, async (client) => {
+        const window = buildModerationStatsWindow(now(), options.days);
+        const cursor = parseModerationCalibrationCursor(options.cursor);
+        const limit = normalizeModerationCalibrationLimit(options.limit);
+        const values: unknown[] = [];
+        const pushValue = (value: unknown) => {
+          values.push(value);
+
+          return `$${values.length}`;
+        };
+        const windowStartParameter = pushValue(window.start.toISOString());
+        const windowEndParameter = pushValue(window.end.toISOString());
+        const cursorClause = buildModerationCalibrationCursorClause(
+          cursor,
+          pushValue,
+        );
+        const limitParameter = pushValue(limit + 1);
+        const rows = await client.query<ModerationCalibrationRunRow>(
+          `
+            select
+              mr.id as run_id,
+              mr.upload_intent_id as upload_id,
+              mr.video_asset_id,
+              mr.completed_at,
+              mr.outcome,
+              mr.policy_version,
+              mr.risk_summary_json,
+              mr.transcript_summary_json,
+              decision.action as decision_action,
+              decision.actor_id as decision_actor_id,
+              decision.created_at as decision_created_at
+            from moderation_run mr
+            left join lateral (
+              select
+                action,
+                actor_id,
+                created_at
+              from moderation_audit_log
+              where target_entity_type = 'upload_intent'
+                and target_entity_id = mr.upload_intent_id::text
+                and action in ('approve', 'hide', 'reject')
+                and created_at >= mr.completed_at
+                and created_at >= ${windowStartParameter}::timestamptz
+                and created_at <= ${windowEndParameter}::timestamptz
+              order by created_at desc, id desc
+              limit 1
+            ) decision on true
+            where mr.status = 'completed'
+              and mr.outcome is not null
+              and mr.completed_at is not null
+              and mr.completed_at >= ${windowStartParameter}::timestamptz
+              and mr.completed_at <= ${windowEndParameter}::timestamptz
+              ${cursorClause}
+            order by mr.completed_at desc, mr.id desc
+            limit ${limitParameter}
+          `,
+          values,
+        );
+        const page = rows.rows.slice(0, limit);
+
+        return {
+          items: page.map((row) => toPersistedModerationCalibrationRun(row)),
+          nextCursor:
+            rows.rows.length > limit
+              ? encodeModerationCalibrationCursorFromRow(
+                  page[page.length - 1] ?? null,
+                )
+              : null,
+        };
+      });
     },
     async listUploads(viewer) {
       return withTransaction(pool, async (client) => {
@@ -1975,6 +2094,154 @@ function toModerationUploadDetail(
   };
 }
 
+function toPersistedModerationCalibrationRun(
+  row: ModerationCalibrationRunRow,
+): ModerationCalibrationRun {
+  return toModerationCalibrationRun({
+    completedAt: row.completed_at,
+    moderatorDecision: buildModerationCalibrationDecision({
+      action: row.decision_action,
+      actorId: row.decision_actor_id,
+      decidedAt: row.decision_created_at,
+    }),
+    outcome: row.outcome,
+    policyVersion: row.policy_version,
+    riskSummary: row.risk_summary_json ?? {},
+    runId: row.run_id,
+    transcriptSummary: row.transcript_summary_json ?? {},
+    uploadId: row.upload_id,
+    videoAssetId: row.video_asset_id,
+  });
+}
+
+function toModerationCalibrationRun(params: {
+  completedAt: Date | string;
+  moderatorDecision: ModerationCalibrationRun['moderatorDecision'];
+  outcome: AutoModerationOutcome;
+  policyVersion: string | null;
+  riskSummary: Record<string, unknown>;
+  runId: string;
+  transcriptSummary: Record<string, unknown>;
+  uploadId: string;
+  videoAssetId: string | null;
+}): ModerationCalibrationRun {
+  const greenOverturned =
+    params.outcome === 'green' && params.moderatorDecision
+      ? params.moderatorDecision.action !== 'approve'
+      : null;
+
+  return {
+    runId: params.runId,
+    uploadId: params.uploadId,
+    videoAssetId: params.videoAssetId,
+    completedAt: toTimestampIsoString(params.completedAt),
+    outcome: params.outcome,
+    policyVersion: params.policyVersion,
+    moderatorDecision: params.moderatorDecision,
+    greenOverturned,
+    riskReasons: normalizeRiskReasons(params.riskSummary),
+    transcriptStatus: normalizeTranscriptStatus(
+      params.transcriptSummary.status,
+    ),
+  };
+}
+
+function buildModerationCalibrationDecision(params: {
+  action: ModerationAction | null;
+  actorId: string | null;
+  decidedAt: Date | string | null;
+}): ModerationCalibrationRun['moderatorDecision'] {
+  if (!params.action || !params.actorId || !params.decidedAt) {
+    return null;
+  }
+
+  return {
+    action: params.action,
+    actorId: params.actorId,
+    decidedAt: toTimestampIsoString(params.decidedAt),
+  };
+}
+
+function buildInMemoryModerationCalibrationRunList(params: {
+  auditLogs: InMemoryModerationAuditLogSeed[];
+  cursor: string | undefined;
+  days: number | undefined;
+  limit: number | undefined;
+  now: Date;
+  runs: InMemoryModerationRunSeed[];
+}): ModerationCalibrationRunList {
+  const window = buildModerationStatsWindow(params.now, params.days);
+  const cursor = parseModerationCalibrationCursor(params.cursor);
+  const limit = normalizeModerationCalibrationLimit(params.limit);
+  const moderatorActions = params.auditLogs.flatMap((log) => {
+    const createdAt = parseDateOrNull(log.createdAt);
+
+    if (
+      log.targetEntityType !== 'upload_intent' ||
+      !isModeratorDecisionAction(log.action) ||
+      !createdAt ||
+      !isWithinWindow(createdAt, window)
+    ) {
+      return [];
+    }
+
+    return [
+      {
+        action: log.action,
+        actorId: log.actorId ?? 'unknown',
+        createdAt,
+        uploadId: log.targetEntityId,
+      },
+    ];
+  });
+  const ordered = params.runs
+    .flatMap((run) => {
+      const completedAt = parseDateOrNull(run.completedAt);
+
+      if (
+        run.status !== 'completed' ||
+        !run.outcome ||
+        !completedAt ||
+        !isWithinWindow(completedAt, window)
+      ) {
+        return [];
+      }
+
+      const moderatorDecision = findLatestInMemoryModeratorDecision({
+        actions: moderatorActions,
+        completedAt,
+        uploadId: run.uploadId,
+      });
+
+      return [
+        toModerationCalibrationRun({
+          completedAt,
+          moderatorDecision,
+          outcome: run.outcome,
+          policyVersion: run.policyVersion ?? null,
+          riskSummary: run.riskSummaryJson ?? {},
+          runId: resolveInMemoryModerationRunId(run),
+          transcriptSummary: run.transcriptSummaryJson ?? {},
+          uploadId: run.uploadId,
+          videoAssetId: run.videoAssetId ?? null,
+        }),
+      ];
+    })
+    .sort(compareModerationCalibrationRuns)
+    .filter((run) => isBeforeModerationCalibrationCursor(run, cursor));
+  const page = ordered.slice(0, limit);
+
+  return {
+    items: page,
+    nextCursor:
+      ordered.length > limit
+        ? encodeModerationCalibrationCursorFromRun(
+            page[page.length - 1] ?? null,
+          )
+        : null,
+  };
+}
+
 function buildInMemoryModerationStats(params: {
   auditLogs: InMemoryModerationAuditLogSeed[];
   days: number | undefined;
@@ -2117,6 +2384,145 @@ function buildModerationStatsWindow(now: Date, days: number | undefined) {
   return { end, start };
 }
 
+function findLatestInMemoryModeratorDecision(params: {
+  actions: Array<{
+    action: ModerationAction;
+    actorId: string;
+    createdAt: Date;
+    uploadId: string;
+  }>;
+  completedAt: Date;
+  uploadId: string;
+}): ModerationCalibrationRun['moderatorDecision'] {
+  let latest: {
+    action: ModerationAction;
+    actorId: string;
+    createdAt: Date;
+  } | null = null;
+
+  for (const action of params.actions) {
+    if (
+      action.uploadId !== params.uploadId ||
+      action.createdAt < params.completedAt
+    ) {
+      continue;
+    }
+
+    if (!latest || action.createdAt >= latest.createdAt) {
+      latest = action;
+    }
+  }
+
+  return buildModerationCalibrationDecision({
+    action: latest?.action ?? null,
+    actorId: latest?.actorId ?? null,
+    decidedAt: latest?.createdAt ?? null,
+  });
+}
+
+function resolveInMemoryModerationRunId(run: InMemoryModerationRunSeed) {
+  if (isUuid(run.id)) {
+    return run.id;
+  }
+
+  return run.uploadId;
+}
+
+function compareModerationCalibrationRuns(
+  left: ModerationCalibrationRun,
+  right: ModerationCalibrationRun,
+) {
+  return (
+    right.completedAt.localeCompare(left.completedAt) ||
+    right.runId.localeCompare(left.runId)
+  );
+}
+
+function isBeforeModerationCalibrationCursor(
+  item: ModerationCalibrationRun,
+  cursor: ModerationCalibrationCursor | null,
+) {
+  if (!cursor) {
+    return true;
+  }
+
+  if (item.completedAt !== cursor.completedAt) {
+    return item.completedAt < cursor.completedAt;
+  }
+
+  return item.runId < cursor.runId;
+}
+
+function encodeModerationCalibrationCursorFromRun(
+  run: ModerationCalibrationRun | null,
+) {
+  if (!run) {
+    return null;
+  }
+
+  return encodeModerationCalibrationCursorValue({
+    completedAt: run.completedAt,
+    runId: run.runId,
+  });
+}
+
+function encodeModerationCalibrationCursorFromRow(
+  row: ModerationCalibrationRunRow | null,
+) {
+  if (!row) {
+    return null;
+  }
+
+  return encodeModerationCalibrationCursorValue({
+    completedAt: toTimestampIsoString(row.completed_at),
+    runId: row.run_id,
+  });
+}
+
+function encodeModerationCalibrationCursorValue(
+  cursor: ModerationCalibrationCursor,
+) {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+function parseModerationCalibrationCursor(
+  cursor: string | undefined,
+): ModerationCalibrationCursor | null {
+  if (!cursor) {
+    return null;
+  }
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(cursor, 'base64url').toString('utf8'),
+    ) as Partial<ModerationCalibrationCursor>;
+
+    const completedAt = parsed.completedAt;
+    const runId = parsed.runId;
+
+    if (
+      typeof completedAt === 'string' &&
+      typeof runId === 'string' &&
+      completedAt.length > 0 &&
+      isUuid(runId) &&
+      Number.isFinite(Date.parse(completedAt))
+    ) {
+      return {
+        completedAt: new Date(completedAt).toISOString(),
+        runId,
+      };
+    }
+  } catch {
+    // Fall through to typed API error below.
+  }
+
+  throw new UploadServiceError(
+    'MODERATION_CALIBRATION_CURSOR_INVALID',
+    'Moderation calibration cursor is invalid.',
+    400,
+  );
+}
+
 function createEmptyRunsByOutcome(): ModerationStats['runsByOutcome'] {
   return {
     green: 0,
@@ -2180,6 +2586,14 @@ function normalizeModerationQueueLimit(limit: number | undefined) {
   }
 
   return Math.max(1, Math.min(limit, MAX_MODERATION_QUEUE_LIMIT));
+}
+
+function normalizeModerationCalibrationLimit(limit: number | undefined) {
+  if (!limit) {
+    return DEFAULT_MODERATION_CALIBRATION_LIMIT;
+  }
+
+  return Math.max(1, Math.min(limit, MAX_MODERATION_CALIBRATION_LIMIT));
 }
 
 function matchesModerationQueueBase(item: ModerationQueueItem) {
@@ -2475,6 +2889,28 @@ function buildModerationQueueCursorClause(
         and sort_report_rank = ${reportRankParameter}::int
         and sort_activity_at = ${activityParameter}::timestamptz
         and upload_id < ${uploadIdParameter}::uuid
+      )
+    )
+  `;
+}
+
+function buildModerationCalibrationCursorClause(
+  cursor: ModerationCalibrationCursor | null,
+  pushValue: PushSqlValue,
+) {
+  if (!cursor) {
+    return '';
+  }
+
+  const completedAtParameter = pushValue(cursor.completedAt);
+  const runIdParameter = pushValue(cursor.runId);
+
+  return `
+    and (
+      mr.completed_at < ${completedAtParameter}::timestamptz
+      or (
+        mr.completed_at = ${completedAtParameter}::timestamptz
+        and mr.id < ${runIdParameter}::uuid
       )
     )
   `;
@@ -2884,7 +3320,7 @@ function normalizeDurationSeconds(value: number | undefined) {
   return Math.max(0, Math.round(value!));
 }
 
-function isUuid(value: string | null | undefined) {
+function isUuid(value: string | null | undefined): value is string {
   return (
     typeof value === 'string' &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
@@ -3116,9 +3552,7 @@ function normalizeRiskReasons(value: Record<string, unknown> | null) {
   );
 }
 
-function normalizeTranscriptStatus(
-  value: unknown,
-): ModerationUploadDetail['transcriptStatus'] {
+function normalizeTranscriptStatus(value: unknown): ModerationTranscriptStatus {
   switch (value) {
     case 'completed':
     case 'disabled':

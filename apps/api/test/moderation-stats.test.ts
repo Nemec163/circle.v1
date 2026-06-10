@@ -179,6 +179,114 @@ describe('moderation stats route', () => {
       autoPublished: 0,
     });
   });
+
+  it('lists recent calibration runs with moderator decisions and pagination', async () => {
+    app = await createModerationStatsTestApp({
+      auditLogs: [
+        moderationAuditLog({
+          action: 'hide',
+          createdAt: '2026-04-09T12:00:00.000Z',
+          uploadId: uploadIds.greenOverturned,
+        }),
+        moderationAuditLog({
+          action: 'approve',
+          createdAt: '2026-04-08T12:00:00.000Z',
+          uploadId: uploadIds.grayApproved,
+        }),
+      ],
+      runs: [
+        moderationRun({
+          completedAt: '2026-04-09T00:00:00.000Z',
+          id: runIds.greenOverturned,
+          outcome: 'green',
+          policyVersion: 'mvp-2026-06',
+          riskSummaryJson: {
+            reasons: ['low_visual_risk'],
+          },
+          transcriptSummaryJson: {
+            status: 'completed',
+          },
+          uploadId: uploadIds.greenOverturned,
+          videoAssetId: videoAssetIds.greenOverturned,
+        }),
+        moderationRun({
+          completedAt: '2026-04-08T00:00:00.000Z',
+          id: runIds.grayApproved,
+          outcome: 'gray',
+          policyVersion: 'mvp-2026-06',
+          riskSummaryJson: {
+            reasons: ['needs_context'],
+          },
+          transcriptSummaryJson: {
+            status: 'skipped',
+          },
+          uploadId: uploadIds.grayApproved,
+          videoAssetId: videoAssetIds.grayApproved,
+        }),
+      ],
+    });
+
+    const firstResponse = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/calibration-runs?days=30&limit=1',
+      headers: adminHeaders(),
+    });
+
+    expect(firstResponse.statusCode).toBe(200);
+    const firstPage = firstResponse.json();
+    expect(firstPage).toEqual({
+      items: [
+        {
+          runId: runIds.greenOverturned,
+          uploadId: uploadIds.greenOverturned,
+          videoAssetId: videoAssetIds.greenOverturned,
+          completedAt: '2026-04-09T00:00:00.000Z',
+          outcome: 'green',
+          policyVersion: 'mvp-2026-06',
+          moderatorDecision: {
+            action: 'hide',
+            actorId: 'moderator@circle.test',
+            decidedAt: '2026-04-09T12:00:00.000Z',
+          },
+          greenOverturned: true,
+          riskReasons: ['low_visual_risk'],
+          transcriptStatus: 'completed',
+        },
+      ],
+      nextCursor: expect.any(String),
+    });
+
+    const secondResponse = await app.inject({
+      method: 'GET',
+      url: `/v1/moderation/calibration-runs?days=30&limit=1&cursor=${encodeURIComponent(
+        firstPage.nextCursor,
+      )}`,
+      headers: adminHeaders(),
+    });
+
+    expect(secondResponse.statusCode).toBe(200);
+    expect(secondResponse.json()).toEqual({
+      items: [
+        {
+          runId: runIds.grayApproved,
+          uploadId: uploadIds.grayApproved,
+          videoAssetId: videoAssetIds.grayApproved,
+          completedAt: '2026-04-08T00:00:00.000Z',
+          outcome: 'gray',
+          policyVersion: 'mvp-2026-06',
+          moderatorDecision: {
+            action: 'approve',
+            actorId: 'moderator@circle.test',
+            decidedAt: '2026-04-08T12:00:00.000Z',
+          },
+          greenOverturned: null,
+          riskReasons: ['needs_context'],
+          transcriptStatus: 'skipped',
+        },
+      ],
+      nextCursor: null,
+    });
+  });
 });
 
 async function createModerationStatsTestApp(params: {
@@ -199,17 +307,21 @@ async function createModerationStatsTestApp(params: {
 }
 
 function moderationRun(
-  params: Omit<InMemoryModerationRunSeed, 'id' | 'status'> & {
+  params: Omit<InMemoryModerationRunSeed, 'status'> & {
     status?: InMemoryModerationRunSeed['status'];
   },
 ): InMemoryModerationRunSeed {
   return {
-    id: `run-${params.uploadId}`,
+    id: params.id ?? params.uploadId,
     createdAt: params.completedAt ?? undefined,
     completedAt: params.completedAt,
     outcome: params.outcome,
+    policyVersion: params.policyVersion,
+    riskSummaryJson: params.riskSummaryJson,
     status: params.status ?? 'completed',
+    transcriptSummaryJson: params.transcriptSummaryJson,
     uploadId: params.uploadId,
+    videoAssetId: params.videoAssetId,
   };
 }
 
@@ -246,4 +358,14 @@ const uploadIds = {
   recentGreenOldDecision: '6a1f9451-2f6d-4b80-baf8-763a44df1007',
   redRun: '6a1f9451-2f6d-4b80-baf8-763a44df1004',
   unscoredRejected: '6a1f9451-2f6d-4b80-baf8-763a44df1006',
+};
+
+const runIds = {
+  grayApproved: '7a1f9451-2f6d-4b80-baf8-763a44df1003',
+  greenOverturned: '7a1f9451-2f6d-4b80-baf8-763a44df1001',
+};
+
+const videoAssetIds = {
+  grayApproved: '8a1f9451-2f6d-4b80-baf8-763a44df1003',
+  greenOverturned: '8a1f9451-2f6d-4b80-baf8-763a44df1001',
 };

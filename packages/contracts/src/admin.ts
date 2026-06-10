@@ -32,6 +32,14 @@ export const ModerationRunStatusSchema = z.enum([
   'failed',
 ]);
 
+export const ModerationTranscriptStatusSchema = z.enum([
+  'completed',
+  'disabled',
+  'failed',
+  'pending',
+  'skipped',
+]);
+
 export const ModerationLabelSchema = z.object({
   flagged: z.boolean(),
   key: z.string().trim().min(1),
@@ -77,13 +85,7 @@ export const ModerationQueueItemSchema = z.object({
   policyVersion: z.string().trim().min(1).nullable(),
   latestRunStatus: ModerationRunStatusSchema.nullable(),
   riskReasons: z.array(z.string().trim().min(1)),
-  transcriptStatus: z.enum([
-    'completed',
-    'disabled',
-    'failed',
-    'pending',
-    'skipped',
-  ]),
+  transcriptStatus: ModerationTranscriptStatusSchema,
   visualLabels: z.array(ModerationLabelSchema),
 });
 
@@ -134,6 +136,30 @@ export const ModerationStatsSchema = z.object({
   autoPublished: z.int().nonnegative(),
 });
 
+export const ModerationCalibrationDecisionSchema = z.object({
+  action: ModerationActionSchema,
+  actorId: z.string().trim().min(1),
+  decidedAt: z.iso.datetime(),
+});
+
+export const ModerationCalibrationRunSchema = z.object({
+  runId: z.uuid(),
+  uploadId: z.uuid(),
+  videoAssetId: z.uuid().nullable(),
+  completedAt: z.iso.datetime(),
+  outcome: AutoModerationOutcomeSchema,
+  policyVersion: z.string().trim().min(1).nullable(),
+  moderatorDecision: ModerationCalibrationDecisionSchema.nullable(),
+  greenOverturned: z.boolean().nullable(),
+  riskReasons: z.array(z.string().trim().min(1)),
+  transcriptStatus: ModerationTranscriptStatusSchema,
+});
+
+export const ModerationCalibrationRunListSchema = z.object({
+  items: z.array(ModerationCalibrationRunSchema),
+  nextCursor: z.string().trim().min(1).nullable(),
+});
+
 export const ModerationReadinessSchema = z.object({
   status: z.enum(['ready', 'degraded', 'disabled']),
   uploadProvider: z.enum(['mux', 'stub']),
@@ -174,6 +200,9 @@ export const BroadcastNotificationResponseSchema = z.object({
 export type RuntimeConfigPatch = z.infer<typeof RuntimeConfigPatchSchema>;
 export type ModerationAction = z.infer<typeof ModerationActionSchema>;
 export type ModerationRunStatus = z.infer<typeof ModerationRunStatusSchema>;
+export type ModerationTranscriptStatus = z.infer<
+  typeof ModerationTranscriptStatusSchema
+>;
 export type ModerationLabel = z.infer<typeof ModerationLabelSchema>;
 export type ModerationEvidenceFrame = z.infer<
   typeof ModerationEvidenceFrameSchema
@@ -189,6 +218,15 @@ export type ModerationUploadDetail = z.infer<
 export type FeedHealthItem = z.infer<typeof FeedHealthItemSchema>;
 export type FeedHealth = z.infer<typeof FeedHealthSchema>;
 export type ModerationStats = z.infer<typeof ModerationStatsSchema>;
+export type ModerationCalibrationDecision = z.infer<
+  typeof ModerationCalibrationDecisionSchema
+>;
+export type ModerationCalibrationRun = z.infer<
+  typeof ModerationCalibrationRunSchema
+>;
+export type ModerationCalibrationRunList = z.infer<
+  typeof ModerationCalibrationRunListSchema
+>;
 export type ModerationReadiness = z.infer<typeof ModerationReadinessSchema>;
 export type ModerationActionRequest = z.infer<
   typeof ModerationActionRequestSchema

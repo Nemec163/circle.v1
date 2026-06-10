@@ -11,6 +11,7 @@ import { getAdminSession } from '../../../src/auth';
 import {
   banSession,
   getFeedHealth,
+  getModerationCalibrationRuns,
   getModerationQueue,
   getModerationReadiness,
   getModerationStats,
@@ -44,23 +45,30 @@ export default async function ModerationPage({
   }
 
   const filters = parseModerationFilters(await searchParams);
-  const [queue, metricQueue, feedHealth, moderationStats, readiness] =
-    await Promise.all([
-      getModerationQueue(session.email, {
-        cursor: filters.cursor,
-        hasReports: filters.hasReports,
-        limit: moderationQueueLimit,
-        outcome: filters.outcome,
-        search: filters.search,
-        status: filters.status,
-      }),
-      getModerationQueue(session.email, {
-        limit: 100,
-      }),
-      getFeedHealth(session.email),
-      getModerationStats(session.email, { days: 30 }),
-      getModerationReadiness(session.email),
-    ]);
+  const [
+    queue,
+    metricQueue,
+    feedHealth,
+    moderationStats,
+    calibrationRuns,
+    readiness,
+  ] = await Promise.all([
+    getModerationQueue(session.email, {
+      cursor: filters.cursor,
+      hasReports: filters.hasReports,
+      limit: moderationQueueLimit,
+      outcome: filters.outcome,
+      search: filters.search,
+      status: filters.status,
+    }),
+    getModerationQueue(session.email, {
+      limit: 100,
+    }),
+    getFeedHealth(session.email),
+    getModerationStats(session.email, { days: 30 }),
+    getModerationCalibrationRuns(session.email, { days: 30, limit: 10 }),
+    getModerationReadiness(session.email),
+  ]);
   const flaggedCount = metricQueue.items.filter(
     (item) => item.reportCount > 0,
   ).length;
@@ -331,6 +339,29 @@ export default async function ModerationPage({
           <span>Moderator decisions: {moderationStats.decidedByModerator}</span>
           <span>Auto-published: {moderationStats.autoPublished}</span>
         </div>
+        <div
+          className="moderationCard__details"
+          data-testid="admin.moderation.calibration-runs"
+        >
+          {calibrationRuns.items.length === 0 ? (
+            <span>No completed calibration samples in this window.</span>
+          ) : (
+            calibrationRuns.items.map((run) => (
+              <span key={run.runId}>
+                <Link href={`/uploads/${run.uploadId}`}>
+                  {shortId(run.uploadId)}
+                </Link>
+                : {run.outcome} - {formatCalibrationDecision(run)}
+              </span>
+            ))
+          )}
+        </div>
+        {calibrationRuns.nextCursor ? (
+          <p className="page__description">
+            Showing latest 10 samples. Use the calibration API to export the
+            full 100-run review window.
+          </p>
+        ) : null}
       </article>
       <article className="card" data-testid="admin.moderation.feed-health">
         <strong>Feed health</strong>
@@ -785,4 +816,28 @@ function formatPercent(value: number | null) {
   }
 
   return `${(value * 100).toFixed(value === 0 ? 0 : 1)}%`;
+}
+
+function formatCalibrationDecision(
+  run: Awaited<
+    ReturnType<typeof getModerationCalibrationRuns>
+  >['items'][number],
+) {
+  if (!run.moderatorDecision) {
+    return 'awaiting moderator decision';
+  }
+
+  if (run.greenOverturned === true) {
+    return `${run.moderatorDecision.action} by ${run.moderatorDecision.actorId} (green overturned)`;
+  }
+
+  if (run.greenOverturned === false) {
+    return `${run.moderatorDecision.action} by ${run.moderatorDecision.actorId} (green confirmed)`;
+  }
+
+  return `${run.moderatorDecision.action} by ${run.moderatorDecision.actorId}`;
+}
+
+function shortId(value: string) {
+  return value.slice(0, 8);
 }

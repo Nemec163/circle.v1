@@ -10,6 +10,7 @@ import type {
   ModerationReadiness,
   AutoModerationOutcome,
   ModerationAction,
+  ModerationCalibrationRunList,
   ModerationQueue,
   ModerationStats,
   ModerationUploadDetail,
@@ -23,6 +24,7 @@ import {
   FeedHealthSchema,
   ModerationReportListSchema,
   ModerationReportSchema,
+  ModerationCalibrationRunListSchema,
   ModerationQueueItemSchema,
   ModerationQueueSchema,
   ModerationReadinessSchema,
@@ -155,6 +157,33 @@ export async function getModerationStats(
   return adminRequest(
     `/v1/moderation/stats?${searchParams.toString()}`,
     ModerationStatsSchema,
+    {
+      actorId,
+      method: 'GET',
+    },
+  );
+}
+
+export async function getModerationCalibrationRuns(
+  actorId: string,
+  options: {
+    cursor?: string | null;
+    days?: number;
+    limit?: number;
+  } = {},
+): Promise<ModerationCalibrationRunList> {
+  const searchParams = new URLSearchParams();
+
+  searchParams.set('days', String(options.days ?? 30));
+  searchParams.set('limit', String(options.limit ?? 25));
+
+  if (options.cursor) {
+    searchParams.set('cursor', options.cursor);
+  }
+
+  return adminRequest(
+    `/v1/moderation/calibration-runs?${searchParams.toString()}`,
+    ModerationCalibrationRunListSchema,
     {
       actorId,
       method: 'GET',
