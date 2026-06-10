@@ -117,6 +117,7 @@ D2. Pagination + filters
 
 D3. Review ergonomics
 - Keyboard shortcuts (j/k navigate, p publish, h hide, r reject, b ban with confirm), loading skeletons, error boundaries on fetch failures, optimistic action feedback.
+- 2026-06-10: implemented for the moderation queue. Hotkeys are active on queue cards, `loading.tsx` keeps the queue scannable while server data loads, the protected admin segment has a retryable error boundary for fetch failures, and moderation action buttons expose pending state during server actions.
 
 D4. Wire the reports queue from Phase C into navigation.
 

@@ -16,6 +16,7 @@ import {
   getModerationStats,
   moderateUpload,
 } from '../../../src/api';
+import { ModerationActionButton } from '../../../src/components/moderation-action-button';
 import { ModerationHotkeys } from '../../../src/components/moderation-hotkeys';
 import { buildProductReadyGate } from '../../../src/product-ready-gate';
 
@@ -572,14 +573,13 @@ export default async function ModerationPage({
                       value={item.uploadId}
                     />
                     <input name="action" type="hidden" value="approve" />
-                    <button
-                      className="button button--primary"
-                      data-hotkey-action="publish"
-                      data-hotkey-button="publish"
-                      type="submit"
+                    <ModerationActionButton
+                      hotkeyAction="publish"
+                      pendingLabel="Publishing"
+                      variant="primary"
                     >
                       Publish
-                    </button>
+                    </ModerationActionButton>
                   </form>
                 ) : (
                   <button
@@ -593,26 +593,22 @@ export default async function ModerationPage({
                 <form action={moderateAction} data-hotkey-action="hide">
                   <input name="uploadId" type="hidden" value={item.uploadId} />
                   <input name="action" type="hidden" value="hide" />
-                  <button
-                    className="button button--ghost"
-                    data-hotkey-action="hide"
-                    data-hotkey-button="hide"
-                    type="submit"
+                  <ModerationActionButton
+                    hotkeyAction="hide"
+                    pendingLabel="Hiding"
                   >
                     Hide
-                  </button>
+                  </ModerationActionButton>
                 </form>
                 <form action={moderateAction} data-hotkey-action="reject">
                   <input name="uploadId" type="hidden" value={item.uploadId} />
                   <input name="action" type="hidden" value="reject" />
-                  <button
-                    className="button button--ghost"
-                    data-hotkey-action="reject"
-                    data-hotkey-button="reject"
-                    type="submit"
+                  <ModerationActionButton
+                    hotkeyAction="reject"
+                    pendingLabel="Rejecting"
                   >
                     Reject
-                  </button>
+                  </ModerationActionButton>
                 </form>
                 {item.sessionId ? (
                   <form action={banAction} data-hotkey-action="ban">
@@ -621,14 +617,12 @@ export default async function ModerationPage({
                       type="hidden"
                       value={item.sessionId}
                     />
-                    <button
-                      className="button button--ghost"
-                      data-hotkey-action="ban"
-                      data-hotkey-button="ban"
-                      type="submit"
+                    <ModerationActionButton
+                      hotkeyAction="ban"
+                      pendingLabel="Banning"
                     >
                       Ban session
-                    </button>
+                    </ModerationActionButton>
                   </form>
                 ) : null}
               </div>
