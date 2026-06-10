@@ -4,3 +4,16 @@ export function supportsNativeFeedPlayback(params: {
 }) {
   return params.appOwnership !== 'expo' && Boolean(params.source);
 }
+
+export type FeedVideoPlayerStatus =
+  | 'idle'
+  | 'loading'
+  | 'readyToPlay'
+  | 'error';
+
+export function shouldShowFeedVideoBuffering(params: {
+  shouldPlay: boolean;
+  status: FeedVideoPlayerStatus;
+}) {
+  return params.shouldPlay && ['idle', 'loading'].includes(params.status);
+}

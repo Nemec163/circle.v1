@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import Constants from 'expo-constants';
 import {
+  ActivityIndicator,
   Image,
   ImageBackground,
   PanResponder,
@@ -21,7 +22,11 @@ import { colors, motion, shape, spacing } from '@circle/design-tokens';
 import { useRuntimeConfig } from '../hooks/use-runtime-config';
 import { mobileApiClient } from '../lib/circle-api-client';
 import { triggerImpact, triggerNotification } from '../lib/haptics';
-import { supportsNativeFeedPlayback } from '../lib/video-runtime';
+import {
+  shouldShowFeedVideoBuffering,
+  supportsNativeFeedPlayback,
+  type FeedVideoPlayerStatus,
+} from '../lib/video-runtime';
 import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
 import { ReportSheet } from './report-sheet';
 
@@ -548,9 +553,18 @@ function PlayableVideo({
     player.staysActiveInBackground = false;
     player.showNowPlayingNotification = false;
   });
+  const [playerStatus, setPlayerStatus] = useState<FeedVideoPlayerStatus>(
+    player.status,
+  );
+  const showBuffering = shouldShowFeedVideoBuffering({
+    shouldPlay,
+    status: playerStatus,
+  });
 
   useEffect(() => {
     const subscription = player.addListener('statusChange', ({ status }) => {
+      setPlayerStatus(status);
+
       if (status === 'error') {
         onPlaybackError();
       }
@@ -564,6 +578,16 @@ function PlayableVideo({
       subscription.remove();
     };
   }, [onPlaybackError, player]);
+
+  useEffect(() => {
+    const subscription = player.addListener('sourceLoad', () => {
+      setPlayerStatus('readyToPlay');
+    });
+
+    return () => {
+      subscription.remove();
+    };
+  }, [player]);
 
   useEffect(() => {
     const pause = () => {
@@ -600,13 +624,28 @@ function PlayableVideo({
   }, [onPlaybackError, player, shouldPlay]);
 
   return (
-    <VideoView
-      player={player}
-      style={styles.video}
-      nativeControls={false}
-      allowsVideoFrameAnalysis={false}
-      contentFit="cover"
-    />
+    <View style={styles.video}>
+      <VideoView
+        player={player}
+        style={styles.video}
+        nativeControls={false}
+        allowsVideoFrameAnalysis={false}
+        contentFit="cover"
+      />
+      {showBuffering ? (
+        <View
+          accessibilityLabel="Loading video"
+          accessibilityRole="progressbar"
+          pointerEvents="none"
+          style={styles.bufferingOverlay}
+          testID="feed.video-buffering"
+        >
+          <View style={styles.bufferingIndicator}>
+            <ActivityIndicator color={colors.textPrimary} size="small" />
+          </View>
+        </View>
+      ) : null}
+    </View>
   );
 }
 
@@ -755,6 +794,21 @@ const styles = StyleSheet.create({
     flex: 1,
     width: '100%',
     height: '100%',
+  },
+  bufferingOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  bufferingIndicator: {
+    alignItems: 'center',
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorder,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    justifyContent: 'center',
+    width: 36,
   },
   posterFallback: {
     alignItems: 'center',
