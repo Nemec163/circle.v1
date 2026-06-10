@@ -22,7 +22,15 @@ import {
   withTransaction,
 } from '@circle/shared/upload-persistence';
 
+type AutoPublishCalibrationGate = {
+  completedRuns: number;
+  greenDecisions: number;
+  greenOverturnRate: number | null;
+  ready: boolean;
+};
+
 type ModerationRuntimeSettings = {
+  autoPublishCalibrationGate: AutoPublishCalibrationGate;
   autoPublishGreenEnabled: boolean;
   dailySpendGuardUsd: number;
   escalationVendor: string;
@@ -61,6 +69,12 @@ type ModerationCandidateRow = {
 
 type RuntimeConfigRow = {
   value: Record<string, unknown>;
+};
+
+type AutoPublishCalibrationRow = {
+  green_decisions: string | null;
+  green_overturns: string | null;
+  total_runs: string | null;
 };
 
 type MuxPlaybackId = {
@@ -111,6 +125,9 @@ const TRANSCRIPTION_SPEND_TTL_SECONDS = 48 * 60 * 60;
 const TRANSCRIPTION_BUDGET_EXHAUSTED_REASON =
   'transcript_daily_budget_exhausted';
 const DEFAULT_MODERATION_REQUEST_TIMEOUT_MS = 60_000;
+const AUTO_PUBLISH_CALIBRATION_WINDOW_DAYS = 30;
+const AUTO_PUBLISH_CALIBRATION_RUN_TARGET = 100;
+const AUTO_PUBLISH_GREEN_OVERTURN_RATE_MAXIMUM = 0.05;
 
 export async function runModerationEnrichment(
   env: WorkerEnv,
@@ -402,6 +419,12 @@ export async function runModerationEnrichment(
           [
             started.row.upload_id,
             JSON.stringify({
+              autoPublishCalibration: {
+                ...settings.autoPublishCalibrationGate,
+                maxGreenOverturnRate: AUTO_PUBLISH_GREEN_OVERTURN_RATE_MAXIMUM,
+                requiredRuns: AUTO_PUBLISH_CALIBRATION_RUN_TARGET,
+                windowDays: AUTO_PUBLISH_CALIBRATION_WINDOW_DAYS,
+              },
               outcome: riskSummary.outcome,
               policyVersion: AUTO_MODERATION_POLICY_VERSION,
             }),
@@ -840,7 +863,7 @@ function parseModerationRunTimestamp(value: string | null) {
 }
 
 async function loadModerationSettings(pool: Pool, env: WorkerEnv) {
-  const base: ModerationRuntimeSettings = {
+  const base: Omit<ModerationRuntimeSettings, 'autoPublishCalibrationGate'> = {
     autoPublishGreenEnabled: env.RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED,
     dailySpendGuardUsd: env.RUNTIME_MODERATION_DAILY_SPEND_GUARD_USD,
     escalationVendor: env.RUNTIME_MODERATION_ESCALATION_VENDOR,
@@ -864,7 +887,7 @@ async function loadModerationSettings(pool: Pool, env: WorkerEnv) {
   );
   const value = result.rows[0]?.value ?? {};
 
-  return {
+  const settings = {
     ...base,
     autoPublishGreenEnabled:
       typeof value.moderationAutoPublishGreenEnabled === 'boolean'
@@ -898,7 +921,141 @@ async function loadModerationSettings(pool: Pool, env: WorkerEnv) {
       typeof value.moderationTranscriptEnabled === 'boolean'
         ? value.moderationTranscriptEnabled
         : base.transcriptEnabled,
+  } satisfies Omit<ModerationRuntimeSettings, 'autoPublishCalibrationGate'>;
+
+  return {
+    ...settings,
+    autoPublishCalibrationGate: settings.autoPublishGreenEnabled
+      ? await loadAutoPublishCalibrationGate(pool)
+      : buildAutoPublishCalibrationGate({
+          completedRuns: 0,
+          greenDecisions: 0,
+          greenOverturns: 0,
+        }),
   } satisfies ModerationRuntimeSettings;
+}
+
+async function loadAutoPublishCalibrationGate(pool: Pool) {
+  const end = new Date();
+  const start = new Date(
+    end.getTime() - AUTO_PUBLISH_CALIBRATION_WINDOW_DAYS * 24 * 60 * 60 * 1000,
+  );
+  const result = await pool.query<AutoPublishCalibrationRow>(
+    `
+      /* auto_publish_calibration_gate */
+      with completed_window_runs as (
+        select
+          id,
+          upload_intent_id,
+          outcome,
+          completed_at,
+          created_at
+        from moderation_run
+        where status = 'completed'
+          and outcome is not null
+          and completed_at >= $1::timestamptz
+          and completed_at <= $2::timestamptz
+      ),
+      latest_window_runs as (
+        select
+          upload_intent_id,
+          outcome,
+          completed_at
+        from (
+          select
+            id,
+            upload_intent_id,
+            outcome,
+            completed_at,
+            row_number() over (
+              partition by upload_intent_id
+              order by completed_at desc, created_at desc, id desc
+            ) as run_rank
+          from completed_window_runs
+        ) ranked_runs
+        where run_rank = 1
+      ),
+      moderator_actions as (
+        select
+          target_entity_id,
+          action,
+          created_at
+        from moderation_audit_log
+        where target_entity_type = 'upload_intent'
+          and action in ('approve', 'hide', 'reject')
+          and created_at >= $1::timestamptz
+          and created_at <= $2::timestamptz
+      ),
+      upload_decisions as (
+        select
+          lwr.upload_intent_id,
+          lwr.outcome,
+          bool_or(ma.action in ('approve', 'hide', 'reject')) as has_moderator_decision,
+          bool_or(ma.action in ('hide', 'reject')) as has_hide_or_reject
+        from latest_window_runs lwr
+        left join moderator_actions ma
+          on ma.target_entity_id = lwr.upload_intent_id::text
+          and ma.created_at >= lwr.completed_at
+        group by lwr.upload_intent_id, lwr.outcome
+      )
+      select
+        (
+          select count(*)::text
+          from completed_window_runs
+        ) as total_runs,
+        count(*) filter (
+          where outcome = 'green' and has_moderator_decision
+        )::text as green_decisions,
+        count(*) filter (
+          where outcome = 'green' and has_hide_or_reject
+        )::text as green_overturns
+      from upload_decisions
+    `,
+    [start.toISOString(), end.toISOString()],
+  );
+  const row = result.rows[0];
+
+  return buildAutoPublishCalibrationGate({
+    completedRuns: normalizePostgresCount(row?.total_runs),
+    greenDecisions: normalizePostgresCount(row?.green_decisions),
+    greenOverturns: normalizePostgresCount(row?.green_overturns),
+  });
+}
+
+function buildAutoPublishCalibrationGate(params: {
+  completedRuns: number;
+  greenDecisions: number;
+  greenOverturns: number;
+}): AutoPublishCalibrationGate {
+  const greenOverturnRate =
+    params.greenDecisions === 0
+      ? null
+      : params.greenOverturns / params.greenDecisions;
+
+  return {
+    completedRuns: params.completedRuns,
+    greenDecisions: params.greenDecisions,
+    greenOverturnRate,
+    ready:
+      params.completedRuns >= AUTO_PUBLISH_CALIBRATION_RUN_TARGET &&
+      greenOverturnRate !== null &&
+      greenOverturnRate <= AUTO_PUBLISH_GREEN_OVERTURN_RATE_MAXIMUM,
+  };
+}
+
+function normalizePostgresCount(value: unknown) {
+  const parsed =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Number.parseInt(value, 10)
+        : 0;
+
+  if (!Number.isFinite(parsed) || parsed <= 0) {
+    return 0;
+  }
+
+  return Math.floor(parsed);
 }
 
 async function selectModerationCandidate(client: PgClient, uploadId: string) {
@@ -1011,6 +1168,7 @@ function shouldAutoPublish(params: {
 }) {
   return (
     params.settings.autoPublishGreenEnabled &&
+    params.settings.autoPublishCalibrationGate.ready &&
     params.riskOutcome === 'green' &&
     params.visualStatus === 'completed' &&
     params.settings.transcriptEnabled &&

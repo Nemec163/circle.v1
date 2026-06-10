@@ -462,6 +462,120 @@ describe('runModerationEnrichment', () => {
     });
     expect(fetchUrlCallCount(fetchImpl, '/v1/audio/transcriptions')).toBe(1);
   });
+
+  it('does not auto-publish green when the calibration gate is below target', async () => {
+    const query = createAutoPublishModerationQuery({
+      allowAutoPublish: false,
+      completedRuns: 42,
+      greenDecisions: 20,
+      greenOverturns: 0,
+    });
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+    const invalidateFeedInventory = vi.fn();
+
+    const result = await runModerationEnrichment(
+      {
+        ...createModerationEnv(),
+        RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED: true,
+      },
+      pool,
+      {
+        reason: 'asset_ready',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+        invalidateFeedInventory,
+      },
+    );
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+    expect(
+      query.mock.calls.some(
+        (call) =>
+          typeof call[0] === 'string' &&
+          call[0].includes('update video_visibility'),
+      ),
+    ).toBe(false);
+    expect(
+      query.mock.calls.some(
+        (call) =>
+          typeof call[0] === 'string' && call[0].includes('auto_publish_green'),
+      ),
+    ).toBe(false);
+    expect(invalidateFeedInventory).not.toHaveBeenCalled();
+  });
+
+  it('auto-publishes green only after the calibration gate passes', async () => {
+    const query = createAutoPublishModerationQuery({
+      allowAutoPublish: true,
+      completedRuns: 100,
+      greenDecisions: 50,
+      greenOverturns: 1,
+    });
+    const client = createClient(query);
+    const pool = createPool(client, query);
+    const fetchImpl = createModerationFetch();
+    const invalidateFeedInventory = vi.fn();
+
+    const result = await runModerationEnrichment(
+      {
+        ...createModerationEnv(),
+        RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED: true,
+      },
+      pool,
+      {
+        reason: 'asset_ready',
+        uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+      },
+      {
+        fetchImpl,
+        invalidateFeedInventory,
+      },
+    );
+
+    expect(result).toMatchObject({
+      moderationOutcome: 'green',
+      outcome: 'completed',
+    });
+    expect(
+      query.mock.calls.some(
+        (call) =>
+          typeof call[0] === 'string' &&
+          call[0].includes('update video_visibility'),
+      ),
+    ).toBe(true);
+    const auditCall = query.mock.calls.find(
+      (call) =>
+        typeof call[0] === 'string' &&
+        call[0].includes('insert into moderation_audit_log') &&
+        call[0].includes('auto_publish_green'),
+    );
+    const auditValues =
+      ((auditCall as unknown as unknown[] | undefined)?.[1] as
+        | unknown[]
+        | undefined) ?? [];
+    const metadata = JSON.parse(String(auditValues[1])) as Record<
+      string,
+      unknown
+    >;
+
+    expect(metadata.autoPublishCalibration).toMatchObject({
+      completedRuns: 100,
+      greenDecisions: 50,
+      greenOverturnRate: 0.02,
+      maxGreenOverturnRate: 0.05,
+      ready: true,
+      requiredRuns: 100,
+      windowDays: 30,
+    });
+    expect(invalidateFeedInventory).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('withRequestTimeout', () => {
@@ -566,6 +680,47 @@ function createReadyModerationQuery(
     }
 
     throw new Error(`Unexpected query: ${String(sql)}`);
+  });
+}
+
+function createAutoPublishModerationQuery(params: {
+  allowAutoPublish: boolean;
+  completedRuns: number;
+  greenDecisions: number;
+  greenOverturns: number;
+}) {
+  const baseQuery = createReadyModerationQuery();
+
+  return vi.fn(async (sql: string) => {
+    if (
+      typeof sql === 'string' &&
+      sql.includes('auto_publish_calibration_gate')
+    ) {
+      return {
+        rows: [
+          {
+            green_decisions: String(params.greenDecisions),
+            green_overturns: String(params.greenOverturns),
+            total_runs: String(params.completedRuns),
+          },
+        ],
+      } as never;
+    }
+
+    if (
+      typeof sql === 'string' &&
+      (sql.includes('update video_visibility') ||
+        sql.includes('insert into moderation_audit_log') ||
+        sql.includes('insert into notification'))
+    ) {
+      if (!params.allowAutoPublish) {
+        throw new Error(`Unexpected auto-publish query: ${sql}`);
+      }
+
+      return { rows: [] } as never;
+    }
+
+    return baseQuery(sql);
   });
 }
 
