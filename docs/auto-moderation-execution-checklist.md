@@ -61,7 +61,8 @@ Companion docs:
   - 2026-06-10: product-ready gates now require 100+ calibration runs and measured green overturn rate <= 5% before green auto-publish can be considered ready. The threshold is enforced in [scripts/product-ready-smoke.mjs](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/scripts/product-ready-smoke.mjs) and the admin QA gate in [apps/admin/src/product-ready-gate.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/src/product-ready-gate.ts).
 - [ ] Enable only calibrated green path
   - 2026-06-10: [apps/worker/src/moderation-jobs.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.ts) now fails closed even if `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED=true`: green auto-publish also requires a 30-day calibration window with 100+ completed runs, at least one measured green moderator decision, and green overturn rate <= 5%. Live enablement is still pending OpenAI/Mux credentials and real calibration data.
-- [ ] Keep gray and red manual
+- [x] Keep gray and red manual
+  - 2026-06-10: [apps/worker/src/moderation-jobs.test.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/worker/src/moderation-jobs.test.ts) now verifies gray and red automated outcomes stay shadowed/manual even when green auto-publish is enabled and the calibration gate passes. Only green can reach the `auto_publish_green` runtime path.
 
 ## Phase 3: Apple 1.2 Completion
 

@@ -576,6 +576,86 @@ describe('runModerationEnrichment', () => {
     });
     expect(invalidateFeedInventory).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps gray and red outcomes manual after the calibration gate passes', async () => {
+    const scenarios = [
+      {
+        expectedOutcome: 'gray',
+        visualModerationResult: {
+          categories: {
+            violence: false,
+          },
+          category_scores: {
+            violence: 0.5,
+          },
+          flagged: false,
+        },
+      },
+      {
+        expectedOutcome: 'red',
+        visualModerationResult: {
+          categories: {
+            'sexual/minors': true,
+          },
+          category_scores: {
+            'sexual/minors': 0.71,
+          },
+          flagged: true,
+        },
+      },
+    ] as const;
+
+    for (const scenario of scenarios) {
+      const query = createAutoPublishModerationQuery({
+        allowAutoPublish: false,
+        completedRuns: 100,
+        greenDecisions: 50,
+        greenOverturns: 1,
+      });
+      const client = createClient(query);
+      const pool = createPool(client, query);
+      const fetchImpl = createModerationFetch({
+        visualModerationResult: scenario.visualModerationResult,
+      });
+      const invalidateFeedInventory = vi.fn();
+
+      const result = await runModerationEnrichment(
+        {
+          ...createModerationEnv(),
+          RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED: true,
+        },
+        pool,
+        {
+          reason: 'asset_ready',
+          uploadId: '6988d796-b561-4f5c-bd27-768e5f992dd4',
+        },
+        {
+          fetchImpl,
+          invalidateFeedInventory,
+        },
+      );
+
+      expect(result).toMatchObject({
+        moderationOutcome: scenario.expectedOutcome,
+        outcome: 'completed',
+      });
+      expect(
+        query.mock.calls.some(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('update video_visibility'),
+        ),
+      ).toBe(false);
+      expect(
+        query.mock.calls.some(
+          (call) =>
+            typeof call[0] === 'string' &&
+            call[0].includes('auto_publish_green'),
+        ),
+      ).toBe(false);
+      expect(invalidateFeedInventory).not.toHaveBeenCalled();
+    }
+  });
 });
 
 describe('withRequestTimeout', () => {
@@ -724,8 +804,14 @@ function createAutoPublishModerationQuery(params: {
   });
 }
 
-function createModerationFetch() {
-  return vi.fn<typeof fetch>(async (input) => {
+function createModerationFetch(
+  options: {
+    transcriptModerationResult?: ModerationApiResult;
+    transcriptText?: string;
+    visualModerationResult?: ModerationApiResult;
+  } = {},
+) {
+  return vi.fn<typeof fetch>(async (input, init) => {
     const url = String(input);
 
     if (url.includes('api.mux.com/video/v1/assets/asset-1')) {
@@ -761,14 +847,19 @@ function createModerationFetch() {
 
     if (url.includes('/v1/audio/transcriptions')) {
       return Response.json({
-        text: 'hello circle',
+        text: options.transcriptText ?? 'hello circle',
       });
     }
 
     if (url.includes('/v1/moderations')) {
+      const body = typeof init?.body === 'string' ? init.body : '';
+      const moderationResult = body.includes('"type":"image_url"')
+        ? options.visualModerationResult
+        : options.transcriptModerationResult;
+
       return Response.json({
         results: [
-          {
+          moderationResult ?? {
             categories: {},
             category_scores: {},
             flagged: false,
@@ -780,6 +871,12 @@ function createModerationFetch() {
     throw new Error(`Unexpected fetch: ${url}`);
   });
 }
+
+type ModerationApiResult = {
+  categories: Record<string, boolean>;
+  category_scores: Record<string, number>;
+  flagged: boolean;
+};
 
 function fetchUrlCallCount(
   fetchImpl: ReturnType<typeof createModerationFetch>,

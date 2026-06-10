@@ -143,6 +143,7 @@ E4. Calibration toward auto-publish (Phase 2)
 - Track overturn metrics: auto-outcome vs. final moderator decision (query over `moderation_run` + `moderation_audit_log`; surface a small stats block on the admin moderation page).
 - 2026-06-10: implemented aggregate stats plus paginated calibration sample listing. `/v1/moderation/calibration-runs` returns completed runs with outcome, risk reasons, transcript status, and latest later moderator decision; the admin moderation page shows the latest 10 samples and the API supports exporting up to 100 per page.
 - 2026-06-10: worker-side green auto-publish now requires the calibration gate at runtime, not just in admin/product smoke checks. If the flag is enabled before the dev stack has 100+ completed runs and measured green overturn rate <= 5%, the upload remains shadowed/manual instead of becoming eligible.
+- 2026-06-10: worker tests now pin the manual-review invariant for gray and red outcomes even after the calibration gate passes; only green can execute `auto_publish_green`.
 - Collect 100+ moderated uploads on the dev stack; if green false-positive (moderator overturn) rate < 5%, freeze thresholds as a new policy version and set `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED=true` on dev.
 - Keep Phase 4 (auto-reject) deferred until post-calibration data exists.
 
