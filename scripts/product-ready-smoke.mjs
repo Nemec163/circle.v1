@@ -17,6 +17,29 @@ export const publicLaunchInventoryTarget = 100;
 export const moderationCalibrationRunTarget = 100;
 export const greenOverturnRateMaximum = 0.05;
 
+const publicPageProbes = [
+  {
+    key: 'privacy',
+    path: '/privacy',
+    requiredText: ['Circle Privacy Policy', 'support@circle.app'],
+  },
+  {
+    key: 'terms',
+    path: '/terms',
+    requiredText: ['Circle Terms Of Service', 'support@circle.app'],
+  },
+  {
+    key: 'communityGuidelines',
+    path: '/community-guidelines',
+    requiredText: ['Circle Community Guidelines', 'support@circle.app'],
+  },
+  {
+    key: 'support',
+    path: '/support',
+    requiredText: ['Circle Support', 'support@circle.app'],
+  },
+];
+
 export function parseProductReadySmokeArgs(argv) {
   const args = {
     allowBlocked: false,
@@ -161,6 +184,7 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     readiness,
     feedHealth,
     stats,
+    ...publicPageResults
   ] = await Promise.all([
     request(fetchImpl, `${config.apiBaseUrl}/health`),
     request(fetchImpl, `${config.apiBaseUrl}/v1/config`),
@@ -177,6 +201,9 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     request(fetchImpl, `${config.apiBaseUrl}/v1/moderation/stats?days=30`, {
       headers: adminHeadersValue,
     }),
+    ...publicPageProbes.map((probe) =>
+      request(fetchImpl, `${config.apiBaseUrl}${probe.path}`),
+    ),
   ]);
 
   const snapshot = {
@@ -187,6 +214,12 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     readinessUnauth,
     runtimeConfig,
     stats,
+    publicPages: Object.fromEntries(
+      publicPageProbes.map((probe, index) => [
+        probe.key,
+        publicPageResults[index],
+      ]),
+    ),
   };
 
   if (config.exerciseUgcControls) {
@@ -256,6 +289,11 @@ export function buildProductReadySmokeReport(snapshot) {
   const greenOverturnRate = readNullableRate(stats?.greenOverturnRate);
   const ugcControls = snapshot.ugcControls ?? null;
   const uploadShadow = snapshot.uploadShadow ?? null;
+  const publicPages = buildPublicPageReport(snapshot.publicPages ?? {});
+
+  for (const page of Object.values(publicPages)) {
+    blockers.push(...page.blockers);
+  }
 
   if (readiness) {
     if (readiness.status !== 'ready') {
@@ -333,6 +371,16 @@ export function buildProductReadySmokeReport(snapshot) {
           uploadProvider: readiness.uploadProvider,
         }
       : null,
+    publicPages: Object.fromEntries(
+      Object.entries(publicPages).map(([key, page]) => [
+        key,
+        {
+          contentType: page.contentType,
+          ok: page.ok,
+          status: page.status,
+        },
+      ]),
+    ),
     status:
       uniqueBlockers.length > 0
         ? 'blocked'
@@ -416,6 +464,18 @@ function printProductReadySmokeReport(report, config) {
     console.log(`Upload shadow flow: ${report.uploadShadow.status}.`);
   }
 
+  if (report.publicPages) {
+    const failedPublicPages = Object.entries(report.publicPages)
+      .filter(([, page]) => !page.ok)
+      .map(([key]) => key);
+
+    console.log(
+      failedPublicPages.length === 0
+        ? 'Public pages: ready.'
+        : `Public pages: failed (${failedPublicPages.join(', ')}).`,
+    );
+  }
+
   if (report.blockers.length > 0) {
     console.log(`Blockers: ${report.blockers.join(', ')}`);
   }
@@ -432,14 +492,21 @@ async function request(fetchImpl, url, options = {}) {
 
     return {
       body: parseBody(text),
+      headers: {
+        cacheControl: response.headers.get('cache-control'),
+        contentType: response.headers.get('content-type'),
+      },
       status: response.status,
+      text,
     };
   } catch (error) {
     return {
       body: {
         error: error instanceof Error ? error.message : String(error),
       },
+      headers: {},
       status: 0,
+      text: '',
     };
   }
 }
@@ -1037,6 +1104,41 @@ function parseBody(text) {
 
 function statusOk(result) {
   return result.status >= 200 && result.status < 300;
+}
+
+function buildPublicPageReport(publicPages) {
+  return Object.fromEntries(
+    publicPageProbes.map((probe) => [
+      probe.key,
+      validatePublicPage(probe, publicPages[probe.key]),
+    ]),
+  );
+}
+
+function validatePublicPage(probe, result) {
+  const blockers = [];
+  const status = result?.status ?? 0;
+  const contentType = result?.headers?.contentType ?? null;
+  const text = result?.text ?? '';
+
+  if (!statusOk(result ?? { status: 0 })) {
+    blockers.push(`public_page_unavailable_${probe.key}`);
+  }
+
+  if (!contentType?.toLowerCase().includes('text/html')) {
+    blockers.push(`public_page_not_html_${probe.key}`);
+  }
+
+  if (!probe.requiredText.every((needle) => text.includes(needle))) {
+    blockers.push(`public_page_content_missing_${probe.key}`);
+  }
+
+  return {
+    blockers,
+    contentType,
+    ok: blockers.length === 0,
+    status,
+  };
 }
 
 function isProtectedStatus(status) {

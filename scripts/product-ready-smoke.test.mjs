@@ -108,6 +108,55 @@ describe('product-ready smoke helpers', () => {
     expect(report.status).toBe('ready');
     expect(report.blockers).toEqual([]);
     expect(report.warnings).toEqual([]);
+    expect(report.publicPages).toMatchObject({
+      communityGuidelines: {
+        ok: true,
+      },
+      privacy: {
+        ok: true,
+      },
+      support: {
+        ok: true,
+      },
+      terms: {
+        ok: true,
+      },
+    });
+  });
+
+  it('blocks when a required public policy page is unavailable', () => {
+    const report = buildProductReadySmokeReport({
+      ...createSnapshot({
+        greenOverturnRate: 0.02,
+        liveInventoryCount: 120,
+        readinessStatus: 'ready',
+        totalRuns: 120,
+        uploadProvider: 'mux',
+      }),
+      publicPages: {
+        ...createPublicPagesSnapshot(),
+        privacy: {
+          body: 'not found',
+          headers: {
+            contentType: 'text/plain',
+          },
+          status: 404,
+          text: 'not found',
+        },
+      },
+    });
+
+    expect(report.status).toBe('blocked');
+    expect(report.blockers).toEqual([
+      'public_page_unavailable_privacy',
+      'public_page_not_html_privacy',
+      'public_page_content_missing_privacy',
+    ]);
+    expect(report.publicPages.privacy).toMatchObject({
+      contentType: 'text/plain',
+      ok: false,
+      status: 404,
+    });
   });
 
   it('blocks once calibration exists but green overturn rate is unmeasured', () => {
@@ -663,6 +712,30 @@ function createSnapshot({
       },
       status: 200,
     },
+    publicPages: createPublicPagesSnapshot(),
+  };
+}
+
+function createPublicPagesSnapshot() {
+  return {
+    communityGuidelines: htmlResult(
+      'Circle Community Guidelines support@circle.app',
+    ),
+    privacy: htmlResult('Circle Privacy Policy support@circle.app'),
+    support: htmlResult('Circle Support support@circle.app'),
+    terms: htmlResult('Circle Terms Of Service support@circle.app'),
+  };
+}
+
+function htmlResult(text) {
+  return {
+    body: text,
+    headers: {
+      cacheControl: 'public, max-age=300',
+      contentType: 'text/html; charset=utf-8',
+    },
+    status: 200,
+    text,
   };
 }
 
