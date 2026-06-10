@@ -14,26 +14,29 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape, spacing } from '@circle/design-tokens';
 
-import { BottomNav } from '../src/components/bottom-nav';
-import { FeedCard } from '../src/components/feed-card';
-import { SkeletonBlock } from '../src/components/mobile-skeleton';
+import { FeedCard } from '../../src/components/feed-card';
+import { SkeletonBlock } from '../../src/components/mobile-skeleton';
 import {
   CircleMediaFrame,
   GlassPill,
   Icon,
   IconButton,
   TopNav,
-} from '../src/components/mobile-chrome';
-import { useFeedQueue } from '../src/hooks/use-feed-queue';
-import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
-import { getNextFeedIndex, shouldMountFeedPlayer } from '../src/lib/feed-queue';
-import { useMobileShellStore } from '../src/store/mobile-shell-store';
+} from '../../src/components/mobile-chrome';
+import { useFeedQueue } from '../../src/hooks/use-feed-queue';
+import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
+import {
+  getNextFeedIndex,
+  shouldMountFeedPlayer,
+} from '../../src/lib/feed-queue';
+import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function HomeScreen() {
   const router = useRouter();
   const { focusUploadId } = useLocalSearchParams<{ focusUploadId?: string }>();
   const listRef = useRef<FlatList>(null);
   const [pageHeight, setPageHeight] = useState(0);
+  const [screenFocused, setScreenFocused] = useState(true);
   const hydrated = useMobileShellStore((state) => state.hydrated);
   const sessionToken = useMobileShellStore((state) => state.sessionToken);
   const configQuery = useRuntimeConfig(hydrated);
@@ -53,6 +56,16 @@ export default function HomeScreen() {
     hydrated && Boolean(sessionToken) && feedEnabled,
     sessionToken,
     typeof focusUploadId === 'string' ? focusUploadId : null,
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFocused(true);
+
+      return () => {
+        setScreenFocused(false);
+      };
+    }, []),
   );
 
   useFocusEffect(
@@ -250,14 +263,13 @@ export default function HomeScreen() {
               item={item}
               onCreatorHidden={removeCreator}
               onRequestNext={() => onRequestNextFeedItem(index)}
-              shouldPlay={index === activeIndex}
+              shouldPlay={screenFocused && index === activeIndex}
               shouldMountPlayer={shouldMountFeedPlayer(index, activeIndex)}
               useFallbackPlayback={useFallbackPlayback}
             />
           </View>
         )}
       />
-      <BottomNav />
     </SafeAreaView>
   );
 }
@@ -305,7 +317,6 @@ function FeedLoadingScreen() {
           <SkeletonBlock height={14} width="52%" />
         </View>
       </View>
-      <BottomNav />
     </SafeAreaView>
   );
 }
@@ -400,7 +411,6 @@ function FeedStateScreen({
         </View>
         {action}
       </View>
-      <BottomNav />
     </SafeAreaView>
   );
 }

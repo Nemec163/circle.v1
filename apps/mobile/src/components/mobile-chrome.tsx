@@ -63,6 +63,7 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   check: 'check',
   check_circle: 'check-circle',
   chevronDown: 'chevron-down',
+  chevron_left: 'chevron-left',
   chevron_right: 'chevron-right',
   close: 'x',
   done_all: 'check-circle',

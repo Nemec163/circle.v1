@@ -4,14 +4,13 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { BottomNav } from '../src/components/bottom-nav';
-import { Icon, TopNav } from '../src/components/mobile-chrome';
-import { SkeletonBlock } from '../src/components/mobile-skeleton';
-import { useMarkNotificationRead } from '../src/hooks/use-mark-notification-read';
-import { useNotificationsList } from '../src/hooks/use-notifications-list';
-import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
-import { resolveNotificationHref } from '../src/lib/notification-deep-link';
-import { buildNotificationInboxGroups } from '../src/lib/notification-inbox-ui';
+import { Icon, TopNav } from '../../src/components/mobile-chrome';
+import { SkeletonBlock } from '../../src/components/mobile-skeleton';
+import { useMarkNotificationRead } from '../../src/hooks/use-mark-notification-read';
+import { useNotificationsList } from '../../src/hooks/use-notifications-list';
+import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
+import { resolveNotificationHref } from '../../src/lib/notification-deep-link';
+import { buildNotificationInboxGroups } from '../../src/lib/notification-inbox-ui';
 
 export default function NotificationsScreen() {
   const router = useRouter();
@@ -52,19 +51,6 @@ export default function NotificationsScreen() {
       testID="screen.notifications"
     >
       <TopNav
-        left={
-          <Pressable
-            accessibilityLabel="Back to feed"
-            accessibilityRole="button"
-            onPress={() => router.replace('/')}
-            style={({ pressed }) => [
-              styles.doneButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Icon name="arrow_back" size={28} />
-          </Pressable>
-        }
         right={
           unreadItems.length > 0 ? (
             <Pressable
@@ -150,7 +136,6 @@ export default function NotificationsScreen() {
           </>
         )}
       </ScrollView>
-      <BottomNav />
     </SafeAreaView>
   );
 }

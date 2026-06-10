@@ -14,9 +14,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { BottomNav } from '../src/components/bottom-nav';
-import { Icon, TopNav } from '../src/components/mobile-chrome';
-import { useUploadsList } from '../src/hooks/use-uploads-list';
+import { Icon, TopNav } from '../../../src/components/mobile-chrome';
+import { useUploadsList } from '../../../src/hooks/use-uploads-list';
 import {
   formatProfileHandle,
   formatProfileJoinedLabel,
@@ -28,9 +27,9 @@ import {
   getProfileTileTone,
   getProfileUploadsForTab,
   type ProfileTab,
-} from '../src/lib/profile-presentation';
-import { getUploadStatusLabel } from '../src/lib/upload-status-ui';
-import { useMobileShellStore } from '../src/store/mobile-shell-store';
+} from '../../../src/lib/profile-presentation';
+import { getUploadStatusLabel } from '../../../src/lib/upload-status-ui';
+import { useMobileShellStore } from '../../../src/store/mobile-shell-store';
 
 const PROFILE_TABS: ReadonlyArray<{
   icon: string;
@@ -69,24 +68,11 @@ export default function ProfileScreen() {
       testID="screen.profile"
     >
       <TopNav
-        left={
-          <Pressable
-            accessibilityLabel="Back to feed"
-            accessibilityRole="button"
-            onPress={() => router.replace('/')}
-            style={({ pressed }) => [
-              styles.iconButton,
-              pressed && styles.iconButtonPressed,
-            ]}
-          >
-            <Icon name="arrow_back" size={28} />
-          </Pressable>
-        }
         right={
           <Pressable
             accessibilityLabel="Open settings"
             accessibilityRole="button"
-            onPress={() => router.push('/settings')}
+            onPress={() => router.push('/profile/settings')}
             style={({ pressed }) => [
               styles.iconButton,
               pressed && styles.iconButtonPressed,
@@ -149,7 +135,7 @@ export default function ProfileScreen() {
             </Text>
           </Pressable>
           <Pressable
-            onPress={() => router.push('/uploads')}
+            onPress={() => router.push('/profile/uploads')}
             style={({ pressed }) => [
               styles.ghostButton,
               pressed && styles.buttonPressed,
@@ -279,7 +265,6 @@ export default function ProfileScreen() {
           </View>
         ) : null}
       </ScrollView>
-      <BottomNav />
     </SafeAreaView>
   );
 }

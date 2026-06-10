@@ -14,10 +14,23 @@ import {
 } from '../lib/notification-inbox-ui';
 import {
   mobileTabItems,
+  type MobileTabItem,
   resolveActiveMobileTab,
 } from '../lib/mobile-tab-routes';
 
 type TabIconName = (typeof mobileTabItems)[number]['icon'];
+type BottomNavTabRoute = {
+  key: string;
+  name: string;
+  params?: object;
+};
+type BottomNavProps = {
+  onTabNavigate?: (route: BottomNavTabRoute) => void;
+  tabBarState?: {
+    index: number;
+    routes: BottomNavTabRoute[];
+  };
+};
 
 const tabIconNames: Record<
   TabIconName,
@@ -30,7 +43,14 @@ const tabIconNames: Record<
   search: 'search',
 };
 
-export function BottomNav() {
+const tabRouteNames = {
+  feed: 'index',
+  notifications: 'notifications',
+  profile: 'profile',
+  search: 'search',
+} satisfies Partial<Record<MobileTabItem['key'], string>>;
+
+export function BottomNav({ onTabNavigate, tabBarState }: BottomNavProps = {}) {
   const pathname = usePathname();
   const router = useRouter();
   const insets = useSafeAreaInsets();
@@ -48,18 +68,26 @@ export function BottomNav() {
       return;
     }
 
+    if (item.key === 'record') {
+      router.push('/record');
+      return;
+    }
+
+    const tabRouteName = tabRouteNames[item.key];
+    const tabRoute = tabRouteName
+      ? tabBarState?.routes.find((route) => route.name === tabRouteName)
+      : null;
+
+    if (tabRoute && onTabNavigate) {
+      onTabNavigate(tabRoute);
+      return;
+    }
+
     switch (item.key) {
-      case 'record':
-        router.push('/record');
-        return;
       case 'search':
-        router.replace('/search');
-        return;
       case 'notifications':
-        router.replace('/notifications');
-        return;
       case 'profile':
-        router.replace('/profile');
+        router.replace(item.href);
         return;
       case 'feed':
       default:

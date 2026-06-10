@@ -13,11 +13,10 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { BottomNav } from '../src/components/bottom-nav';
-import { Icon } from '../src/components/mobile-chrome';
-import { useUploadsList } from '../src/hooks/use-uploads-list';
-import { buildLocalSearchResults } from '../src/lib/search-screen-data';
-import { useMobileShellStore } from '../src/store/mobile-shell-store';
+import { Icon } from '../../src/components/mobile-chrome';
+import { useUploadsList } from '../../src/hooks/use-uploads-list';
+import { buildLocalSearchResults } from '../../src/lib/search-screen-data';
+import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function SearchScreen() {
   const router = useRouter();
@@ -146,8 +145,6 @@ export default function SearchScreen() {
           </View>
         ) : null}
       </ScrollView>
-
-      <BottomNav />
     </SafeAreaView>
   );
 }

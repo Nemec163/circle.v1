@@ -402,7 +402,7 @@ export default function RecordScreen() {
             accessibilityHint="Opens your upload recovery list."
             accessibilityLabel="Open uploads"
             accessibilityRole="button"
-            onPress={() => router.push('/uploads')}
+            onPress={() => router.push('/profile/uploads')}
             style={styles.sideDockButton}
             testID="record.open-uploads"
           >

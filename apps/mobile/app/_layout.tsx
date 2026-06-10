@@ -21,22 +21,16 @@ function RootLayout() {
       <StatusBar barStyle="light-content" />
       <Stack
         screenOptions={{
-          animation: 'fade',
-          animationDuration: 180,
           headerShown: false,
           contentStyle: {
             backgroundColor: colors.background,
           },
         }}
       >
-        <Stack.Screen name="index" options={{ animation: 'fade' }} />
-        <Stack.Screen name="search" options={{ animation: 'fade' }} />
-        <Stack.Screen name="notifications" options={{ animation: 'fade' }} />
-        <Stack.Screen name="profile" options={{ animation: 'fade' }} />
-        <Stack.Screen name="settings" options={{ animation: 'fade' }} />
-        <Stack.Screen name="uploads" options={{ animation: 'fade' }} />
-        <Stack.Screen name="auth" options={{ animation: 'fade' }} />
-        <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+        <Stack.Screen name="(tabs)" />
+        <Stack.Screen name="auth" />
+        <Stack.Screen name="onboarding" />
+        <Stack.Screen name="permissions" />
         <Stack.Screen
           name="record"
           options={{

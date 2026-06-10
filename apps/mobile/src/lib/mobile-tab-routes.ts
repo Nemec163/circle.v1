@@ -46,12 +46,7 @@ export function resolveActiveMobileTab(
     return 'notifications';
   }
 
-  if (
-    pathname.startsWith('/profile') ||
-    pathname.startsWith('/settings') ||
-    pathname.startsWith('/auth') ||
-    pathname.startsWith('/uploads')
-  ) {
+  if (pathname.startsWith('/profile') || pathname.startsWith('/auth')) {
     return 'profile';
   }
 

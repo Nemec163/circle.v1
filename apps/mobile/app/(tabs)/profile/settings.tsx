@@ -12,13 +12,13 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors } from '@circle/design-tokens';
+import { colors, shape } from '@circle/design-tokens';
 
-import { Icon } from '../src/components/mobile-chrome';
-import { mobileApiClient } from '../src/lib/circle-api-client';
-import { clearLocalSessionState } from '../src/lib/clear-local-session-state';
-import { getProviderSummary } from '../src/lib/profile-presentation';
-import { useMobileShellStore } from '../src/store/mobile-shell-store';
+import { Icon } from '../../../src/components/mobile-chrome';
+import { mobileApiClient } from '../../../src/lib/circle-api-client';
+import { clearLocalSessionState } from '../../../src/lib/clear-local-session-state';
+import { getProviderSummary } from '../../../src/lib/profile-presentation';
+import { useMobileShellStore } from '../../../src/store/mobile-shell-store';
 
 const supportEmail =
   process.env.EXPO_PUBLIC_SUPPORT_EMAIL?.trim() || 'support@circle.app';
@@ -83,11 +83,13 @@ export default function SettingsScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.topRow}>
           <Pressable
-            onPress={() => router.replace('/profile')}
+            accessibilityLabel="Back"
+            accessibilityRole="button"
+            onPress={() => router.back()}
             style={styles.backButton}
             testID="settings.back"
           >
-            <Text style={styles.backButtonText}>Back</Text>
+            <Icon color={colors.textPrimary} name="chevron_left" size={24} />
           </Pressable>
           <Text style={styles.topTitle}>Settings</Text>
           <View style={styles.topSpacer} />
@@ -116,7 +118,7 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
-            onPress={() => router.push('/uploads')}
+            onPress={() => router.push('/profile/uploads')}
             style={styles.row}
             testID="settings.upload-recovery"
           >
@@ -269,7 +271,7 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 48,
+    paddingBottom: shape.tabBarHeight + 28,
   },
   topRow: {
     alignItems: 'center',

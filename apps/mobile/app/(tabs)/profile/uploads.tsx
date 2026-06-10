@@ -1,18 +1,20 @@
-import { Link, type Href } from 'expo-router';
+import { Link, type Href, useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { SkeletonBlock } from '../src/components/mobile-skeleton';
-import { useUploadsList } from '../src/hooks/use-uploads-list';
+import { Icon } from '../../../src/components/mobile-chrome';
+import { SkeletonBlock } from '../../../src/components/mobile-skeleton';
+import { useUploadsList } from '../../../src/hooks/use-uploads-list';
 import {
   getUploadStatusCopy,
   getUploadStatusLabel,
   getUploadStatusTone,
-} from '../src/lib/upload-status-ui';
+} from '../../../src/lib/upload-status-ui';
 
 export default function UploadsScreen() {
+  const router = useRouter();
   const uploadsQuery = useUploadsList();
   const uploads = uploadsQuery.data?.items ?? [];
   const isShowingLocalRecovery = uploadsQuery.isError && uploads.length > 0;
@@ -25,7 +27,18 @@ export default function UploadsScreen() {
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.topRow}>
-          <Text style={styles.title}>Your uploads</Text>
+          <Pressable
+            accessibilityLabel="Back"
+            accessibilityRole="button"
+            onPress={() => router.back()}
+            style={styles.backButton}
+            testID="uploads.back"
+          >
+            <Icon color={colors.textPrimary} name="chevron_left" size={24} />
+          </Pressable>
+          <Text numberOfLines={1} style={styles.title}>
+            Your uploads
+          </Text>
           <Link href="/record" asChild>
             <Pressable
               accessibilityLabel="New circle"
@@ -190,13 +203,20 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingHorizontal: 20,
     paddingTop: 14,
-    paddingBottom: 48,
+    paddingBottom: shape.tabBarHeight + 28,
   },
   topRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 12,
+  },
+  backButton: {
+    alignItems: 'center',
+    borderRadius: shape.pillRadius,
+    height: 40,
+    justifyContent: 'center',
+    width: 40,
   },
   topCopy: {
     flex: 1,
@@ -209,8 +229,9 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
   },
   title: {
+    flex: 1,
     color: colors.textPrimary,
-    fontSize: 30,
+    fontSize: 24,
     fontWeight: '600',
     letterSpacing: -0.5,
   },

@@ -411,7 +411,7 @@ export default function UploadDetailScreen() {
           </Pressable>
         }
         right={
-          <Link href="/uploads" asChild>
+          <Link href="/profile/uploads" asChild>
             <Pressable
               accessibilityHint="Opens your upload recovery list."
               accessibilityLabel="My uploads"
