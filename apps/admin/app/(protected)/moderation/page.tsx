@@ -2,7 +2,10 @@ import Link from 'next/link';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
-import type { AutoModerationOutcome } from '@circle/contracts';
+import type {
+  AutoModerationOutcome,
+  UploadLifecycleStatus,
+} from '@circle/contracts';
 
 import { getAdminSession } from '../../../src/auth';
 import {
@@ -26,6 +29,8 @@ type ModerationFilters = {
   cursor?: string;
   hasReports?: boolean;
   outcome?: AutoModerationOutcome | 'unscored';
+  search?: string;
+  status?: UploadLifecycleStatus;
 };
 
 export default async function ModerationPage({
@@ -45,6 +50,8 @@ export default async function ModerationPage({
         hasReports: filters.hasReports,
         limit: moderationQueueLimit,
         outcome: filters.outcome,
+        search: filters.search,
+        status: filters.status,
       }),
       getModerationQueue(session.email, {
         limit: 100,
@@ -383,6 +390,56 @@ export default async function ModerationPage({
             Has reports
           </Link>
         </div>
+        <div className="moderationCard__actions">
+          {moderationStatusFilters.map((option) => (
+            <Link
+              className={
+                option.status === filters.status
+                  ? 'button button--primary'
+                  : 'button button--ghost'
+              }
+              href={buildModerationHref(filters, {
+                cursor: undefined,
+                status: option.status,
+              })}
+              key={option.label}
+            >
+              {option.label}
+            </Link>
+          ))}
+        </div>
+        <form action="/moderation" className="moderationSearch" method="get">
+          {filters.outcome ? (
+            <input name="outcome" type="hidden" value={filters.outcome} />
+          ) : null}
+          {filters.hasReports ? (
+            <input name="hasReports" type="hidden" value="true" />
+          ) : null}
+          {filters.status ? (
+            <input name="status" type="hidden" value={filters.status} />
+          ) : null}
+          <input
+            className="auth__input moderationSearch__input"
+            defaultValue={filters.search ?? ''}
+            name="search"
+            placeholder="Search upload or session id"
+            type="search"
+          />
+          <button className="button button--primary" type="submit">
+            Search
+          </button>
+          {filters.search ? (
+            <Link
+              className="button button--ghost"
+              href={buildModerationHref(filters, {
+                cursor: undefined,
+                search: undefined,
+              })}
+            >
+              Clear
+            </Link>
+          ) : null}
+        </form>
       </article>
       <p className="moderationHotkeys__hint">
         Keyboard: j/k navigate &middot; p publish &middot; h hide &middot; r
@@ -607,17 +664,33 @@ const moderationOutcomeFilters: Array<{
   { label: 'Unscored', outcome: 'unscored' },
 ];
 
+const moderationStatusFilters: Array<{
+  label: string;
+  status?: UploadLifecycleStatus;
+}> = [
+  { label: 'All statuses' },
+  { label: 'Waiting', status: 'waiting_for_upload' },
+  { label: 'Uploading', status: 'uploading' },
+  { label: 'Processing', status: 'processing' },
+  { label: 'Ready', status: 'ready' },
+  { label: 'Failed', status: 'failed' },
+];
+
 function parseModerationFilters(
   searchParams: Record<string, string | string[] | undefined> | undefined,
 ): ModerationFilters {
   const cursor = readSearchParam(searchParams, 'cursor');
   const outcome = readSearchParam(searchParams, 'outcome');
   const hasReports = readSearchParam(searchParams, 'hasReports');
+  const search = readSearchParam(searchParams, 'search');
+  const status = readSearchParam(searchParams, 'status');
 
   return {
     cursor,
     hasReports: hasReports === 'true' ? true : undefined,
     outcome: isModerationOutcomeFilter(outcome) ? outcome : undefined,
+    search: normalizeSearchFilter(search),
+    status: isUploadStatusFilter(status) ? status : undefined,
   };
 }
 
@@ -639,6 +712,14 @@ function buildModerationHref(
     next.outcome = overrides.outcome;
   }
 
+  if (Object.hasOwn(overrides, 'search')) {
+    next.search = overrides.search;
+  }
+
+  if (Object.hasOwn(overrides, 'status')) {
+    next.status = overrides.status;
+  }
+
   const searchParams = new URLSearchParams();
 
   if (next.cursor) {
@@ -651,6 +732,14 @@ function buildModerationHref(
 
   if (next.hasReports !== undefined) {
     searchParams.set('hasReports', String(next.hasReports));
+  }
+
+  if (next.search) {
+    searchParams.set('search', next.search);
+  }
+
+  if (next.status) {
+    searchParams.set('status', next.status);
   }
 
   const query = searchParams.toString();
@@ -676,6 +765,24 @@ function isModerationOutcomeFilter(
     value === 'red' ||
     value === 'unscored'
   );
+}
+
+function isUploadStatusFilter(
+  value: string | undefined,
+): value is UploadLifecycleStatus {
+  return (
+    value === 'waiting_for_upload' ||
+    value === 'uploading' ||
+    value === 'processing' ||
+    value === 'ready' ||
+    value === 'failed'
+  );
+}
+
+function normalizeSearchFilter(value: string | undefined) {
+  const trimmed = value?.trim();
+
+  return trimmed && trimmed.length > 0 ? trimmed.slice(0, 100) : undefined;
 }
 
 function formatPercent(value: number | null) {

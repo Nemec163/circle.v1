@@ -112,7 +112,8 @@ D1. Video preview (blocker)
 - Queue cards: render poster thumbnail (posterUrl is already in the payload). Detail page (`apps/admin/app/(protected)/uploads/[uploadId]/page.tsx`): embed an HLS player (hls.js or mux-player) for `playbackUrl` so moderators can watch before deciding.
 
 D2. Pagination + filters
-- Cursor pagination on `/v1/moderation/queue` (currently caps at 100, admin renders all); filters by outcome (green/gray/red), has-reports, status; search by upload id/session id.
+- Cursor pagination on `/v1/moderation/queue`; filters by outcome (green/gray/red), has-reports, status; search by upload id/session id.
+- 2026-06-10: implemented and verified across API + admin UI. The queue supports cursor pagination, outcome/report/status filters, and upload/session id search while preserving active filters across pagination.
 
 D3. Review ergonomics
 - Keyboard shortcuts (j/k navigate, p publish, h hide, r reject, b ban with confirm), loading skeletons, error boundaries on fetch failures, optimistic action feedback.

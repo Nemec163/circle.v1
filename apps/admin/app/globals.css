@@ -312,6 +312,16 @@ textarea {
   overflow-wrap: anywhere;
 }
 
+.moderationSearch {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: minmax(18rem, 1fr) auto auto;
+}
+
+.moderationSearch__input {
+  min-width: 0;
+}
+
 .moderationCard__thumbnail {
   width: 96px;
   aspect-ratio: 9 / 16;
@@ -480,5 +490,9 @@ textarea {
 
   .moderationCard__thumbnail {
     width: 80px;
+  }
+
+  .moderationSearch {
+    grid-template-columns: 1fr;
   }
 }

@@ -167,6 +167,59 @@ describe('moderation queue route', () => {
     ).toBe(true);
   });
 
+  it('filters queue items by upload lifecycle status', async () => {
+    const setup = await createModerationQueueTestApp();
+    app = setup.app;
+    await seedModerationQueue(setup);
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/queue?limit=100&status=ready',
+      headers: adminHeaders(),
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json().items).toHaveLength(queueFixtures.length);
+    expect(
+      response
+        .json()
+        .items.every((item: { status: unknown }) => item.status === 'ready'),
+    ).toBe(true);
+  });
+
+  it('searches queue items by upload or session id fragment', async () => {
+    const setup = await createModerationQueueTestApp();
+    app = setup.app;
+    await seedModerationQueue(setup);
+
+    const fullList = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/queue?limit=100',
+      headers: adminHeaders(),
+    });
+    const [target] = fullList.json().items as Array<{
+      sessionId: string;
+      uploadId: string;
+    }>;
+
+    const uploadSearch = await app.inject({
+      method: 'GET',
+      url: `/v1/moderation/queue?limit=100&search=${target.uploadId}`,
+      headers: adminHeaders(),
+    });
+    const sessionSearch = await app.inject({
+      method: 'GET',
+      url: `/v1/moderation/queue?limit=100&search=${target.sessionId}`,
+      headers: adminHeaders(),
+    });
+
+    expect(fullList.statusCode).toBe(200);
+    expect(uploadSearch.statusCode).toBe(200);
+    expect(sessionSearch.statusCode).toBe(200);
+    expect(readQueueUploadIds(uploadSearch.json())).toEqual([target.uploadId]);
+    expect(readQueueUploadIds(sessionSearch.json())).toEqual([target.uploadId]);
+  });
+
   it('rejects invalid moderation queue cursors', async () => {
     const setup = await createModerationQueueTestApp();
     app = setup.app;
@@ -181,6 +234,24 @@ describe('moderation queue route', () => {
     expect(response.json()).toMatchObject({
       error: {
         code: 'MODERATION_QUEUE_CURSOR_INVALID',
+      },
+    });
+  });
+
+  it('rejects invalid moderation queue status filters', async () => {
+    const setup = await createModerationQueueTestApp();
+    app = setup.app;
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/queue?status=published',
+      headers: adminHeaders(),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'MODERATION_QUEUE_STATUS_INVALID',
       },
     });
   });

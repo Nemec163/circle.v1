@@ -134,6 +134,12 @@ export async function registerModerationRoutes(app: FastifyInstance) {
       return reply;
     }
 
+    const search = readModerationQueueSearchQuery(request, reply);
+
+    if (search === null) {
+      return reply;
+    }
+
     const status = readModerationQueueStatusQuery(request, reply);
 
     if (status === null) {
@@ -146,6 +152,7 @@ export async function registerModerationRoutes(app: FastifyInstance) {
         hasReports,
         limit,
         outcome,
+        search,
         status,
       });
     } catch (error) {
@@ -480,6 +487,41 @@ function readModerationQueueStatusQuery(
     createErrorEnvelope(
       'MODERATION_QUEUE_STATUS_INVALID',
       'Moderation queue status filter is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readModerationQueueSearchQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): string | undefined | null {
+  const value = (request.query as Record<string, unknown> | undefined)?.search;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+
+    if (trimmed.length <= 100) {
+      return trimmed;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'MODERATION_QUEUE_SEARCH_INVALID',
+      'Moderation queue search must be a short upload or session id fragment.',
       undefined,
       {
         requestId: getRequestId(request),

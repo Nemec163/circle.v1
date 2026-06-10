@@ -123,6 +123,7 @@ type ListModerationQueueOptions = {
   hasReports?: boolean | undefined;
   limit?: number | undefined;
   outcome?: ModerationQueueOutcomeFilter | undefined;
+  search?: string | undefined;
   status?: UploadLifecycleStatus | undefined;
 };
 
@@ -1101,6 +1102,10 @@ export function createPostgresUploadService(
         const hasReportsClause = buildModerationQueueHasReportsClause(
           options.hasReports,
         );
+        const searchClause = buildModerationQueueSearchClause(
+          options.search,
+          pushValue,
+        );
         const statusClause = buildModerationQueueStatusClause(
           options.status,
           pushValue,
@@ -1174,6 +1179,7 @@ export function createPostgresUploadService(
                 )
                 ${outcomeClause}
                 ${hasReportsClause}
+                ${searchClause}
                 ${statusClause}
             )
             select
@@ -2208,6 +2214,16 @@ function matchesModerationQueueFilters(
     return false;
   }
 
+  const search = normalizeModerationQueueSearch(options.search);
+
+  if (
+    search &&
+    !item.uploadId.toLowerCase().includes(search) &&
+    !(item.sessionId?.toLowerCase().includes(search) ?? false)
+  ) {
+    return false;
+  }
+
   if (options.status && item.status !== options.status) {
     return false;
   }
@@ -2388,6 +2404,26 @@ function buildModerationQueueHasReportsClause(hasReports: boolean | undefined) {
     : "and coalesce(rs.report_count, '0') = '0'";
 }
 
+function buildModerationQueueSearchClause(
+  search: string | undefined,
+  pushValue: PushSqlValue,
+) {
+  const normalized = normalizeModerationQueueSearch(search);
+
+  if (!normalized) {
+    return '';
+  }
+
+  const searchParameter = pushValue(normalized);
+
+  return `
+    and (
+      position(${searchParameter}::text in lower(ui.id::text)) > 0
+      or position(${searchParameter}::text in lower(coalesce(ui.device_session_id::text, ''))) > 0
+    )
+  `;
+}
+
 function buildModerationQueueStatusClause(
   status: UploadLifecycleStatus | undefined,
   pushValue: PushSqlValue,
@@ -2457,6 +2493,12 @@ function mapModerationQueueStatusFilter(status: UploadLifecycleStatus) {
     case 'failed':
       return ['failed'];
   }
+}
+
+function normalizeModerationQueueSearch(search: string | undefined) {
+  const normalized = search?.trim().toLowerCase();
+
+  return normalized && normalized.length > 0 ? normalized : undefined;
 }
 
 async function selectUploadRow(

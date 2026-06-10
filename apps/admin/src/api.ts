@@ -75,6 +75,7 @@ export async function getModerationQueue(
     hasReports?: boolean;
     limit?: number;
     outcome?: AutoModerationOutcome | 'unscored' | null;
+    search?: string | null;
     status?: UploadLifecycleStatus | null;
   } = {},
 ): Promise<ModerationQueue> {
@@ -92,6 +93,10 @@ export async function getModerationQueue(
 
   if (options.hasReports !== undefined) {
     searchParams.set('hasReports', String(options.hasReports));
+  }
+
+  if (options.search?.trim()) {
+    searchParams.set('search', options.search.trim());
   }
 
   if (options.status) {
