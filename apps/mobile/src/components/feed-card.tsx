@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Constants from 'expo-constants';
 import {
   ActivityIndicator,
+  Animated,
   Image,
   ImageBackground,
   PanResponder,
@@ -68,6 +69,7 @@ export function FeedCard({
   const shareNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
+  const reactionBadgeProgress = useRef(new Animated.Value(0)).current;
   const { height, width } = useWindowDimensions();
   const { data: runtimeConfig } = useRuntimeConfig(true);
   const reportingEnabled = runtimeConfig?.features.reportingEnabled === true;
@@ -114,6 +116,29 @@ export function FeedCard({
     shouldMountPlayer &&
     failedPlaybackSource !== playableSource;
   const shouldPlayMedia = shouldPlay && !reportSheetOpen;
+  const reactionBadgeAnimatedStyle = useMemo(
+    () => ({
+      opacity: reactionBadgeProgress.interpolate({
+        inputRange: [0, 0.34, 1],
+        outputRange: [0, 1, 1],
+      }),
+      transform: [
+        {
+          scale: reactionBadgeProgress.interpolate({
+            inputRange: [0, 0.72, 1],
+            outputRange: [0.78, 1.08, 1],
+          }),
+        },
+        {
+          translateY: reactionBadgeProgress.interpolate({
+            inputRange: [0, 1],
+            outputRange: [10, 0],
+          }),
+        },
+      ],
+    }),
+    [reactionBadgeProgress],
+  );
 
   useEffect(() => {
     return () => {
@@ -125,6 +150,22 @@ export function FeedCard({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!reactionHint) {
+      reactionBadgeProgress.setValue(0);
+      return;
+    }
+
+    reactionBadgeProgress.stopAnimation();
+    reactionBadgeProgress.setValue(0);
+    Animated.spring(reactionBadgeProgress, {
+      bounciness: 9,
+      speed: 18,
+      toValue: 1,
+      useNativeDriver: true,
+    }).start();
+  }, [reactionBadgeProgress, reactionHint]);
 
   const commitReaction = useCallback(
     (nextReaction: Exclude<FeedReaction, null>) => {
@@ -429,10 +470,11 @@ export function FeedCard({
           </CircleMediaFrame>
 
           {reactionHint ? (
-            <View
+            <Animated.View
               style={[
                 styles.reactionBadge,
                 reactionHint === 'disliked' && styles.reactionBadgeMuted,
+                reactionBadgeAnimatedStyle,
               ]}
             >
               <Icon
@@ -444,7 +486,7 @@ export function FeedCard({
               <Text style={styles.reactionBadgeText}>
                 {reactionHint === 'liked' ? 'Liked' : 'Passed'}
               </Text>
-            </View>
+            </Animated.View>
           ) : null}
 
           <View style={[styles.actionRail, { right: railRight }]}>
