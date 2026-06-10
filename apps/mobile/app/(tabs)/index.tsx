@@ -1,6 +1,11 @@
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Link,
+  useFocusEffect,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
@@ -15,18 +20,14 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { colors, shape, spacing } from '@circle/design-tokens';
+import { colors, shape, spacing, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../src/components/app-button';
 import { getBottomNavContentInset } from '../../src/components/bottom-nav';
 import { FeedCard } from '../../src/components/feed-card';
+import { GlassSurface } from '../../src/components/glass-surface';
 import { SkeletonBlock } from '../../src/components/mobile-skeleton';
-import {
-  CircleMediaFrame,
-  GlassPill,
-  Icon,
-  IconButton,
-  TopNav,
-} from '../../src/components/mobile-chrome';
+import { CircleMediaFrame, Icon } from '../../src/components/mobile-chrome';
 import { useFeedQueue } from '../../src/hooks/use-feed-queue';
 import { useRuntimeConfig } from '../../src/hooks/use-runtime-config';
 import {
@@ -37,6 +38,7 @@ import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function HomeScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { focusUploadId } = useLocalSearchParams<{ focusUploadId?: string }>();
   const listRef = useRef<FlatList>(null);
   const [pageHeight, setPageHeight] = useState(0);
@@ -212,22 +214,10 @@ export default function HomeScreen() {
       style={styles.screen}
       testID="screen.feed"
     >
-      <TopNav
-        right={
-          <IconButton
-            accessibilityLabel="Open notifications"
-            href="/notifications"
-            icon="notifications"
-            testID="feed.open-notifications"
-          />
-        }
-        wordmark="circle"
-      />
+      <FeedNotificationsButton />
       {maintenanceMessage ? (
-        <View style={styles.bannerWrap}>
-          <GlassPill>
-            <Text style={styles.bannerText}>{maintenanceMessage}</Text>
-          </GlassPill>
+        <View style={[styles.bannerWrap, { top: insets.top + 12 }]}>
+          <Text style={styles.bannerText}>{maintenanceMessage}</Text>
         </View>
       ) : null}
       <FlatList
@@ -283,17 +273,7 @@ function FeedLoadingScreen() {
 
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.screen}>
-      <TopNav
-        right={
-          <IconButton
-            accessibilityLabel="Open notifications"
-            href="/notifications"
-            icon="notifications"
-            testID="feed.open-notifications"
-          />
-        }
-        wordmark="circle"
-      />
+      <FeedNotificationsButton />
       <View
         accessibilityLabel="Loading feed"
         accessibilityRole="progressbar"
@@ -354,6 +334,34 @@ function FeedErrorVisual() {
   );
 }
 
+function FeedNotificationsButton() {
+  const insets = useSafeAreaInsets();
+
+  return (
+    <Link asChild href="/notifications">
+      <Pressable
+        accessibilityLabel="Open notifications"
+        accessibilityRole="button"
+        style={({ pressed }) => [
+          styles.notificationsButton,
+          { top: insets.top + 12 },
+          pressed && styles.overlayButtonPressed,
+        ]}
+        testID="feed.open-notifications"
+      >
+        <GlassSurface
+          dimUnderlay
+          pointerEvents="none"
+          shape="capsule"
+          style={StyleSheet.absoluteFill}
+          variant="clear"
+        />
+        <Icon name="notifications" size={22} />
+      </Pressable>
+    </Link>
+  );
+}
+
 function StateActionButton({
   accessibilityLabel,
   icon,
@@ -366,20 +374,16 @@ function StateActionButton({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <AppButton
       accessibilityLabel={accessibilityLabel}
-      accessibilityRole="button"
+      label={label}
       onPress={onPress}
-      style={({ pressed }) => [
-        styles.statePrimaryButton,
-        pressed && styles.statePrimaryButtonPressed,
-      ]}
+      style={styles.statePrimaryButton}
+      surface="solid"
+      variant="primary"
     >
-      <View style={styles.statePrimaryButtonContent}>
-        {icon ? <Icon color={colors.background} name={icon} size={18} /> : null}
-        <Text style={styles.statePrimaryButtonText}>{label}</Text>
-      </View>
-    </Pressable>
+      {icon ? <Icon color={colors.backgroundMedia} name={icon} size={18} /> : null}
+    </AppButton>
   );
 }
 
@@ -398,17 +402,7 @@ function FeedStateScreen({
 
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.screen}>
-      <TopNav
-        right={
-          <IconButton
-            accessibilityLabel="Open notifications"
-            href="/notifications"
-            icon="notifications"
-            testID="feed.open-notifications"
-          />
-        }
-        wordmark="circle"
-      />
+      <FeedNotificationsButton />
       <View
         style={[
           styles.centeredScreen,
@@ -433,16 +427,16 @@ function FeedStateScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundMedia,
   },
   centeredScreen: {
     flex: 1,
     alignItems: 'center',
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundMedia,
     gap: 16,
-    justifyContent: 'flex-start',
+    justifyContent: 'center',
     paddingHorizontal: spacing.screenHorizontal,
-    paddingTop: 72,
+    paddingTop: 24,
   },
   nonInteractiveContainer: {
     pointerEvents: 'box-none',
@@ -453,41 +447,17 @@ const styles = StyleSheet.create({
     maxWidth: 320,
   },
   stateTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
     textAlign: 'center',
   },
   centeredText: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
     textAlign: 'center',
   },
   statePrimaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 48,
     minWidth: 220,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-  },
-  statePrimaryButtonContent: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'center',
-  },
-  statePrimaryButtonPressed: {
-    opacity: 0.72,
-    transform: [{ scale: 0.98 }],
-  },
-  statePrimaryButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '700',
   },
   skeletonCircle: {
     flex: 1,
@@ -497,10 +467,9 @@ const styles = StyleSheet.create({
   },
   feedSkeletonScreen: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundMedia,
     justifyContent: 'center',
     paddingHorizontal: spacing.screenHorizontal,
-    paddingTop: 24,
   },
   feedSkeletonHeader: {
     alignItems: 'center',
@@ -527,6 +496,21 @@ const styles = StyleSheet.create({
   feedSkeletonCaption: {
     alignItems: 'center',
     gap: 8,
+  },
+  notificationsButton: {
+    alignItems: 'center',
+    borderRadius: shape.circleRadius,
+    height: 44,
+    justifyContent: 'center',
+    left: 20,
+    overflow: 'hidden',
+    position: 'absolute',
+    width: 44,
+    zIndex: 24,
+  },
+  overlayButtonPressed: {
+    opacity: 0.78,
+    transform: [{ scale: 0.96 }],
   },
   emptyCircle: {
     flex: 1,
@@ -582,15 +566,23 @@ const styles = StyleSheet.create({
     borderStyle: 'solid',
   },
   bannerWrap: {
+    alignItems: 'center',
+    backgroundColor: colors.scrimSoft,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.pillRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    minHeight: 44,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
     position: 'absolute',
-    top: 64,
     left: 20,
     right: 20,
-    zIndex: 2,
+    zIndex: 20,
   },
   bannerText: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 13,
+    fontWeight: '600',
     textAlign: 'center',
   },
   hintWrap: {
@@ -607,10 +599,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   overlayText: {
+    ...typography.caption2,
     color: colors.textSecondary,
-    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 1,
     textAlign: 'center',
     textTransform: 'uppercase',
   },

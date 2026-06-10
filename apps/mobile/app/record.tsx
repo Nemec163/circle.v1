@@ -7,7 +7,7 @@ import {
   type CameraType,
 } from 'expo-camera';
 import * as Device from 'expo-device';
-import { Link, type Href, useRouter } from 'expo-router';
+import { type Href, useRouter } from 'expo-router';
 import {
   ImageBackground,
   Modal,
@@ -16,7 +16,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import {
@@ -27,7 +26,6 @@ import {
 import { colors, shape, typography } from '@circle/design-tokens';
 
 import { AppButton } from '../src/components/app-button';
-import { AppHeader } from '../src/components/app-header';
 import { DraftPreview } from '../src/components/draft-preview';
 import { GlassSurface } from '../src/components/glass-surface';
 import { Icon } from '../src/components/mobile-chrome';
@@ -56,14 +54,12 @@ export default function RecordScreen() {
   const router = useRouter();
   const cameraRef = useRef<CameraView | null>(null);
   const insets = useSafeAreaInsets();
-  const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const configQuery = useRuntimeConfig(true);
   const config = configQuery.data;
   const maxDurationSeconds = Math.min(
     config?.recording.maxDurationSeconds ?? RECORDING_CAP_SECONDS,
     RECORDING_CAP_SECONDS,
   );
-  const lastUploadId = useMobileShellStore((state) => state.lastUploadId);
   const recordingDraft = useMobileShellStore((state) => state.recordingDraft);
   const clearRecordingDraftState = useMobileShellStore(
     (state) => state.clearRecordingDraft,
@@ -100,12 +96,6 @@ export default function RecordScreen() {
     1,
   );
   const timeLabel = formatRecordClock(elapsedMs, effectiveDurationSeconds);
-  const viewfinderSize = Math.min(
-    Math.max(windowWidth - 116, 246),
-    332,
-    Math.max(windowHeight * 0.36, 260),
-  );
-  const viewfinderShellSize = viewfinderSize + 28;
 
   useEffect(() => {
     if (!recordingDraft && composeOpen) {
@@ -212,41 +202,76 @@ export default function RecordScreen() {
       style={styles.safeArea}
       testID="screen.record"
     >
-      <View style={styles.backgroundOrbPrimary} />
-      <View style={styles.backgroundOrbSecondary} />
-      <AppHeader
-        leadingAccessibilityLabel="Close"
-        leadingIcon="close"
-        leadingTestID="record.close"
-        mode="toolbar"
-        onBack={() => router.replace('/')}
-        title="Record"
-        trailing={
-          lastUploadId ? (
-            <Link
-              href={
-                {
-                  pathname: '/upload/[id]',
-                  params: { id: lastUploadId },
-                } as unknown as Href
-              }
-              style={styles.topLink}
-            >
-              Latest
-            </Link>
-          ) : null
-        }
-      />
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={[
-          styles.content,
-          { minHeight: Math.max(windowHeight - 72, 680) },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
+      <View style={styles.cameraSurface}>
+        {shouldMountCamera ? (
+          <CameraView
+            ref={cameraRef}
+            enableTorch={torchEnabled && facing === 'back'}
+            facing={facing}
+            mirror={facing === 'front'}
+            mode="video"
+            mute={false}
+            onCameraReady={() => setCameraReady(true)}
+            onMountError={(event) => {
+              setRecordError(event.message);
+              setCameraAvailable(false);
+              setCameraReady(false);
+            }}
+            style={styles.camera}
+            videoQuality="720p"
+          />
+        ) : (
+          <ImageBackground
+            source={{ uri: RECORD_PREVIEW_IMAGE }}
+            style={styles.placeholderPreview}
+          >
+            <View style={[styles.placeholderTextureA, styles.nonInteractive]} />
+            <View style={[styles.placeholderTextureB, styles.nonInteractive]} />
+            <View style={[styles.placeholderTextureC, styles.nonInteractive]} />
+            {!permissionsReady ? (
+              <View style={styles.placeholderCenter}>
+                <Text style={styles.placeholderLabel}>Enable camera</Text>
+                <Text style={styles.placeholderBody}>
+                  {getPermissionRequirementCopy(permissionState)}
+                </Text>
+                <Pressable
+                  accessibilityHint="Requests camera and microphone permissions."
+                  accessibilityLabel="Enable camera and microphone"
+                  accessibilityRole="button"
+                  onPress={() => void requestRecordPermissions()}
+                  style={styles.placeholderButton}
+                  testID="record.enable-permissions"
+                >
+                  <Text style={styles.placeholderButtonText}>
+                    Enable camera and mic
+                  </Text>
+                </Pressable>
+              </View>
+            ) : null}
+          </ImageBackground>
+        )}
+        <View style={[styles.previewOverlay, styles.nonInteractive]} />
+
         <View
-          style={[styles.timerPill, isRecording && styles.timerPillRecording]}
+          style={[
+            styles.closeButtonWrap,
+            { top: Math.max(insets.top, 12) + 12 },
+          ]}
+        >
+          <RecordGlassIconButton
+            accessibilityLabel="Close"
+            icon="close"
+            onPress={() => router.replace('/')}
+            testID="record.close"
+          />
+        </View>
+
+        <View
+          style={[
+            styles.timerPill,
+            isRecording && styles.timerPillRecording,
+            { top: Math.max(insets.top, 12) + 14 },
+          ]}
         >
           <View
             style={[styles.timerDot, isRecording && styles.timerDotRecording]}
@@ -259,152 +284,70 @@ export default function RecordScreen() {
 
         <View
           style={[
-            styles.viewfinderStage,
-            { minHeight: Math.max(viewfinderShellSize, 318) },
+            styles.toolsRow,
+            { top: Math.max(insets.top + 120, 142) },
           ]}
         >
-          <View style={styles.viewfinderWrap}>
-            <View
-              style={[
-                styles.viewfinderShell,
-                { height: viewfinderShellSize, width: viewfinderShellSize },
-              ]}
-            >
-              <View
-                style={[
-                  styles.viewfinderRing,
-                  {
-                    borderRadius: (viewfinderSize + 20) / 2,
-                    height: viewfinderSize + 20,
-                    width: viewfinderSize + 20,
-                  },
-                ]}
-              />
-              <View
-                style={[
-                  styles.viewfinderProgressRing,
-                  isRecording && styles.viewfinderProgressRingRecording,
-                  {
-                    borderRadius: (viewfinderSize + 10) / 2,
-                    height: viewfinderSize + 10,
-                    width: viewfinderSize + 10,
-                  },
-                  { opacity: Math.max(recordProgress, 0.18) },
-                ]}
-              />
-              <View
-                style={[
-                  styles.viewfinderClip,
-                  { height: viewfinderSize, width: viewfinderSize },
-                ]}
-              >
-                {shouldMountCamera ? (
-                  <CameraView
-                    ref={cameraRef}
-                    enableTorch={torchEnabled && facing === 'back'}
-                    facing={facing}
-                    mirror={facing === 'front'}
-                    mode="video"
-                    mute={false}
-                    onCameraReady={() => setCameraReady(true)}
-                    onMountError={(event) => {
-                      setRecordError(event.message);
-                      setCameraAvailable(false);
-                      setCameraReady(false);
-                    }}
-                    style={styles.camera}
-                    videoQuality="720p"
-                  />
-                ) : (
-                  <ImageBackground
-                    source={{ uri: RECORD_PREVIEW_IMAGE }}
-                    style={styles.placeholderPreview}
-                  >
-                    <View
-                      style={[
-                        styles.placeholderTextureA,
-                        styles.nonInteractive,
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.placeholderTextureB,
-                        styles.nonInteractive,
-                      ]}
-                    />
-                    <View
-                      style={[
-                        styles.placeholderTextureC,
-                        styles.nonInteractive,
-                      ]}
-                    />
-                    {!permissionsReady ? (
-                      <View style={styles.placeholderCenter}>
-                        <Text style={styles.placeholderLabel}>
-                          Enable camera
-                        </Text>
-                        <Text style={styles.placeholderBody}>
-                          {getPermissionRequirementCopy(permissionState)}
-                        </Text>
-                        <Pressable
-                          accessibilityHint="Requests camera and microphone permissions."
-                          accessibilityLabel="Enable camera and microphone"
-                          accessibilityRole="button"
-                          onPress={() => void requestRecordPermissions()}
-                          style={styles.placeholderButton}
-                          testID="record.enable-permissions"
-                        >
-                          <Text style={styles.placeholderButtonText}>
-                            Enable camera and mic
-                          </Text>
-                        </Pressable>
-                      </View>
-                    ) : null}
-                  </ImageBackground>
-                )}
-                <View style={[styles.previewOverlay, styles.nonInteractive]} />
-              </View>
-            </View>
-          </View>
-
-          <View style={styles.toolsRow}>
-            <Pressable
-              accessibilityHint="Switches between the front and back cameras."
-              accessibilityLabel="Flip camera"
-              accessibilityRole="button"
-              onPress={() =>
-                setFacing((current) => (current === 'back' ? 'front' : 'back'))
-              }
-              style={styles.toolButton}
-              testID="record.flip-camera"
-            >
-              <Icon name="cameraswitch" size={23} />
-            </Pressable>
-            <Pressable
-              accessibilityHint="Toggles the rear camera torch."
-              accessibilityLabel={
-                torchEnabled ? 'Turn flash off' : 'Turn flash on'
-              }
-              accessibilityRole="button"
-              disabled={!permissionsReady || isRecording}
-              onPress={toggleTorch}
-              style={[
-                styles.toolButton,
-                torchEnabled && styles.toolButtonActive,
-                (!permissionsReady || isRecording) && styles.toolButtonDisabled,
-              ]}
-              testID="record.toggle-flash"
-            >
-              <Icon
-                color={torchEnabled ? colors.background : colors.textPrimary}
-                name="bolt"
-                size={23}
-              />
-            </Pressable>
-          </View>
+          <RecordGlassIconButton
+            accessibilityHint="Switches between the front and back cameras."
+            accessibilityLabel="Flip camera"
+            icon="cameraswitch"
+            onPress={() =>
+              setFacing((current) => (current === 'back' ? 'front' : 'back'))
+            }
+            testID="record.flip-camera"
+          />
+          <RecordGlassIconButton
+            accessibilityHint="Toggles the rear camera torch."
+            accessibilityLabel={
+              torchEnabled ? 'Turn flash off' : 'Turn flash on'
+            }
+            accessibilityState={{
+              disabled: !permissionsReady || isRecording,
+              selected: torchEnabled,
+            }}
+            disabled={!permissionsReady || isRecording}
+            icon="bolt"
+            onPress={toggleTorch}
+            testID="record.toggle-flash"
+          />
         </View>
 
-        <View style={styles.dockRow}>
+        <View pointerEvents="none" style={styles.bottomScrim}>
+          <View style={styles.bottomScrimBase} />
+          <View style={styles.bottomScrimFade} />
+        </View>
+
+        <View
+          style={[
+            styles.errorStack,
+            { bottom: Math.max(insets.bottom, 16) + 100 },
+          ]}
+        >
+          {permissionsReady && cameraAvailable === false ? (
+            <Text style={styles.errorText}>
+              {recordError ??
+                getCameraUnavailableMessage(Platform.OS, Device.isDevice)}
+            </Text>
+          ) : null}
+          {recordError && !(permissionsReady && cameraAvailable === false) ? (
+            <Text style={styles.errorText}>{recordError}</Text>
+          ) : null}
+          {createUploadIntent.isError ? (
+            <Text style={styles.errorText}>
+              {createUploadIntent.error instanceof Error
+                ? createUploadIntent.error.message
+                : 'Could not prepare the upload.'}
+            </Text>
+          ) : null}
+        </View>
+
+        <View
+          style={[
+            styles.dockRow,
+            { paddingBottom: Math.max(insets.bottom, 16) + 18 },
+          ]}
+        >
           <Pressable
             accessibilityHint="Opens your upload recovery list."
             accessibilityLabel="Open uploads"
@@ -451,11 +394,22 @@ export default function RecordScreen() {
             testID="record.shutter"
           >
             <View
+              pointerEvents="none"
+              style={[
+                styles.shutterCountdownRing,
+                isRecording && styles.shutterCountdownRingRecording,
+                { opacity: Math.max(recordProgress, 0.18) },
+              ]}
+            />
+            <View
               style={[
                 styles.shutterInner,
                 isRecording && styles.shutterInnerRecording,
               ]}
             />
+            <Text style={styles.shutterText}>
+              {isRecording ? timeLabel.current : 'Record'}
+            </Text>
           </Pressable>
           {recordingDraft ? (
             <Pressable
@@ -472,24 +426,7 @@ export default function RecordScreen() {
             <View style={styles.sideDockSpacer} />
           )}
         </View>
-
-        {permissionsReady && cameraAvailable === false ? (
-          <Text style={styles.errorText}>
-            {recordError ??
-              getCameraUnavailableMessage(Platform.OS, Device.isDevice)}
-          </Text>
-        ) : null}
-        {recordError && !(permissionsReady && cameraAvailable === false) ? (
-          <Text style={styles.errorText}>{recordError}</Text>
-        ) : null}
-        {createUploadIntent.isError ? (
-          <Text style={styles.errorText}>
-            {createUploadIntent.error instanceof Error
-              ? createUploadIntent.error.message
-              : 'Could not prepare the upload.'}
-          </Text>
-        ) : null}
-      </ScrollView>
+      </View>
 
       <Modal
         animationType="slide"
@@ -739,6 +676,53 @@ export default function RecordScreen() {
   }
 }
 
+function RecordGlassIconButton({
+  accessibilityHint,
+  accessibilityLabel,
+  accessibilityState,
+  disabled = false,
+  icon,
+  onPress,
+  testID,
+}: {
+  accessibilityHint?: string;
+  accessibilityLabel: string;
+  accessibilityState?: {
+    disabled?: boolean;
+    selected?: boolean;
+  };
+  disabled?: boolean;
+  icon: string;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityHint={accessibilityHint}
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={{ ...(accessibilityState ?? {}), disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.toolButton,
+        pressed && !disabled && styles.pressed,
+        disabled && styles.toolButtonDisabled,
+      ]}
+      testID={testID}
+    >
+      <GlassSurface
+        dimUnderlay
+        pointerEvents="none"
+        shape="capsule"
+        style={StyleSheet.absoluteFill}
+        variant="clear"
+      />
+      <Icon name={icon} size={23} />
+    </Pressable>
+  );
+}
+
 function formatRecordClock(elapsedMs: number, durationSeconds: number) {
   const elapsedSeconds = Math.floor(elapsedMs / 1000);
   const elapsedCentiseconds = Math.floor((elapsedMs % 1000) / 10);
@@ -754,106 +738,110 @@ function formatRecordClock(elapsedMs: number, durationSeconds: number) {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundMedia,
   },
-  content: {
-    flexGrow: 1,
-    justifyContent: 'space-between',
-    paddingHorizontal: 20,
-    paddingTop: 6,
-    paddingBottom: 24,
-  },
-  backgroundOrbPrimary: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    backgroundColor: '#050506',
-  },
-  backgroundOrbSecondary: {
-    display: 'none',
-    position: 'absolute',
-    top: 74,
-    left: '50%',
-    marginLeft: -155,
-    height: 310,
-    width: 310,
-    borderRadius: shape.circleRadius,
-    backgroundColor: 'rgba(255,255,255,0.035)',
-  },
-  topRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    minHeight: 44,
-    zIndex: 20,
-  },
-  topCopy: {
+  cameraSurface: {
     flex: 1,
-    gap: 5,
-    opacity: 0,
-  },
-  topEyebrow: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  topTitle: {
-    color: colors.textPrimary,
-    fontSize: 28,
-    fontWeight: '600',
-  },
-  topSpacer: {
-    width: 42,
-  },
-  topLink: {
-    ...typography.footnote,
-    borderRadius: shape.buttonRadius,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    color: colors.textPrimary,
+    backgroundColor: colors.backgroundMedia,
     overflow: 'hidden',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    textAlign: 'center',
-    fontWeight: '600',
-    minWidth: 42,
   },
-  iconButton: {
+  camera: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  placeholderPreview: {
+    ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.glassChip,
-    borderColor: colors.glassBorder,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 42,
+    backgroundColor: colors.surface1,
     justifyContent: 'center',
-    width: 42,
   },
-  iconButtonText: {
+  placeholderTextureA: {
+    position: 'absolute',
+    backgroundColor: colors.glassFill,
+    borderRadius: 120,
+    height: 240,
+    left: -48,
+    top: 20,
+    width: 240,
+  },
+  placeholderTextureB: {
+    position: 'absolute',
+    backgroundColor: colors.surfaceOverlay,
+    borderRadius: 160,
+    bottom: -56,
+    height: 280,
+    right: -42,
+    width: 280,
+  },
+  placeholderTextureC: {
+    position: 'absolute',
+    backgroundColor: colors.glassFill,
+    height: 420,
+    left: 128,
+    opacity: 0.64,
+    top: -42,
+    transform: [{ rotate: '18deg' }],
+    width: 88,
+  },
+  placeholderCenter: {
+    alignItems: 'center',
+    gap: 8,
+    maxWidth: 320,
+    paddingHorizontal: 32,
+  },
+  placeholderLabel: {
+    ...typography.title2,
     color: colors.textPrimary,
-    fontSize: 24,
+    textAlign: 'center',
+  },
+  placeholderBody: {
+    ...typography.subheadline,
+    color: colors.textSecondary,
+    textAlign: 'center',
+  },
+  placeholderButton: {
+    alignItems: 'center',
+    backgroundColor: colors.textPrimary,
+    borderRadius: shape.pillRadius,
+    justifyContent: 'center',
+    marginTop: 8,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    paddingVertical: 10,
+  },
+  placeholderButtonText: {
+    ...typography.footnote,
+    color: colors.backgroundMedia,
     fontWeight: '600',
+  },
+  nonInteractive: {
+    pointerEvents: 'none',
+  },
+  previewOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: colors.scrimSoft,
+    opacity: 0.18,
+  },
+  closeButtonWrap: {
+    left: 16,
+    position: 'absolute',
+    zIndex: 40,
   },
   timerPill: {
     alignItems: 'center',
     alignSelf: 'center',
-    backgroundColor: colors.glassNav,
-    borderWidth: 1,
+    backgroundColor: colors.scrimSoft,
     borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
+    borderRadius: shape.pillRadius,
+    borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: 8,
-    marginTop: 14,
     paddingHorizontal: 14,
     paddingVertical: 8,
+    position: 'absolute',
     zIndex: 25,
   },
   timerPillRecording: {
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.scrimStrong,
   },
   timerDot: {
     backgroundColor: colors.textSecondary,
@@ -865,301 +853,154 @@ const styles = StyleSheet.create({
     backgroundColor: colors.recording,
   },
   timerText: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 15,
     fontVariant: ['tabular-nums'],
     fontWeight: '600',
   },
   timerMuted: {
     color: colors.textSecondary,
   },
-  viewfinderStage: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 20,
-    position: 'relative',
-    width: '100%',
-    zIndex: 5,
-  },
-  viewfinderWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 318,
-    zIndex: 5,
-  },
-  viewfinderShell: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewfinderRing: {
-    borderColor: 'rgba(255,255,255,0.24)',
-    borderWidth: 1,
-    position: 'absolute',
-  },
-  viewfinderProgressRing: {
-    borderColor: 'rgba(255,255,255,0.72)',
-    borderWidth: 2,
-    position: 'absolute',
-  },
-  viewfinderProgressRingRecording: {
-    borderColor: colors.recording,
-  },
-  viewfinderClip: {
-    backgroundColor: colors.surface1,
-    borderColor: colors.glassBorderStrong,
-    borderRadius: shape.circleRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    shadowColor: '#000',
-    shadowOffset: { height: 30, width: 0 },
-    shadowOpacity: 0.6,
-    shadowRadius: 42,
-  },
-  camera: {
-    height: '100%',
-    width: '100%',
-  },
-  placeholderPreview: {
-    alignItems: 'center',
-    backgroundColor: '#151719',
-    flex: 1,
-    justifyContent: 'center',
-  },
-  placeholderTextureA: {
-    position: 'absolute',
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 120,
-    height: 240,
-    left: -48,
-    top: 20,
-    width: 240,
-  },
-  placeholderTextureB: {
-    position: 'absolute',
-    backgroundColor: 'rgba(155,176,171,0.18)',
-    borderRadius: 160,
-    bottom: -56,
-    height: 280,
-    right: -42,
-    width: 280,
-  },
-  placeholderTextureC: {
-    position: 'absolute',
-    backgroundColor: 'rgba(255,255,255,0.06)',
-    height: 420,
-    left: 128,
-    top: -42,
-    transform: [{ rotate: '18deg' }],
-    width: 88,
-  },
-  placeholderCenter: {
-    alignItems: 'center',
-    gap: 8,
-    paddingHorizontal: 32,
-  },
-  placeholderLabel: {
-    color: colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
-  placeholderBody: {
-    color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
-    textAlign: 'center',
-  },
-  placeholderButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    marginTop: 6,
-    minHeight: 42,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  placeholderButtonText: {
-    color: colors.background,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  nonInteractive: {
-    pointerEvents: 'none',
-  },
-  previewOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'transparent',
-  },
   toolsRow: {
     flexDirection: 'column',
     gap: 12,
     position: 'absolute',
-    right: 0,
-    top: '50%',
-    marginTop: -50,
+    right: 16,
     zIndex: 30,
   },
   toolButton: {
     alignItems: 'center',
-    backgroundColor: colors.glassNav,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.glassBorder,
     borderRadius: shape.circleRadius,
     height: 44,
     justifyContent: 'center',
     minWidth: 44,
+    overflow: 'hidden',
+    position: 'relative',
     width: 44,
-  },
-  toolButtonActive: {
-    backgroundColor: colors.textPrimary,
-    borderColor: colors.textPrimary,
   },
   toolButtonDisabled: {
     opacity: 0.45,
   },
+  bottomScrim: {
+    bottom: 0,
+    height: 246,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
+  bottomScrimBase: {
+    backgroundColor: colors.scrimSoft,
+    bottom: 0,
+    height: 168,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
+  bottomScrimFade: {
+    backgroundColor: colors.scrimStrong,
+    bottom: 132,
+    height: 114,
+    left: 0,
+    opacity: 0.16,
+    position: 'absolute',
+    right: 0,
+  },
+  errorStack: {
+    alignItems: 'center',
+    gap: 6,
+    left: 24,
+    position: 'absolute',
+    right: 24,
+    zIndex: 35,
+  },
   dockRow: {
     alignItems: 'center',
+    bottom: 0,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     gap: 16,
-    marginTop: 14,
-    zIndex: 20,
+    justifyContent: 'space-between',
+    left: 0,
+    paddingHorizontal: 24,
+    position: 'absolute',
+    right: 0,
+    zIndex: 35,
   },
   sideDockButton: {
     alignItems: 'center',
-    backgroundColor: colors.glassNav,
-    borderWidth: StyleSheet.hairlineWidth,
+    backgroundColor: colors.scrimSoft,
     borderColor: colors.glassBorder,
     borderRadius: shape.circleRadius,
+    borderWidth: StyleSheet.hairlineWidth,
     flex: 0,
-    height: 52,
+    height: 44,
     justifyContent: 'center',
-    width: 52,
+    width: 44,
   },
   sideDockSpacer: {
-    height: 52,
-    width: 52,
-  },
-  sideDockLabel: {
-    color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
-    textAlign: 'center',
+    height: 44,
+    width: 44,
   },
   shutterButton: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderColor: colors.textPrimary,
-    borderWidth: 3,
-    borderRadius: shape.circleRadius,
-    height: 76,
+    backgroundColor: colors.textPrimary,
+    borderRadius: 32,
+    flexDirection: 'row',
+    gap: 10,
+    height: 64,
     justifyContent: 'center',
-    width: 76,
+    minWidth: 152,
+    paddingHorizontal: 22,
+    position: 'relative',
   },
   shutterButtonRecording: {
-    backgroundColor: 'transparent',
-    borderColor: colors.textPrimary,
+    backgroundColor: colors.textPrimary,
   },
   shutterButtonDisabled: {
     opacity: 0.55,
   },
+  shutterCountdownRing: {
+    borderColor: colors.textPrimary,
+    borderRadius: 39,
+    borderWidth: 2,
+    bottom: -7,
+    left: -7,
+    position: 'absolute',
+    right: -7,
+    top: -7,
+  },
+  shutterCountdownRingRecording: {
+    borderColor: colors.recording,
+  },
   shutterInner: {
-    backgroundColor: colors.textPrimary,
+    backgroundColor: colors.recording,
     borderRadius: shape.circleRadius,
-    height: 60,
-    width: 60,
+    height: 18,
+    width: 18,
   },
   shutterInnerRecording: {
     backgroundColor: colors.recording,
     borderRadius: 7,
-    height: 28,
-    width: 28,
+    height: 18,
+    width: 18,
   },
-  statusStrip: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 10,
-    display: 'none',
-  },
-  statusChip: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  statusChipLabel: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  infoCard: {
-    backgroundColor: colors.surface1,
-    borderRadius: 24,
-    gap: 12,
-    padding: 18,
-    display: 'none',
-  },
-  infoTitle: {
-    color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  infoBody: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  monoText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  inlineActionRow: {
-    flexDirection: 'row',
-    gap: 10,
-    flexWrap: 'wrap',
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    flex: 1,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.6,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface2,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    flex: 1,
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
+  shutterText: {
+    ...typography.headline,
+    color: colors.backgroundMedia,
+    fontVariant: ['tabular-nums'],
   },
   errorText: {
+    ...typography.footnote,
+    backgroundColor: colors.scrimStrong,
+    borderRadius: shape.pillRadius,
     color: colors.destructive,
-    fontSize: 14,
-    lineHeight: 20,
+    overflow: 'hidden',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    textAlign: 'center',
+  },
+  pressed: {
+    opacity: 0.78,
+    transform: [{ scale: 0.96 }],
   },
   sheetScrim: {
     backgroundColor: colors.scrimSoft,
@@ -1194,13 +1035,13 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surface1,
     borderRadius: shape.buttonRadius,
-    height: 40,
+    height: 44,
     justifyContent: 'center',
-    width: 40,
+    width: 44,
   },
   sheetCloseText: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 14,
     fontWeight: '600',
   },
   sheetContent: {
@@ -1226,13 +1067,13 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   metaLabel: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 14,
     fontWeight: '500',
   },
   metaValue: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
     textAlign: 'right',
   },
   sheetActionRow: {

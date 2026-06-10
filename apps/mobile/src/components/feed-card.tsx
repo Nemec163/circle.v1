@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import Feather from '@expo/vector-icons/Feather';
 import Constants from 'expo-constants';
+import { SymbolView, type SFSymbol } from 'expo-symbols';
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Animated,
   Image,
@@ -19,7 +22,7 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { FeedItem } from '@circle/contracts';
-import { colors, motion, shape, spacing } from '@circle/design-tokens';
+import { colors, motion, shape, typography } from '@circle/design-tokens';
 
 import { useRuntimeConfig } from '../hooks/use-runtime-config';
 import { mobileApiClient } from '../lib/circle-api-client';
@@ -34,8 +37,13 @@ import {
   supportsNativeFeedPlayback,
   type FeedVideoPlayerStatus,
 } from '../lib/video-runtime';
+import {
+  FEED_DOUBLE_TAP_WINDOW_MS,
+  resolveFeedTapGesture,
+} from '../lib/feed-tap-gesture';
 import { getBottomNavContentInset } from './bottom-nav';
-import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
+import { GlassSurface } from './glass-surface';
+import { Icon } from './mobile-chrome';
 import { ReportSheet } from './report-sheet';
 
 type FeedCardProps = {
@@ -74,7 +82,27 @@ export function FeedCard({
   const [actionsOpen, setActionsOpen] = useState(false);
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const [isManuallyPaused, setIsManuallyPaused] = useState(false);
+  const [playToggleOverlay, setPlayToggleOverlay] = useState<
+    'play' | 'pause' | null
+  >(null);
+  const [feedSoundEnabled, setFeedSoundEnabledState] = useState(() =>
+    isFeedSoundEnabled(),
+  );
+  const [soundOverlayEnabled, setSoundOverlayEnabled] = useState<
+    boolean | null
+  >(null);
   const insets = useSafeAreaInsets();
+  const pendingTapTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
+    null,
+  );
+  const lastTapAtRef = useRef<number | null>(null);
+  const playOverlayFadeTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const soundOverlayFadeTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
   const reactionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -82,7 +110,9 @@ export function FeedCard({
     null,
   );
   const reactionBadgeProgress = useRef(new Animated.Value(0)).current;
-  const { height, width } = useWindowDimensions();
+  const playOverlayOpacity = useRef(new Animated.Value(0)).current;
+  const soundOverlayOpacity = useRef(new Animated.Value(0)).current;
+  const { height } = useWindowDimensions();
   const { data: runtimeConfig } = useRuntimeConfig(true);
   const reportingEnabled = runtimeConfig?.features.reportingEnabled === true;
   const reportReasons =
@@ -103,8 +133,6 @@ export function FeedCard({
     () => formatRelativeTime(item.publishedAt),
     [item.publishedAt],
   );
-  const frameSize = Math.min(width - 56, shape.mediaFrameMax, height * 0.42);
-  const railRight = Math.max(0, (width - frameSize) / 2 - 4);
   const caption = item.caption?.trim();
   const creatorName = item.creator.displayName ?? 'circle creator';
   const avatarLabel = creatorName.trim().charAt(0).toLowerCase() || 'c';
@@ -112,10 +140,30 @@ export function FeedCard({
     item.viewerContext?.moderationStatus,
   );
   const canHideCreator = item.viewerContext?.relation !== 'own_upload';
+  const railTop = Math.max(insets.top + 120, height * 0.38);
 
   useEffect(() => {
+    if (pendingTapTimeoutRef.current) {
+      clearTimeout(pendingTapTimeoutRef.current);
+      pendingTapTimeoutRef.current = null;
+    }
+    if (playOverlayFadeTimeoutRef.current) {
+      clearTimeout(playOverlayFadeTimeoutRef.current);
+      playOverlayFadeTimeoutRef.current = null;
+    }
+    if (soundOverlayFadeTimeoutRef.current) {
+      clearTimeout(soundOverlayFadeTimeoutRef.current);
+      soundOverlayFadeTimeoutRef.current = null;
+    }
+
+    lastTapAtRef.current = null;
     setFailedPlaybackSource(null);
-  }, [playableSource]);
+    setIsManuallyPaused(false);
+    setActionsOpen(false);
+    setReportSheetOpen(false);
+    setPlayToggleOverlay(null);
+    setSoundOverlayEnabled(null);
+  }, [item.id, playableSource]);
 
   const handlePlaybackError = useCallback(() => {
     if (playableSource) {
@@ -127,7 +175,7 @@ export function FeedCard({
     Boolean(playableSource) &&
     shouldMountPlayer &&
     failedPlaybackSource !== playableSource;
-  const shouldPlayMedia = shouldPlay && !reportSheetOpen;
+  const shouldPlayMedia = shouldPlay && !reportSheetOpen && !isManuallyPaused;
   const reactionBadgeAnimatedStyle = useMemo(
     () => ({
       opacity: reactionBadgeProgress.interpolate({
@@ -154,13 +202,35 @@ export function FeedCard({
 
   useEffect(() => {
     return () => {
+      if (pendingTapTimeoutRef.current) {
+        clearTimeout(pendingTapTimeoutRef.current);
+      }
+      if (playOverlayFadeTimeoutRef.current) {
+        clearTimeout(playOverlayFadeTimeoutRef.current);
+      }
+      if (soundOverlayFadeTimeoutRef.current) {
+        clearTimeout(soundOverlayFadeTimeoutRef.current);
+      }
       if (reactionHintTimeoutRef.current) {
         clearTimeout(reactionHintTimeoutRef.current);
       }
       if (shareNoticeTimeoutRef.current) {
         clearTimeout(shareNoticeTimeoutRef.current);
       }
+
+      playOverlayOpacity.stopAnimation();
+      soundOverlayOpacity.stopAnimation();
     };
+  }, [playOverlayOpacity, soundOverlayOpacity]);
+
+  useEffect(() => {
+    const updateFeedSound = (enabled: boolean) => {
+      setFeedSoundEnabledState(enabled);
+    };
+
+    updateFeedSound(isFeedSoundEnabled());
+
+    return subscribeFeedSound(updateFeedSound);
   }, []);
 
   useEffect(() => {
@@ -197,6 +267,107 @@ export function FeedCard({
     },
     [],
   );
+
+  const showPlayToggleOverlay = useCallback(
+    (nextPaused: boolean) => {
+      setPlayToggleOverlay(nextPaused ? 'pause' : 'play');
+
+      if (playOverlayFadeTimeoutRef.current) {
+        clearTimeout(playOverlayFadeTimeoutRef.current);
+      }
+
+      playOverlayOpacity.stopAnimation();
+      playOverlayOpacity.setValue(1);
+      playOverlayFadeTimeoutRef.current = setTimeout(() => {
+        playOverlayFadeTimeoutRef.current = null;
+        Animated.timing(playOverlayOpacity, {
+          duration: 520,
+          toValue: 0,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished) {
+            setPlayToggleOverlay(null);
+          }
+        });
+      }, 80);
+    },
+    [playOverlayOpacity],
+  );
+
+  const toggleManualPlayback = useCallback(() => {
+    setIsManuallyPaused((currentPaused) => {
+      const nextPaused = !currentPaused;
+      const announcement = nextPaused ? 'Video paused' : 'Video playing';
+
+      showPlayToggleOverlay(nextPaused);
+      AccessibilityInfo.announceForAccessibility(announcement);
+
+      return nextPaused;
+    });
+  }, [showPlayToggleOverlay]);
+
+  const showSoundToggleOverlay = useCallback(
+    (enabled: boolean) => {
+      setSoundOverlayEnabled(enabled);
+
+      if (soundOverlayFadeTimeoutRef.current) {
+        clearTimeout(soundOverlayFadeTimeoutRef.current);
+      }
+
+      soundOverlayOpacity.stopAnimation();
+      soundOverlayOpacity.setValue(1);
+      soundOverlayFadeTimeoutRef.current = setTimeout(() => {
+        soundOverlayFadeTimeoutRef.current = null;
+        Animated.timing(soundOverlayOpacity, {
+          duration: 220,
+          toValue: 0,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished) {
+            setSoundOverlayEnabled(null);
+          }
+        });
+      }, 580);
+    },
+    [soundOverlayOpacity],
+  );
+
+  const handleToggleFeedSound = useCallback(() => {
+    const enabled = toggleFeedSound();
+
+    showSoundToggleOverlay(enabled);
+  }, [showSoundToggleOverlay]);
+
+  const handleVideoTap = useCallback(() => {
+    if (reportSheetOpen) {
+      return;
+    }
+
+    const decision = resolveFeedTapGesture(lastTapAtRef.current, Date.now());
+
+    if (decision.kind === 'double-tap') {
+      if (pendingTapTimeoutRef.current) {
+        clearTimeout(pendingTapTimeoutRef.current);
+        pendingTapTimeoutRef.current = null;
+      }
+
+      lastTapAtRef.current = null;
+      commitReaction('liked');
+      return;
+    }
+
+    lastTapAtRef.current = decision.tapAtMs;
+
+    if (pendingTapTimeoutRef.current) {
+      clearTimeout(pendingTapTimeoutRef.current);
+    }
+
+    pendingTapTimeoutRef.current = setTimeout(() => {
+      pendingTapTimeoutRef.current = null;
+      lastTapAtRef.current = null;
+      toggleManualPlayback();
+    }, FEED_DOUBLE_TAP_WINDOW_MS);
+  }, [commitReaction, reportSheetOpen, toggleManualPlayback]);
 
   const showShareNotice = useCallback((message: string) => {
     setShareNotice(message);
@@ -332,30 +503,235 @@ export function FeedCard({
 
   const reactionStatus =
     reaction === 'liked' ? 'Liked' : reaction === 'disliked' ? 'Passed' : null;
+  const mediaContent =
+    playableSource && shouldRenderPlayer ? (
+      <PlayableVideo
+        key={playableSource}
+        onPlaybackError={handlePlaybackError}
+        shouldPlay={shouldPlayMedia}
+        source={playableSource}
+      />
+    ) : !canUseNativePlayback ? (
+      <ExpoGoPlaybackNotice />
+    ) : (
+      <PlaybackPlaceholder />
+    );
 
   return (
     <View style={styles.card} testID="feed.card">
-      {posterSource ? (
-        <ImageBackground
-          blurRadius={52}
-          imageStyle={styles.backdropImage}
-          source={posterSource}
-          style={styles.backdrop}
+      <View pointerEvents="none" style={styles.mediaLayer}>
+        {posterSource ? (
+          <ImageBackground
+            imageStyle={styles.posterImage}
+            source={posterSource}
+            style={styles.video}
+          >
+            {mediaContent}
+          </ImageBackground>
+        ) : (
+          mediaContent
+        )}
+      </View>
+
+      <Pressable
+        {...panResponder.panHandlers}
+        accessibilityHint="Double tap to like this circle."
+        accessibilityLabel={isManuallyPaused ? 'Play video' : 'Pause video'}
+        accessibilityLiveRegion="polite"
+        accessibilityRole="button"
+        onPress={handleVideoTap}
+        style={styles.videoGestureLayer}
+        testID="feed.video-toggle"
+      />
+
+      {playToggleOverlay ? (
+        <Animated.View
+          accessible
+          accessibilityLabel={
+            playToggleOverlay === 'pause' ? 'Video paused' : 'Video playing'
+          }
+          pointerEvents="none"
+          style={[
+            styles.centerGlyphOverlay,
+            { opacity: playOverlayOpacity },
+          ]}
         >
-          <View style={styles.backdropScrim} />
-        </ImageBackground>
-      ) : (
-        <View style={styles.backdropFallback} />
-      )}
+          <GlassSurface
+            dimUnderlay
+            shape="capsule"
+            style={StyleSheet.absoluteFill}
+            variant="clear"
+          />
+          <PlaybackGlyph name={playToggleOverlay} />
+        </Animated.View>
+      ) : null}
+
+      {soundOverlayEnabled !== null ? (
+        <Animated.View
+          accessible
+          accessibilityLabel={getFeedSoundAccessibilityLabel(
+            soundOverlayEnabled,
+          )}
+          pointerEvents="none"
+          style={[
+            styles.centerGlyphOverlay,
+            { opacity: soundOverlayOpacity },
+          ]}
+          testID="feed.sound-toggle-overlay"
+        >
+          <GlassSurface
+            dimUnderlay
+            shape="capsule"
+            style={StyleSheet.absoluteFill}
+            variant="clear"
+          />
+          <Icon
+            color={colors.textPrimary}
+            filled
+            name={soundOverlayEnabled ? 'volume_2' : 'volume_x'}
+            size={24}
+          />
+        </Animated.View>
+      ) : null}
 
       <View
         style={[
-          styles.content,
+          styles.soundButtonWrap,
+          { top: Math.max(insets.top, 12) + 12 },
+        ]}
+      >
+        <GlassCircleButton
+          accessibilityLabel={getFeedSoundAccessibilityLabel(feedSoundEnabled)}
+          icon={feedSoundEnabled ? 'volume_2' : 'volume_x'}
+          onPress={handleToggleFeedSound}
+          testID="feed.sound-toggle"
+        />
+      </View>
+
+      <View style={[styles.actionRail, { top: railTop }]}>
+        <GlassCircleButton
+          accessibilityLabel={
+            reaction === 'liked' ? 'Remove like' : 'Like this circle'
+          }
+          accessibilityState={{ selected: reaction === 'liked' }}
+          filled={reaction === 'liked'}
+          icon="heart"
+          onPress={() => commitReaction('liked')}
+          testID="feed.react"
+        />
+        <View style={styles.moreWrap}>
+          <GlassCircleButton
+            accessibilityLabel="Open circle actions"
+            accessibilityState={{ expanded: actionsOpen }}
+            icon="more"
+            onPress={openMoreActions}
+            testID="feed.more"
+          />
+          {actionsOpen ? (
+            <View style={styles.actionMenu} testID="feed.action-menu">
+              <Pressable
+                accessibilityLabel="Share this circle"
+                accessibilityRole="button"
+                onPress={shareFromActions}
+                style={({ pressed }) => [
+                  styles.actionMenuItem,
+                  pressed && styles.pressed,
+                ]}
+                testID="feed.action-share"
+              >
+                <Icon name="share" size={17} />
+                <Text style={styles.actionMenuText}>Share</Text>
+              </Pressable>
+              <Pressable
+                accessibilityLabel={
+                  reaction === 'disliked' ? 'Undo pass' : 'Pass this circle'
+                }
+                accessibilityRole="button"
+                onPress={passCircle}
+                style={({ pressed }) => [
+                  styles.actionMenuItem,
+                  pressed && styles.pressed,
+                ]}
+                testID="feed.action-pass"
+              >
+                <Icon name="thumbs_down" size={17} />
+                <Text style={styles.actionMenuText}>
+                  {reaction === 'disliked' ? 'Undo pass' : 'Pass'}
+                </Text>
+              </Pressable>
+              {reportingEnabled ? (
+                <>
+                  {canHideCreator ? (
+                    <Pressable
+                      accessibilityLabel="Hide this creator"
+                      accessibilityRole="button"
+                      onPress={() => {
+                        void hideCreator();
+                      }}
+                      style={({ pressed }) => [
+                        styles.actionMenuItem,
+                        pressed && styles.pressed,
+                      ]}
+                      testID="feed.action-hide-creator"
+                    >
+                      <Icon name="person_remove" size={17} />
+                      <Text style={styles.actionMenuText}>Hide creator</Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityLabel="Report this circle"
+                    accessibilityRole="button"
+                    onPress={openReportSheet}
+                    style={({ pressed }) => [
+                      styles.actionMenuItem,
+                      pressed && styles.pressed,
+                    ]}
+                    testID="feed.action-report"
+                  >
+                    <Icon name="shield" size={17} />
+                    <Text style={styles.actionMenuText}>Report</Text>
+                  </Pressable>
+                </>
+              ) : null}
+            </View>
+          ) : null}
+        </View>
+      </View>
+
+      {reactionHint ? (
+        <Animated.View
+          style={[
+            styles.reactionBadge,
+            reactionHint === 'disliked' && styles.reactionBadgeMuted,
+            reactionBadgeAnimatedStyle,
+          ]}
+        >
+          <Icon
+            color={colors.backgroundMedia}
+            filled
+            name={reactionHint === 'liked' ? 'heart' : 'thumbs_down'}
+            size={20}
+          />
+          <Text style={styles.reactionBadgeText}>
+            {reactionHint === 'liked' ? 'Liked' : 'Passed'}
+          </Text>
+        </Animated.View>
+      ) : null}
+
+      <View
+        pointerEvents="box-none"
+        style={[
+          styles.metadataWrap,
           { paddingBottom: getBottomNavContentInset(insets.bottom) },
         ]}
       >
-        <View style={styles.headerRow}>
-          <View style={styles.metaRow}>
+        <View pointerEvents="none" style={styles.metadataScrim}>
+          <View style={styles.metadataScrimBottom} />
+          <View style={styles.metadataScrimMiddle} />
+          <View style={styles.metadataScrimTop} />
+        </View>
+        <View style={styles.metadataContent}>
+          <View style={styles.metadataRow}>
             <View style={styles.avatar}>
               {item.posterUrl ? (
                 <Image
@@ -372,170 +748,6 @@ export function FeedCard({
               </Text>
               <Text style={styles.time}>{publishedAgo}</Text>
             </View>
-          </View>
-          <View style={styles.moreWrap}>
-            <Pressable
-              accessibilityLabel="Open circle actions"
-              accessibilityRole="button"
-              accessibilityState={{ expanded: actionsOpen }}
-              onPress={openMoreActions}
-              style={({ pressed }) => [
-                styles.morePill,
-                pressed && styles.pressed,
-              ]}
-              testID="feed.more"
-            >
-              <Icon name="more" />
-            </Pressable>
-            {actionsOpen ? (
-              <View style={styles.actionMenu} testID="feed.action-menu">
-                <Pressable
-                  accessibilityLabel="Share this circle"
-                  accessibilityRole="button"
-                  onPress={shareFromActions}
-                  style={({ pressed }) => [
-                    styles.actionMenuItem,
-                    pressed && styles.pressed,
-                  ]}
-                  testID="feed.action-share"
-                >
-                  <Icon name="share" size={17} />
-                  <Text style={styles.actionMenuText}>Share</Text>
-                </Pressable>
-                <Pressable
-                  accessibilityLabel={
-                    reaction === 'disliked' ? 'Undo pass' : 'Pass this circle'
-                  }
-                  accessibilityRole="button"
-                  onPress={passCircle}
-                  style={({ pressed }) => [
-                    styles.actionMenuItem,
-                    pressed && styles.pressed,
-                  ]}
-                  testID="feed.action-pass"
-                >
-                  <Icon name="thumbs_down" size={17} />
-                  <Text style={styles.actionMenuText}>
-                    {reaction === 'disliked' ? 'Undo pass' : 'Pass'}
-                  </Text>
-                </Pressable>
-                {reportingEnabled ? (
-                  <>
-                    {canHideCreator ? (
-                      <Pressable
-                        accessibilityLabel="Hide this creator"
-                        accessibilityRole="button"
-                        onPress={() => {
-                          void hideCreator();
-                        }}
-                        style={({ pressed }) => [
-                          styles.actionMenuItem,
-                          pressed && styles.pressed,
-                        ]}
-                        testID="feed.action-hide-creator"
-                      >
-                        <Icon name="person_remove" size={17} />
-                        <Text style={styles.actionMenuText}>Hide creator</Text>
-                      </Pressable>
-                    ) : null}
-                    <Pressable
-                      accessibilityLabel="Report this circle"
-                      accessibilityRole="button"
-                      onPress={openReportSheet}
-                      style={({ pressed }) => [
-                        styles.actionMenuItem,
-                        pressed && styles.pressed,
-                      ]}
-                      testID="feed.action-report"
-                    >
-                      <Icon name="shield" size={17} />
-                      <Text style={styles.actionMenuText}>Report</Text>
-                    </Pressable>
-                  </>
-                ) : null}
-              </View>
-            ) : null}
-          </View>
-        </View>
-
-        <View style={styles.mediaWrap} {...panResponder.panHandlers}>
-          <CircleMediaFrame size={frameSize}>
-            {item.posterUrl ? (
-              <ImageBackground
-                source={{ uri: item.posterUrl }}
-                style={styles.video}
-                imageStyle={{
-                  borderRadius: frameSize / 2,
-                }}
-              >
-                {playableSource && shouldRenderPlayer ? (
-                  <PlayableVideo
-                    key={playableSource}
-                    onPlaybackError={handlePlaybackError}
-                    shouldPlay={shouldPlayMedia}
-                    source={playableSource}
-                  />
-                ) : !canUseNativePlayback ? (
-                  <ExpoGoPlaybackNotice />
-                ) : (
-                  <PlaybackPlaceholder />
-                )}
-              </ImageBackground>
-            ) : playableSource && shouldRenderPlayer ? (
-              <PlayableVideo
-                key={playableSource}
-                onPlaybackError={handlePlaybackError}
-                shouldPlay={shouldPlayMedia}
-                source={playableSource}
-              />
-            ) : !canUseNativePlayback ? (
-              <ExpoGoPlaybackNotice />
-            ) : (
-              <PlaybackPlaceholder />
-            )}
-          </CircleMediaFrame>
-
-          {reactionHint ? (
-            <Animated.View
-              style={[
-                styles.reactionBadge,
-                reactionHint === 'disliked' && styles.reactionBadgeMuted,
-                reactionBadgeAnimatedStyle,
-              ]}
-            >
-              <Icon
-                color={colors.background}
-                filled
-                name={reactionHint === 'liked' ? 'heart' : 'thumbs_down'}
-                size={20}
-              />
-              <Text style={styles.reactionBadgeText}>
-                {reactionHint === 'liked' ? 'Liked' : 'Passed'}
-              </Text>
-            </Animated.View>
-          ) : null}
-
-          <View style={[styles.actionRail, { right: railRight }]}>
-            <View style={styles.railButton}>
-              <Icon name="watch" />
-              <Text style={styles.railLabel}>
-                {Math.max(1, Math.round(item.durationSeconds))}s
-              </Text>
-            </View>
-            <Pressable
-              accessibilityLabel="Share circle"
-              accessibilityRole="button"
-              onPress={() => {
-                void shareCircle();
-              }}
-              style={({ pressed }) => [
-                styles.railButton,
-                pressed && styles.pressed,
-              ]}
-              testID="feed.share"
-            >
-              <Icon name="share" />
-            </Pressable>
             <Pressable
               accessibilityLabel={
                 canRequestNext ? 'Next circle' : 'No more queued circles'
@@ -545,49 +757,36 @@ export function FeedCard({
               disabled={!canRequestNext}
               onPress={requestNextCircle}
               style={({ pressed }) => [
-                styles.railButton,
-                !canRequestNext && styles.railButtonDisabled,
+                styles.nextControl,
+                !canRequestNext && styles.nextControlDisabled,
                 pressed && styles.pressed,
               ]}
               testID="feed.next"
             >
-              <Icon name="chevronDown" />
+              <Text style={styles.nextControlText}>Next circle</Text>
+              <Icon name="chevronDown" size={19} />
             </Pressable>
           </View>
-        </View>
 
-        {viewerStatusLabel ? (
-          <GlassPill>
+          {viewerStatusLabel ? (
             <Text style={styles.ownerStatusText}>{viewerStatusLabel}</Text>
-          </GlassPill>
-        ) : null}
-        {caption ? (
-          <Text style={styles.caption}>{caption}</Text>
-        ) : (
-          <GlassPill>
-            <Text style={styles.captionFallback}>
-              {reactionStatus ?? 'Swipe right to like, left to pass'}
-            </Text>
-          </GlassPill>
-        )}
-        {reactionStatus || shareNotice ? (
-          <View style={styles.statusRow}>
-            {reactionStatus ? (
-              <GlassPill>
+          ) : null}
+          {caption ? <Text style={styles.caption}>{caption}</Text> : null}
+          {reactionStatus || shareNotice ? (
+            <View style={styles.statusRow}>
+              {reactionStatus ? (
                 <Text style={styles.statusText} testID="feed.reaction-state">
                   {reactionStatus}
                 </Text>
-              </GlassPill>
-            ) : null}
-            {shareNotice ? (
-              <GlassPill>
+              ) : null}
+              {shareNotice ? (
                 <Text style={styles.statusText} testID="feed.share-state">
                   {shareNotice}
                 </Text>
-              </GlassPill>
-            ) : null}
-          </View>
-        ) : null}
+              ) : null}
+            </View>
+          ) : null}
+        </View>
       </View>
       <ReportSheet
         onCancel={() => {
@@ -623,6 +822,74 @@ async function shareCircleOnWeb(
   }
 }
 
+function GlassCircleButton({
+  accessibilityLabel,
+  accessibilityState,
+  filled = false,
+  icon,
+  onPress,
+  testID,
+}: {
+  accessibilityLabel: string;
+  accessibilityState?: {
+    disabled?: boolean;
+    expanded?: boolean;
+    selected?: boolean;
+  };
+  filled?: boolean;
+  icon: string;
+  onPress: () => void;
+  testID?: string;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      accessibilityState={accessibilityState ?? {}}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.glassCircleButton,
+        pressed && styles.pressed,
+      ]}
+      testID={testID}
+    >
+      <GlassSurface
+        dimUnderlay
+        pointerEvents="none"
+        shape="capsule"
+        style={StyleSheet.absoluteFill}
+        variant="clear"
+      />
+      <Icon filled={filled} name={icon} size={22} />
+    </Pressable>
+  );
+}
+
+function PlaybackGlyph({ name }: { name: 'play' | 'pause' }) {
+  if (Platform.OS === 'ios') {
+    return (
+      <SymbolView
+        colors={colors.textPrimary}
+        name={(name === 'play' ? 'play.fill' : 'pause.fill') as SFSymbol}
+        resizeMode="scaleAspectFit"
+        size={28}
+        tintColor={colors.textPrimary}
+        type="monochrome"
+        weight="semibold"
+      />
+    );
+  }
+
+  return (
+    <Feather
+      color={colors.textPrimary}
+      name={name}
+      size={28}
+      style={styles.playbackFallbackGlyph}
+    />
+  );
+}
+
 function PlayableVideo({
   onPlaybackError,
   shouldPlay,
@@ -632,16 +899,6 @@ function PlayableVideo({
   shouldPlay: boolean;
   source: string;
 }) {
-  const [feedSoundEnabled, setFeedSoundEnabledState] = useState(() =>
-    isFeedSoundEnabled(),
-  );
-  const [soundOverlayEnabled, setSoundOverlayEnabled] = useState<
-    boolean | null
-  >(null);
-  const soundOverlayFadeTimeoutRef = useRef<ReturnType<
-    typeof setTimeout
-  > | null>(null);
-  const soundOverlayOpacity = useRef(new Animated.Value(0)).current;
   const player = useVideoPlayer(source, (player) => {
     player.loop = true;
     player.muted = !isFeedSoundEnabled();
@@ -655,44 +912,9 @@ function PlayableVideo({
     shouldPlay,
     status: playerStatus,
   });
-  const soundToggleAccessibilityLabel =
-    getFeedSoundAccessibilityLabel(feedSoundEnabled);
-
-  const showSoundToggleOverlay = useCallback(
-    (enabled: boolean) => {
-      setSoundOverlayEnabled(enabled);
-
-      if (soundOverlayFadeTimeoutRef.current) {
-        clearTimeout(soundOverlayFadeTimeoutRef.current);
-      }
-
-      soundOverlayOpacity.stopAnimation();
-      soundOverlayOpacity.setValue(1);
-      soundOverlayFadeTimeoutRef.current = setTimeout(() => {
-        soundOverlayFadeTimeoutRef.current = null;
-        Animated.timing(soundOverlayOpacity, {
-          duration: 220,
-          toValue: 0,
-          useNativeDriver: true,
-        }).start(({ finished }) => {
-          if (finished) {
-            setSoundOverlayEnabled(null);
-          }
-        });
-      }, 580);
-    },
-    [soundOverlayOpacity],
-  );
-
-  const handleToggleFeedSound = useCallback(() => {
-    const enabled = toggleFeedSound();
-
-    showSoundToggleOverlay(enabled);
-  }, [showSoundToggleOverlay]);
 
   useEffect(() => {
     const updatePlayerSound = (enabled: boolean) => {
-      setFeedSoundEnabledState(enabled);
       player.muted = !enabled;
     };
 
@@ -700,16 +922,6 @@ function PlayableVideo({
 
     return subscribeFeedSound(updatePlayerSound);
   }, [player]);
-
-  useEffect(() => {
-    return () => {
-      if (soundOverlayFadeTimeoutRef.current) {
-        clearTimeout(soundOverlayFadeTimeoutRef.current);
-      }
-
-      soundOverlayOpacity.stopAnimation();
-    };
-  }, [soundOverlayOpacity]);
 
   useEffect(() => {
     const subscription = player.addListener('statusChange', ({ status }) => {
@@ -775,40 +987,13 @@ function PlayableVideo({
 
   return (
     <View style={styles.video}>
-      <Pressable
-        accessibilityLabel={soundToggleAccessibilityLabel}
-        accessibilityRole="button"
-        onPress={handleToggleFeedSound}
-        style={styles.videoButton}
-      >
-        <VideoView
-          player={player}
-          style={styles.video}
-          nativeControls={false}
-          allowsVideoFrameAnalysis={false}
-          contentFit="cover"
-        />
-        {soundOverlayEnabled !== null ? (
-          <Animated.View
-            accessible
-            accessibilityLabel={getFeedSoundAccessibilityLabel(
-              soundOverlayEnabled,
-            )}
-            pointerEvents="none"
-            style={[
-              styles.soundToggleOverlay,
-              { opacity: soundOverlayOpacity },
-            ]}
-            testID="feed.sound-toggle-overlay"
-          >
-            <Icon
-              color={colors.textPrimary}
-              name={soundOverlayEnabled ? 'volume_2' : 'volume_x'}
-              size={22}
-            />
-          </Animated.View>
-        ) : null}
-      </Pressable>
+      <VideoView
+        player={player}
+        style={styles.video}
+        nativeControls={false}
+        allowsVideoFrameAnalysis={false}
+        contentFit="cover"
+      />
       {showBuffering ? (
         <View
           accessibilityLabel="Loading video"
@@ -829,9 +1014,7 @@ function PlayableVideo({
 function PlaybackPlaceholder() {
   return (
     <View style={styles.posterFallback}>
-      <GlassPill>
-        <Text style={styles.posterFallbackText}>Video ready</Text>
-      </GlassPill>
+      <Text style={styles.posterFallbackText}>Video ready</Text>
     </View>
   );
 }
@@ -839,9 +1022,7 @@ function PlaybackPlaceholder() {
 function ExpoGoPlaybackNotice() {
   return (
     <View style={styles.posterFallback}>
-      <GlassPill>
-        <Text style={styles.posterFallbackText}>Preview only in Expo Go</Text>
-      </GlassPill>
+      <Text style={styles.posterFallbackText}>Preview only in Expo Go</Text>
     </View>
   );
 }
@@ -849,135 +1030,29 @@ function ExpoGoPlaybackNotice() {
 const styles = StyleSheet.create({
   card: {
     flex: 1,
-    backgroundColor: colors.background,
+    backgroundColor: colors.backgroundMedia,
     overflow: 'hidden',
   },
-  backdrop: {
+  mediaLayer: {
     ...StyleSheet.absoluteFillObject,
-  },
-  backdropImage: {
-    opacity: 0.58,
-    transform: [{ scale: 1.12 }],
-  },
-  backdropFallback: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.background,
-  },
-  backdropScrim: {
-    flex: 1,
-    backgroundColor: colors.backdropScrim,
-  },
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: spacing.screenHorizontal,
-    paddingTop: 24,
-  },
-  headerRow: {
-    alignItems: 'center',
-    elevation: 24,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginBottom: 18,
-    position: 'relative',
-    zIndex: 24,
-  },
-  metaRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    flex: 1,
-    gap: 12,
-  },
-  metaBlock: {
-    flex: 1,
-    gap: 2,
-  },
-  avatar: {
-    alignItems: 'center',
-    backgroundColor: colors.glassSheet,
-    borderColor: colors.glassBorder,
-    borderRadius: 20,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 40,
-    justifyContent: 'center',
-    width: 40,
-  },
-  avatarText: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  avatarImage: {
-    height: '100%',
-    width: '100%',
-  },
-  creator: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  time: {
-    color: colors.textSecondary,
-    fontSize: 13,
-  },
-  moreWrap: {
-    alignItems: 'flex-end',
-    position: 'relative',
-    zIndex: 20,
-  },
-  morePill: {
-    alignItems: 'center',
-    backgroundColor: colors.glassSheet,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.pillRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 36,
-    justifyContent: 'center',
-    width: 36,
-  },
-  actionMenu: {
-    backgroundColor: colors.glassSheet,
-    borderColor: colors.glassBorderStrong,
-    borderRadius: shape.compactRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 4,
-    padding: 6,
-    position: 'absolute',
-    right: 0,
-    top: 44,
-    width: 136,
-    zIndex: 30,
-  },
-  actionMenuItem: {
-    alignItems: 'center',
-    borderRadius: shape.compactRadius,
-    flexDirection: 'row',
-    gap: 9,
-    minHeight: 38,
-    paddingHorizontal: 10,
-  },
-  actionMenuText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  mediaWrap: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 18,
   },
   video: {
     flex: 1,
-    width: '100%',
     height: '100%',
+    width: '100%',
   },
-  videoButton: {
-    flex: 1,
+  posterImage: {
+    resizeMode: 'cover',
+  },
+  videoGestureLayer: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 4,
   },
   bufferingOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
     justifyContent: 'center',
+    zIndex: 3,
   },
   bufferingIndicator: {
     alignItems: 'center',
@@ -991,112 +1066,232 @@ const styles = StyleSheet.create({
   },
   posterFallback: {
     alignItems: 'center',
-    backgroundColor: colors.surfaceOverlay,
     flex: 1,
-    justifyContent: 'flex-end',
-    padding: 20,
+    justifyContent: 'center',
+    paddingHorizontal: 24,
   },
   posterFallbackText: {
+    ...typography.caption1,
     color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 1,
+    fontWeight: '600',
     textTransform: 'uppercase',
+  },
+  centerGlyphOverlay: {
+    alignItems: 'center',
+    borderRadius: 32,
+    height: 64,
+    justifyContent: 'center',
+    left: '50%',
+    marginLeft: -32,
+    marginTop: -32,
+    overflow: 'hidden',
+    position: 'absolute',
+    top: '50%',
+    width: 64,
+    zIndex: 22,
+  },
+  playbackFallbackGlyph: {
+    opacity: 0.96,
+  },
+  soundButtonWrap: {
+    position: 'absolute',
+    right: 16,
+    zIndex: 20,
+  },
+  glassCircleButton: {
+    alignItems: 'center',
+    borderRadius: 22,
+    height: 44,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    position: 'relative',
+    width: 44,
   },
   actionRail: {
-    gap: 18,
+    gap: 12,
     position: 'absolute',
-    bottom: 18,
+    right: 16,
+    zIndex: 20,
   },
-  railButton: {
+  moreWrap: {
+    alignItems: 'flex-end',
+    position: 'relative',
+    zIndex: 22,
+  },
+  actionMenu: {
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorderStrong,
+    borderRadius: shape.compactRadius,
+    borderWidth: StyleSheet.hairlineWidth,
+    gap: 4,
+    padding: 6,
+    position: 'absolute',
+    right: 52,
+    top: 0,
+    width: 148,
+    zIndex: 30,
+  },
+  actionMenuItem: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    justifyContent: 'center',
-    minHeight: 38,
-    minWidth: 42,
-    padding: 0,
-  },
-  railButtonDisabled: {
-    opacity: 0.34,
-  },
-  railLabel: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-    marginTop: 3,
-    textShadowColor: 'rgba(0,0,0,0.8)',
-    textShadowOffset: { height: 1, width: 0 },
-    textShadowRadius: 3,
-  },
-  caption: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    lineHeight: 20,
-    maxWidth: 320,
-    textAlign: 'center',
-  },
-  captionFallback: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
-    letterSpacing: 0.4,
-  },
-  ownerStatusText: {
-    color: colors.textPrimary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
-  },
-  statusRow: {
-    alignItems: 'center',
+    borderRadius: shape.compactRadius,
     flexDirection: 'row',
-    gap: 8,
-    justifyContent: 'center',
-    marginTop: 10,
-    minHeight: 28,
+    gap: 9,
+    minHeight: 44,
+    paddingHorizontal: 10,
   },
-  statusText: {
-    color: colors.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.4,
-    textTransform: 'uppercase',
+  actionMenuText: {
+    ...typography.footnote,
+    color: colors.textPrimary,
+    fontWeight: '600',
   },
   reactionBadge: {
     alignItems: 'center',
     backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
+    borderRadius: shape.pillRadius,
     flexDirection: 'row',
     gap: 8,
+    left: '50%',
+    marginLeft: -52,
     paddingHorizontal: 14,
     paddingVertical: 10,
     pointerEvents: 'none',
     position: 'absolute',
     top: '42%',
+    zIndex: 21,
   },
   reactionBadgeMuted: {
     backgroundColor: colors.surface3,
   },
   reactionBadgeText: {
-    color: colors.background,
-    fontSize: 14,
+    ...typography.footnote,
+    color: colors.backgroundMedia,
+    fontWeight: '600',
+  },
+  metadataWrap: {
+    bottom: 0,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+    zIndex: 15,
+  },
+  metadataScrim: {
+    bottom: 0,
+    height: 280,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
+  metadataScrimBottom: {
+    backgroundColor: colors.scrimSoft,
+    bottom: 0,
+    height: 156,
+    left: 0,
+    position: 'absolute',
+    right: 0,
+  },
+  metadataScrimMiddle: {
+    backgroundColor: colors.scrimStrong,
+    bottom: 112,
+    height: 112,
+    left: 0,
+    opacity: 0.24,
+    position: 'absolute',
+    right: 0,
+  },
+  metadataScrimTop: {
+    backgroundColor: colors.scrimStrong,
+    bottom: 212,
+    height: 68,
+    left: 0,
+    opacity: 0.08,
+    position: 'absolute',
+    right: 0,
+  },
+  metadataContent: {
+    gap: 8,
+    paddingHorizontal: 20,
+    paddingTop: 96,
+  },
+  metadataRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    minHeight: 44,
+  },
+  avatar: {
+    alignItems: 'center',
+    backgroundColor: colors.surfaceOverlay,
+    borderColor: colors.glassBorder,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 36,
+    justifyContent: 'center',
+    overflow: 'hidden',
+    width: 36,
+  },
+  avatarText: {
+    ...typography.footnote,
+    color: colors.textPrimary,
     fontWeight: '700',
   },
-  soundToggleOverlay: {
+  avatarImage: {
+    height: '100%',
+    width: '100%',
+  },
+  metaBlock: {
+    flex: 1,
+    gap: 1,
+    minWidth: 0,
+  },
+  creator: {
+    ...typography.headline,
+    color: colors.textPrimary,
+  },
+  time: {
+    ...typography.caption1,
+    color: colors.textSecondary,
+  },
+  nextControl: {
     alignItems: 'center',
-    backgroundColor: colors.glassSheet,
-    borderColor: colors.glassBorderStrong,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    height: 56,
+    borderRadius: shape.pillRadius,
+    flexDirection: 'row',
+    gap: 4,
     justifyContent: 'center',
-    left: '50%',
-    marginLeft: -28,
-    marginTop: -28,
-    position: 'absolute',
-    top: '50%',
-    width: 56,
+    minHeight: 44,
+    minWidth: 116,
+    paddingHorizontal: 8,
+  },
+  nextControlDisabled: {
+    opacity: 0.38,
+  },
+  nextControlText: {
+    ...typography.footnote,
+    color: colors.textPrimary,
+    fontWeight: '600',
+  },
+  caption: {
+    ...typography.subheadline,
+    color: colors.textPrimary,
+    maxWidth: 340,
+  },
+  ownerStatusText: {
+    ...typography.caption1,
+    color: colors.textPrimary,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+  },
+  statusRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    minHeight: 20,
+  },
+  statusText: {
+    ...typography.caption1,
+    color: colors.textSecondary,
+    fontWeight: '600',
+    textTransform: 'uppercase',
   },
   pressed: {
     opacity: 0.78,
