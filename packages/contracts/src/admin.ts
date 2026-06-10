@@ -127,6 +127,7 @@ export const ModerationStatsSchema = z.object({
     red: z.int().nonnegative(),
   }),
   decidedByModerator: z.int().nonnegative(),
+  greenDecisions: z.int().nonnegative(),
   greenOverturns: z.int().nonnegative(),
   greenOverturnRate: z.number().nonnegative().max(1).nullable(),
   grayApprovals: z.int().nonnegative(),

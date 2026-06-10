@@ -210,6 +210,7 @@ export default async function ModerationPage({
             {' <= '}
             {formatPercent(productReadyGate.targets.greenOverturnRate)}
           </span>
+          <span>Green decisions: {productReadyGate.counts.greenDecisions}</span>
           <span>
             Ready missing playback:{' '}
             {productReadyGate.counts.readyMissingPlayback}
@@ -316,6 +317,7 @@ export default async function ModerationPage({
           <span>Red: {moderationStats.runsByOutcome.red}</span>
         </div>
         <div className="moderationCard__details">
+          <span>Green decisions: {moderationStats.greenDecisions}</span>
           <span>Green overturns: {moderationStats.greenOverturns}</span>
           <span>Gray approvals: {moderationStats.grayApprovals}</span>
           <span>Moderator decisions: {moderationStats.decidedByModerator}</span>

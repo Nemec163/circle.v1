@@ -155,6 +155,7 @@ function createModerationStats(overrides: {
       red: 0,
     },
     decidedByModerator: 0,
+    greenDecisions: 0,
     greenOverturns: 0,
     greenOverturnRate: overrides.greenOverturnRate ?? null,
     grayApprovals: 0,

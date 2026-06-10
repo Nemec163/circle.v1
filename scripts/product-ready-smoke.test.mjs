@@ -72,6 +72,7 @@ describe('product-ready smoke helpers', () => {
     ]);
     expect(report.counts).toMatchObject({
       calibrationRuns: 0,
+      greenDecisions: 0,
       greenOverturnRate: null,
       liveInventory: 1,
     });
@@ -601,6 +602,7 @@ describe('product-ready smoke helpers', () => {
 });
 
 function createSnapshot({
+  greenDecisions = 0,
   greenOverturnRate = null,
   liveInventoryCount,
   readinessStatus,
@@ -655,6 +657,7 @@ function createSnapshot({
     },
     stats: {
       body: {
+        greenDecisions,
         greenOverturnRate,
         totalRuns,
       },

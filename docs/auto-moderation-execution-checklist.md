@@ -50,7 +50,8 @@ Companion docs:
 
 - [x] Create labeled moderation fixtures from real or synthetic-safe test assets
   - 2026-06-10: synthetic-safe policy fixtures live in [apps/shared/auto-moderation-fixtures.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/shared/auto-moderation-fixtures.ts) and are verified by [apps/api/src/services/auto-moderation-policy.test.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/services/auto-moderation-policy.test.ts). They pin the aggregation policy only; live OpenAI/Mux calibration is still required before enabling green auto-publish.
-- [ ] Measure green overturn rate from moderator review
+- [x] Measure green overturn rate from moderator review
+  - 2026-06-10: `/v1/moderation/stats` now exposes `greenDecisions`, `greenOverturns`, and `greenOverturnRate`; the admin calibration panel and product-ready smoke report show the denominator so the 5% threshold is auditable instead of a context-free percentage.
 - [x] Add explicit policy thresholds for auto-publish
   - 2026-06-10: product-ready gates now require 100+ calibration runs and measured green overturn rate <= 5% before green auto-publish can be considered ready. The threshold is enforced in [scripts/product-ready-smoke.mjs](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/scripts/product-ready-smoke.mjs) and the admin QA gate in [apps/admin/src/product-ready-gate.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/admin/src/product-ready-gate.ts).
 - [ ] Enable only calibrated green path

@@ -252,6 +252,7 @@ export function buildProductReadySmokeReport(snapshot) {
     feedHealth?.moderation?.readyWithoutPlaybackCount,
   );
   const calibrationRuns = readNonNegativeNumber(stats?.totalRuns);
+  const greenDecisions = readNonNegativeNumber(stats?.greenDecisions);
   const greenOverturnRate = readNullableRate(stats?.greenOverturnRate);
   const ugcControls = snapshot.ugcControls ?? null;
   const uploadShadow = snapshot.uploadShadow ?? null;
@@ -320,6 +321,7 @@ export function buildProductReadySmokeReport(snapshot) {
     blockers: uniqueBlockers,
     counts: {
       calibrationRuns,
+      greenDecisions,
       greenOverturnRate,
       liveInventory,
       readyMissingPlayback,
@@ -401,6 +403,7 @@ function printProductReadySmokeReport(report, config) {
   console.log(
     `Green overturn rate: ${formatRate(report.counts.greenOverturnRate)} (target <= ${formatRate(report.targets.greenOverturnRate)}).`,
   );
+  console.log(`Green decisions: ${report.counts.greenDecisions}.`);
   console.log(
     `AI readiness: ${report.readiness?.status ?? 'unavailable'}; upload provider: ${report.readiness?.uploadProvider ?? 'unavailable'}.`,
   );

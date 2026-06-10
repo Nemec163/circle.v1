@@ -1058,6 +1058,7 @@ export function createPostgresUploadService(
         decidedByModerator: toNonNegativeCount(
           decisionRow?.decided_by_moderator,
         ),
+        greenDecisions,
         greenOverturns,
         greenOverturnRate:
           greenDecisions === 0 ? null : greenOverturns / greenDecisions,
@@ -2086,6 +2087,7 @@ function buildInMemoryModerationStats(params: {
     totalRuns: runsByOutcome.green + runsByOutcome.gray + runsByOutcome.red,
     runsByOutcome,
     decidedByModerator,
+    greenDecisions,
     greenOverturns,
     greenOverturnRate:
       greenDecisions === 0 ? null : greenOverturns / greenDecisions,

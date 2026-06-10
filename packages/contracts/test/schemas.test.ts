@@ -4,6 +4,7 @@ import {
   BroadcastNotificationResponseSchema,
   FeedHealthSchema,
   ModerationActionRequestSchema,
+  ModerationStatsSchema,
   FeedItemSchema,
   ModerationQueueSchema,
   ModerationUploadDetailSchema,
@@ -76,6 +77,25 @@ describe('schema modules', () => {
     expect(
       PushTokenRegistrationResponseSchema.parse({
         registered: true,
+      }),
+    ).toBeTruthy();
+  });
+
+  it('parses moderation stats with green decision denominator', () => {
+    expect(
+      ModerationStatsSchema.parse({
+        totalRuns: 120,
+        runsByOutcome: {
+          green: 80,
+          gray: 30,
+          red: 10,
+        },
+        decidedByModerator: 70,
+        greenDecisions: 50,
+        greenOverturns: 2,
+        greenOverturnRate: 0.04,
+        grayApprovals: 12,
+        autoPublished: 0,
       }),
     ).toBeTruthy();
   });

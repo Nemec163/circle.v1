@@ -13,6 +13,7 @@ export type ProductReadyGate = {
   blockers: string[];
   counts: {
     calibrationRuns: number;
+    greenDecisions: number;
     greenOverturnRate: number | null;
     liveInventory: number;
     readyMissingPlayback: number;
@@ -38,6 +39,7 @@ export function buildProductReadyGate(params: {
   const readyMissingPlayback =
     params.feedHealth.moderation.readyWithoutPlaybackCount;
   const calibrationRuns = params.moderationStats.totalRuns;
+  const greenDecisions = params.moderationStats.greenDecisions;
   const greenOverturnRate = params.moderationStats.greenOverturnRate;
 
   if (liveInventory < privateBetaSeedInventoryMinimum) {
@@ -82,6 +84,7 @@ export function buildProductReadyGate(params: {
     blockers,
     counts: {
       calibrationRuns,
+      greenDecisions,
       greenOverturnRate,
       liveInventory,
       readyMissingPlayback,
