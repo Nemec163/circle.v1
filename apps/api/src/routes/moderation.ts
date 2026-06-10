@@ -4,8 +4,10 @@ import {
   AutoModerationOutcomeSchema,
   ModerationActionRequestSchema,
   ReportResolutionRequestSchema,
+  ReportStatusSchema,
   type AutoModerationOutcome,
   type ModerationReadiness,
+  type ReportStatus,
   type UploadLifecycleStatus,
   UploadLifecycleStatusSchema,
 } from '@circle/contracts';
@@ -230,10 +232,31 @@ export async function registerModerationRoutes(app: FastifyInstance) {
       return reply;
     }
 
+    const reason = readReportReasonQuery(request, reply);
+
+    if (reason === null) {
+      return reply;
+    }
+
+    const search = readReportSearchQuery(request, reply);
+
+    if (search === null) {
+      return reply;
+    }
+
+    const status = readReportStatusQuery(request, reply);
+
+    if (status === null) {
+      return reply;
+    }
+
     try {
       return await app.services.reports.listOpenReports({
         cursor,
         limit,
+        reason,
+        search,
+        status,
       });
     } catch (error) {
       return sendReportError(request, reply, error);
@@ -652,6 +675,101 @@ function readReportCursorQuery(request: FastifyRequest, reply: FastifyReply) {
     createErrorEnvelope(
       'REPORT_CURSOR_INVALID',
       'Report cursor is invalid.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readReportReasonQuery(request: FastifyRequest, reply: FastifyReply) {
+  const value = (request.query as Record<string, unknown> | undefined)?.reason;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+
+    if (trimmed.length <= 100) {
+      return trimmed;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'REPORT_REASON_FILTER_INVALID',
+      'Report reason filter must be a short reason value.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readReportSearchQuery(request: FastifyRequest, reply: FastifyReply) {
+  const value = (request.query as Record<string, unknown> | undefined)?.search;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+
+    if (trimmed.length === 0) {
+      return undefined;
+    }
+
+    if (trimmed.length <= 100) {
+      return trimmed;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'REPORT_SEARCH_INVALID',
+      'Report search must be a short upload id fragment.',
+      undefined,
+      {
+        requestId: getRequestId(request),
+      },
+    ),
+  );
+  return null;
+}
+
+function readReportStatusQuery(
+  request: FastifyRequest,
+  reply: FastifyReply,
+): ReportStatus | undefined | null {
+  const value = (request.query as Record<string, unknown> | undefined)?.status;
+
+  if (value === undefined || value === null || value === '') {
+    return undefined;
+  }
+
+  if (typeof value === 'string') {
+    const parsed = ReportStatusSchema.safeParse(value);
+
+    if (parsed.success) {
+      return parsed.data;
+    }
+  }
+
+  reply.status(400).send(
+    createErrorEnvelope(
+      'REPORT_STATUS_INVALID',
+      'Report status filter is invalid.',
       undefined,
       {
         requestId: getRequestId(request),

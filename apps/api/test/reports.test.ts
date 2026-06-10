@@ -274,6 +274,108 @@ describe('report routes', () => {
       },
     ]);
   });
+
+  it('filters admin reports by reason, status, and upload id search', async () => {
+    const videoAssetOneId = '00000000-0000-4000-8000-000000000101';
+    const videoAssetTwoId = '00000000-0000-4000-8000-000000000102';
+    const videoAssetThreeId = '00000000-0000-4000-8000-000000000103';
+    const uploadOneId = '10000000-0000-4000-8000-000000000101';
+    const uploadTwoId = '10000000-0000-4000-8000-000000000102';
+    const uploadThreeId = '10000000-0000-4000-8000-000000000103';
+    const services = createAppServices(env);
+    services.reports = createInMemoryReportService({
+      runtimeConfig: services.runtimeConfig,
+      videoAssets: [
+        { id: videoAssetOneId, uploadId: uploadOneId },
+        { id: videoAssetTwoId, uploadId: uploadTwoId },
+        { id: videoAssetThreeId, uploadId: uploadThreeId },
+      ],
+    });
+    app = await buildApp({ env, services });
+    const token = await createSessionToken(app);
+
+    const resolvedSpam = await submitReport(app, token, {
+      reason: 'spam',
+      videoAssetId: videoAssetOneId,
+    });
+    await submitReport(app, token, {
+      reason: 'violence',
+      videoAssetId: videoAssetTwoId,
+    });
+    const openSpam = await submitReport(app, token, {
+      reason: 'spam',
+      videoAssetId: videoAssetThreeId,
+    });
+
+    const resolved = await app.inject({
+      method: 'POST',
+      url: `/v1/moderation/reports/${resolvedSpam.id}/resolve`,
+      headers: adminHeaders(),
+      payload: {
+        status: 'resolved',
+      },
+    });
+    const reasonFiltered = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/reports?limit=100&reason=spam',
+      headers: adminHeaders(),
+    });
+    const statusFiltered = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/reports?limit=100&status=resolved',
+      headers: adminHeaders(),
+    });
+    const uploadSearch = await app.inject({
+      method: 'GET',
+      url: `/v1/moderation/reports?limit=100&search=${uploadTwoId}`,
+      headers: adminHeaders(),
+    });
+
+    expect(resolved.statusCode).toBe(200);
+    expect(reasonFiltered.statusCode).toBe(200);
+    expect(statusFiltered.statusCode).toBe(200);
+    expect(uploadSearch.statusCode).toBe(200);
+    expect(reasonFiltered.json().items).toEqual([
+      expect.objectContaining({
+        id: openSpam.id,
+        reason: 'spam',
+        status: 'open',
+        uploadId: uploadThreeId,
+      }),
+    ]);
+    expect(statusFiltered.json().items).toEqual([
+      expect.objectContaining({
+        id: resolvedSpam.id,
+        reason: 'spam',
+        status: 'resolved',
+        uploadId: uploadOneId,
+      }),
+    ]);
+    expect(uploadSearch.json().items).toEqual([
+      expect.objectContaining({
+        reason: 'violence',
+        status: 'open',
+        uploadId: uploadTwoId,
+      }),
+    ]);
+  });
+
+  it('rejects invalid report status filters', async () => {
+    app = await buildApp({ env });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: '/v1/moderation/reports?status=published',
+      headers: adminHeaders(),
+    });
+
+    expect(response.statusCode).toBe(400);
+    expect(response.json()).toMatchObject({
+      error: {
+        code: 'REPORT_STATUS_INVALID',
+      },
+    });
+  });
 });
 
 function adminHeaders() {
@@ -319,4 +421,24 @@ async function getReportableVideoAssetId(
   expect(feed.statusCode).toBe(200);
 
   return feed.json().item.id as string;
+}
+
+async function submitReport(
+  app: Awaited<ReturnType<typeof buildApp>>,
+  token: string,
+  input: {
+    reason: string;
+    videoAssetId: string;
+  },
+): Promise<{ id: string }> {
+  const response = await app.inject({
+    method: 'POST',
+    url: '/v1/reports',
+    headers: { authorization: `Bearer ${token}` },
+    payload: input,
+  });
+
+  expect(response.statusCode).toBe(201);
+
+  return response.json() as { id: string };
 }

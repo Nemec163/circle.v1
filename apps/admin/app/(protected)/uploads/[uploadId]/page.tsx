@@ -1,8 +1,15 @@
 import Image from 'next/image';
+import Link from 'next/link';
 import { notFound, redirect } from 'next/navigation';
 
 import { getAdminSession } from '../../../../src/auth';
 import { getModerationUploadDetail } from '../../../../src/api';
+import {
+  banAction,
+  moderateAction,
+} from '../../../../src/actions/moderation-actions';
+import { ModerationActionButton } from '../../../../src/components/moderation-action-button';
+import { ModerationHotkeys } from '../../../../src/components/moderation-hotkeys';
 import VideoPreview from '../../../../src/components/video-preview';
 
 type UploadDetailPageProps = {
@@ -45,6 +52,95 @@ export default async function UploadDetailPage({
           posterUrl={item.posterUrl}
         />
       </article>
+      <p className="moderationHotkeys__hint">
+        Keyboard: j/k navigate &middot; p publish &middot; h hide &middot; r
+        reject &middot; b ban &middot; ? help
+      </p>
+      <ModerationHotkeys />
+      <section
+        className="table"
+        data-moderation-queue
+        data-testid="admin.upload.actions"
+      >
+        <article
+          className="card moderationCard"
+          data-moderation-card
+          data-testid={`admin.upload.actions.${item.uploadId}`}
+          data-upload-id={item.uploadId}
+        >
+          <div className="moderationCard__header">
+            <div>
+              <strong>Moderator actions</strong>
+              <p className="page__description">
+                Actions update creator-visible status, feed visibility, and the
+                moderation audit log.
+              </p>
+            </div>
+            <div className="moderationCard__meta">
+              <span className="pill">{item.moderationStatus}</span>
+              <span className="pill">{item.visibilityState}</span>
+            </div>
+          </div>
+          {item.status !== 'ready' ? (
+            <p className="page__description">
+              Publish stays locked until Mux finishes processing and the upload
+              reaches the <strong>ready</strong> state.
+            </p>
+          ) : null}
+          <div className="moderationCard__actions">
+            <Link className="button button--ghost" href="/moderation">
+              Back to queue
+            </Link>
+            {item.status === 'ready' ? (
+              <form action={moderateAction} data-hotkey-action="publish">
+                <input name="uploadId" type="hidden" value={item.uploadId} />
+                <input name="action" type="hidden" value="approve" />
+                <ModerationActionButton
+                  hotkeyAction="publish"
+                  pendingLabel="Publishing"
+                  variant="primary"
+                >
+                  Publish
+                </ModerationActionButton>
+              </form>
+            ) : (
+              <button className="button button--ghost" disabled type="button">
+                Waiting for ready
+              </button>
+            )}
+            <form action={moderateAction} data-hotkey-action="hide">
+              <input name="uploadId" type="hidden" value={item.uploadId} />
+              <input name="action" type="hidden" value="hide" />
+              <ModerationActionButton hotkeyAction="hide" pendingLabel="Hiding">
+                Hide
+              </ModerationActionButton>
+            </form>
+            <form action={moderateAction} data-hotkey-action="reject">
+              <input name="uploadId" type="hidden" value={item.uploadId} />
+              <input name="action" type="hidden" value="reject" />
+              <ModerationActionButton
+                hotkeyAction="reject"
+                pendingLabel="Rejecting"
+              >
+                Reject
+              </ModerationActionButton>
+            </form>
+            {item.sessionId ? (
+              <form action={banAction} data-hotkey-action="ban">
+                <input name="sessionId" type="hidden" value={item.sessionId} />
+                <input name="uploadId" type="hidden" value={item.uploadId} />
+                <ModerationActionButton
+                  confirmMessage="Ban this session? This prevents the session from uploading again."
+                  hotkeyAction="ban"
+                  pendingLabel="Banning"
+                >
+                  Ban session
+                </ModerationActionButton>
+              </form>
+            ) : null}
+          </div>
+        </article>
+      </section>
       <div className="grid">
         <article className="card">
           <strong>Status</strong>

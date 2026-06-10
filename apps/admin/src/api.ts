@@ -14,6 +14,7 @@ import type {
   ModerationQueue,
   ModerationStats,
   ModerationUploadDetail,
+  ReportStatus,
   ReportResolutionRequest,
   RuntimeConfigPatch,
   UploadLifecycleStatus,
@@ -205,6 +206,9 @@ export async function listModerationReports(
   options: {
     cursor?: string | null;
     limit?: number;
+    reason?: string | null;
+    search?: string | null;
+    status?: ReportStatus | null;
   } = {},
 ): Promise<ModerationReportList> {
   const searchParams = new URLSearchParams();
@@ -213,6 +217,18 @@ export async function listModerationReports(
 
   if (options.cursor) {
     searchParams.set('cursor', options.cursor);
+  }
+
+  if (options.reason?.trim()) {
+    searchParams.set('reason', options.reason.trim());
+  }
+
+  if (options.search?.trim()) {
+    searchParams.set('search', options.search.trim());
+  }
+
+  if (options.status) {
+    searchParams.set('status', options.status);
   }
 
   return adminRequest(

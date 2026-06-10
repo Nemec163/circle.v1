@@ -44,6 +44,9 @@ type ReportSubmissionResult = {
 type ListOpenReportsOptions = {
   cursor?: string | undefined;
   limit?: number | undefined;
+  reason?: string | undefined;
+  search?: string | undefined;
+  status?: ReportStatus | undefined;
 };
 
 type ResolveReportInput = {
@@ -148,6 +151,8 @@ type ReportCursor = {
   id: string;
 };
 
+type PushSqlValue = (value: unknown) => string;
+
 export function createSeedReportVideoAssets(
   env: Pick<
     ApiEnv,
@@ -186,8 +191,23 @@ export function createInMemoryReportService(
     async listOpenReports(options = {}) {
       const cursor = parseReportCursor(options.cursor);
       const limit = normalizeReportLimit(options.limit);
+      const reason = normalizeReportFilterValue(options.reason);
+      const search = normalizeReportFilterValue(options.search)?.toLowerCase();
+      const status = options.status ?? 'open';
       const ordered = [...reports.values()]
-        .filter((report) => report.status === 'open')
+        .filter((report) => report.status === status)
+        .filter((report) => !reason || report.reason === reason)
+        .filter((report) => {
+          if (!search) {
+            return true;
+          }
+
+          const asset = report.videoAssetId
+            ? videoAssets.get(report.videoAssetId)
+            : null;
+
+          return (asset?.uploadId ?? '').toLowerCase().includes(search);
+        })
         .filter((report) => isBeforeCursor(report, cursor))
         .sort(compareReportsNewestFirst);
       const page = ordered.slice(0, limit);
@@ -294,16 +314,17 @@ export function createPostgresReportService(
     async listOpenReports(options = {}) {
       const cursor = parseReportCursor(options.cursor);
       const limit = normalizeReportLimit(options.limit);
-      const values: unknown[] = [limit + 1];
-      const cursorClause = cursor
-        ? `
-            and (r.created_at, r.id) < ($2::timestamptz, $3::uuid)
-          `
-        : '';
+      const values: unknown[] = [];
+      const pushValue = (value: unknown) => {
+        values.push(value);
 
-      if (cursor) {
-        values.push(cursor.createdAt, cursor.id);
-      }
+        return `$${values.length}`;
+      };
+      const limitParameter = pushValue(limit + 1);
+      const statusParameter = pushValue(options.status ?? 'open');
+      const reasonClause = buildReportReasonClause(options.reason, pushValue);
+      const searchClause = buildReportSearchClause(options.search, pushValue);
+      const cursorClause = buildReportCursorClause(cursor, pushValue);
 
       const result = await pool.query<ModerationReportRow>(
         `
@@ -321,10 +342,12 @@ export function createPostgresReportService(
           from report r
           left join video_asset va on va.id = r.video_asset_id
           left join upload_intent ui on ui.id = va.upload_intent_id
-          where r.status = 'open'
+          where r.status = ${statusParameter}::report_status
+          ${reasonClause}
+          ${searchClause}
           ${cursorClause}
           order by r.created_at desc, r.id desc
-          limit $1
+          limit ${limitParameter}
         `,
         values,
       );
@@ -653,12 +676,70 @@ function normalizeReportDetails(details: string | undefined) {
   return trimmed && trimmed.length > 0 ? trimmed : null;
 }
 
+function normalizeReportFilterValue(value: string | undefined) {
+  const trimmed = value?.trim();
+
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
 function normalizeReportLimit(limit: number | undefined) {
   if (!limit) {
     return DEFAULT_REPORT_LIMIT;
   }
 
   return Math.max(1, Math.min(limit, MAX_REPORT_LIMIT));
+}
+
+function buildReportReasonClause(
+  reason: string | undefined,
+  pushValue: PushSqlValue,
+) {
+  const normalized = normalizeReportFilterValue(reason);
+
+  if (!normalized) {
+    return '';
+  }
+
+  return `and r.reason = ${pushValue(normalized)}`;
+}
+
+function buildReportSearchClause(
+  search: string | undefined,
+  pushValue: PushSqlValue,
+) {
+  const normalized = normalizeReportFilterValue(search)?.toLowerCase();
+
+  if (!normalized) {
+    return '';
+  }
+
+  const searchParameter = pushValue(normalized);
+
+  return `
+    and position(${searchParameter}::text in lower(coalesce(va.upload_intent_id::text, ''))) > 0
+  `;
+}
+
+function buildReportCursorClause(
+  cursor: ReportCursor | null,
+  pushValue: PushSqlValue,
+) {
+  if (!cursor) {
+    return '';
+  }
+
+  const createdAtParameter = pushValue(cursor.createdAt);
+  const idParameter = pushValue(cursor.id);
+
+  return `
+    and (
+      r.created_at < ${createdAtParameter}::timestamptz
+      or (
+        r.created_at = ${createdAtParameter}::timestamptz
+        and r.id < ${idParameter}::uuid
+      )
+    )
+  `;
 }
 
 function compareReportsNewestFirst(left: StoredReport, right: StoredReport) {

@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 
 import type {
@@ -9,14 +8,16 @@ import type {
 
 import { getAdminSession } from '../../../src/auth';
 import {
-  banSession,
   getFeedHealth,
   getModerationCalibrationRuns,
   getModerationQueue,
   getModerationReadiness,
   getModerationStats,
-  moderateUpload,
 } from '../../../src/api';
+import {
+  banAction,
+  moderateAction,
+} from '../../../src/actions/moderation-actions';
 import { ModerationActionButton } from '../../../src/components/moderation-action-button';
 import { ModerationHotkeys } from '../../../src/components/moderation-hotkeys';
 import { buildProductReadyGate } from '../../../src/product-ready-gate';
@@ -78,55 +79,6 @@ export default async function ModerationPage({
     moderationReadiness: readiness,
     moderationStats,
   });
-
-  async function moderateAction(formData: FormData) {
-    'use server';
-
-    const session = await getAdminSession();
-
-    if (!session) {
-      redirect('/sign-in');
-    }
-
-    const uploadId = String(formData.get('uploadId') ?? '');
-    const action = String(formData.get('action') ?? '');
-
-    if (
-      uploadId.length === 0 ||
-      (action !== 'approve' && action !== 'hide' && action !== 'reject')
-    ) {
-      return;
-    }
-
-    await moderateUpload({
-      action,
-      actorId: session.email,
-      uploadId,
-    });
-    revalidatePath('/moderation');
-  }
-
-  async function banAction(formData: FormData) {
-    'use server';
-
-    const session = await getAdminSession();
-
-    if (!session) {
-      redirect('/sign-in');
-    }
-
-    const sessionId = String(formData.get('sessionId') ?? '');
-
-    if (sessionId.length === 0) {
-      return;
-    }
-
-    await banSession({
-      actorId: session.email,
-      sessionId,
-    });
-    revalidatePath('/moderation');
-  }
 
   return (
     <section className="page" data-testid="admin.moderation.page">
@@ -648,7 +600,13 @@ export default async function ModerationPage({
                       type="hidden"
                       value={item.sessionId}
                     />
+                    <input
+                      name="uploadId"
+                      type="hidden"
+                      value={item.uploadId}
+                    />
                     <ModerationActionButton
+                      confirmMessage="Ban this session? This prevents the session from uploading again."
                       hotkeyAction="ban"
                       pendingLabel="Banning"
                     >
