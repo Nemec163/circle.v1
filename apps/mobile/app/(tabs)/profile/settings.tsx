@@ -10,10 +10,15 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors } from '@circle/design-tokens';
 
+import { AppHeader } from '../../../src/components/app-header';
+import { getBottomNavContentInset } from '../../../src/components/bottom-nav';
 import { Icon } from '../../../src/components/mobile-chrome';
 import { mobileApiClient } from '../../../src/lib/circle-api-client';
 import { clearLocalSessionState } from '../../../src/lib/clear-local-session-state';
@@ -36,6 +41,7 @@ const policyLinks = {
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
   const currentSession = useMobileShellStore((state) => state.currentSession);
   const appVersion = Constants.expoConfig?.version ?? 'development';
@@ -79,22 +85,23 @@ export default function SettingsScreen() {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea} testID="screen.settings">
-      <ScrollView contentContainerStyle={styles.content}>
-        <View style={styles.topRow}>
-          <Pressable
-            accessibilityLabel="Back"
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={styles.backButton}
-            testID="settings.back"
-          >
-            <Icon color={colors.textPrimary} name="chevron_left" size={24} />
-          </Pressable>
-          <Text style={styles.topTitle}>Settings</Text>
-          <View style={styles.topSpacer} />
-        </View>
-
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.safeArea}
+      testID="screen.settings"
+    >
+      <AppHeader
+        leadingAccessibilityLabel="Back"
+        leadingTestID="settings.back"
+        mode="toolbar"
+        title="Settings"
+      />
+      <ScrollView
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
+      >
         <View style={styles.group}>
           <Pressable
             onPress={() => router.push('/auth' as Href)}
@@ -271,7 +278,6 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: shape.tabBarHeight + 28,
   },
   topRow: {
     alignItems: 'center',

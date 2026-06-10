@@ -19,8 +19,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
+import { AppHeader } from '../../src/components/app-header';
 import { DraftPreview } from '../../src/components/draft-preview';
-import { Icon, TopNav } from '../../src/components/mobile-chrome';
+import { Icon } from '../../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../../src/hooks/use-create-upload-intent';
 import { useUploadStatus } from '../../src/hooks/use-upload-status';
 import {
@@ -394,23 +395,22 @@ export default function UploadDetailScreen() {
   }
 
   return (
-    <SafeAreaView style={styles.safeArea} testID="screen.upload-detail">
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.safeArea}
+      testID="screen.upload-detail"
+    >
       <View style={styles.backgroundOrbPrimary} />
       <View style={styles.backgroundOrbSecondary} />
-      <TopNav
-        left={
-          <Pressable
-            accessibilityHint="Returns to the feed."
-            accessibilityLabel="Close upload status"
-            accessibilityRole="button"
-            onPress={goToFeed}
-            style={styles.navIconButton}
-            testID="upload-detail.close"
-          >
-            <Icon name="close" size={22} />
-          </Pressable>
-        }
-        right={
+      <AppHeader
+        leadingAccessibilityHint="Returns to the feed."
+        leadingAccessibilityLabel="Close upload status"
+        leadingIcon="close"
+        leadingTestID="upload-detail.close"
+        mode="toolbar"
+        onBack={goToFeed}
+        title="Upload"
+        trailing={
           <Link href="/profile/uploads" asChild>
             <Pressable
               accessibilityHint="Opens your upload recovery list."
@@ -423,7 +423,6 @@ export default function UploadDetailScreen() {
             </Pressable>
           </Link>
         }
-        title="Upload"
       />
       <ScrollView
         bounces={false}
@@ -648,7 +647,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
     paddingHorizontal: 20,
-    paddingTop: 36,
+    paddingTop: 20,
     paddingBottom: 44,
   },
   navIconButton: {

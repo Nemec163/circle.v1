@@ -1,10 +1,15 @@
 import { useRouter } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
-import { Icon, TopNav } from '../../src/components/mobile-chrome';
+import { AppHeader } from '../../src/components/app-header';
+import { getBottomNavContentInset } from '../../src/components/bottom-nav';
+import { Icon } from '../../src/components/mobile-chrome';
 import { SkeletonBlock } from '../../src/components/mobile-skeleton';
 import { useMarkNotificationRead } from '../../src/hooks/use-mark-notification-read';
 import { useNotificationsList } from '../../src/hooks/use-notifications-list';
@@ -14,6 +19,7 @@ import { buildNotificationInboxGroups } from '../../src/lib/notification-inbox-u
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const configQuery = useRuntimeConfig(true);
   const notificationsEnabled =
     configQuery.data?.features.notificationsEnabled !== false;
@@ -50,8 +56,10 @@ export default function NotificationsScreen() {
       style={styles.screen}
       testID="screen.notifications"
     >
-      <TopNav
-        right={
+      <AppHeader
+        mode="large"
+        title="Activity"
+        trailing={
           unreadItems.length > 0 ? (
             <Pressable
               accessibilityLabel="Mark all notifications read"
@@ -68,10 +76,12 @@ export default function NotificationsScreen() {
             </Pressable>
           ) : null
         }
-        title="Activity"
       />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         {!notificationsEnabled ? (
@@ -202,18 +212,17 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingHorizontal: 0,
     paddingTop: 14,
-    paddingBottom: shape.tabBarHeight + 28,
   },
   doneButton: {
     alignItems: 'center',
     borderRadius: shape.buttonRadius,
     justifyContent: 'center',
-    height: 36,
-    width: 36,
+    height: 44,
+    width: 44,
   },
   doneButtonText: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 15,
     fontWeight: '700',
   },
   pushCard: {
@@ -226,26 +235,23 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   sectionEyebrow: {
+    ...typography.caption1,
     color: colors.textSecondary,
-    fontSize: 12,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
   pushTitle: {
+    ...typography.title1,
     color: colors.textPrimary,
-    fontSize: 24,
     fontWeight: '600',
-    letterSpacing: -0.4,
   },
   pushBody: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
   },
   pushMeta: {
+    ...typography.footnote,
     color: colors.textMuted,
-    fontSize: 13,
-    lineHeight: 19,
   },
   pushButton: {
     alignSelf: 'flex-start',
@@ -255,8 +261,8 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
   },
   pushButtonText: {
+    ...typography.footnote,
     color: colors.background,
-    fontSize: 14,
     fontWeight: '700',
   },
   summaryRow: {
@@ -274,16 +280,15 @@ const styles = StyleSheet.create({
     padding: 18,
   },
   summaryValue: {
+    ...typography.largeTitle,
     color: colors.textPrimary,
-    fontSize: 30,
-    fontWeight: '700',
   },
   group: {
     gap: 0,
   },
   groupLabel: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
     fontWeight: '600',
     letterSpacing: 0.6,
     paddingBottom: 8,
@@ -316,8 +321,8 @@ const styles = StyleSheet.create({
     width: 40,
   },
   notificationThumbText: {
+    ...typography.headline,
     color: colors.background,
-    fontSize: 18,
     fontWeight: '700',
   },
   notificationMain: {
@@ -325,14 +330,12 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   notificationTime: {
+    ...typography.caption1,
     color: colors.textSecondary,
-    fontSize: 12,
   },
   notificationTitle: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '400',
-    lineHeight: 20,
   },
   notificationBrand: {
     fontWeight: '700',
@@ -360,14 +363,13 @@ const styles = StyleSheet.create({
     padding: 20,
   },
   messageTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
     fontWeight: '600',
   },
   messageBody: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
   },
   disabledButton: {
     opacity: 0.6,

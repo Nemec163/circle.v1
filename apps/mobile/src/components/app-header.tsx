@@ -25,6 +25,10 @@ import { Icon } from './mobile-chrome';
 type AppHeaderMode = 'large' | 'toolbar';
 
 export type AppHeaderProps = {
+  leadingAccessibilityHint?: string;
+  leadingAccessibilityLabel?: string;
+  leadingIcon?: string;
+  leadingTestID?: string;
   mode: AppHeaderMode;
   onBack?: () => void;
   style?: StyleProp<ViewStyle>;
@@ -33,6 +37,10 @@ export type AppHeaderProps = {
 };
 
 export function AppHeader({
+  leadingAccessibilityHint,
+  leadingAccessibilityLabel = 'Go back',
+  leadingIcon = 'chevron_left',
+  leadingTestID,
   mode,
   onBack,
   style,
@@ -48,7 +56,12 @@ export function AppHeader({
         edges={['top', 'left', 'right']}
         style={[styles.largeSafeArea, style]}
       >
-        <Text style={styles.largeTitle}>{title}</Text>
+        <View style={styles.largeRow}>
+          <Text style={styles.largeTitle}>{title}</Text>
+          {trailing ? (
+            <View style={styles.largeTrailing}>{trailing}</View>
+          ) : null}
+        </View>
       </SafeAreaView>
     );
   }
@@ -60,15 +73,17 @@ export function AppHeader({
     >
       <GlassSurface shape="capsule" style={styles.toolbar} variant="regular">
         <Pressable
-          accessibilityLabel="Go back"
+          accessibilityHint={leadingAccessibilityHint}
+          accessibilityLabel={leadingAccessibilityLabel}
           accessibilityRole="button"
           onPress={handleBack}
           style={({ pressed }) => [
             styles.backButton,
             pressed && styles.pressed,
           ]}
+          testID={leadingTestID}
         >
-          <Icon name="chevron_left" size={24} />
+          <Icon name={leadingIcon} size={24} />
         </Pressable>
         <Text numberOfLines={1} style={styles.toolbarTitle}>
           {title}
@@ -86,9 +101,22 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 8,
   },
+  largeRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    justifyContent: 'space-between',
+  },
   largeTitle: {
     ...typography.largeTitle,
     color: colors.textPrimary,
+    flex: 1,
+  },
+  largeTrailing: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 44,
+    minWidth: 44,
   },
   toolbarSafeArea: {
     paddingHorizontal: spacing.navHorizontal,

@@ -10,11 +10,16 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
-import { Icon, TopNav } from '../../../src/components/mobile-chrome';
+import { AppHeader } from '../../../src/components/app-header';
+import { getBottomNavContentInset } from '../../../src/components/bottom-nav';
+import { Icon } from '../../../src/components/mobile-chrome';
 import { useUploadsList } from '../../../src/hooks/use-uploads-list';
 import {
   formatProfileHandle,
@@ -43,6 +48,7 @@ const PROFILE_TABS: ReadonlyArray<{
 
 export default function ProfileScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const currentSession = useMobileShellStore((state) => state.currentSession);
   const uploadsQuery = useUploadsList();
@@ -67,8 +73,10 @@ export default function ProfileScreen() {
       style={styles.screen}
       testID="screen.profile"
     >
-      <TopNav
-        right={
+      <AppHeader
+        mode="large"
+        title="You"
+        trailing={
           <Pressable
             accessibilityLabel="Open settings"
             accessibilityRole="button"
@@ -82,10 +90,12 @@ export default function ProfileScreen() {
             <Icon name="settings" size={26} />
           </Pressable>
         }
-        title="you"
       />
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.hero}>
@@ -278,14 +288,13 @@ const styles = StyleSheet.create({
     gap: 16,
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: shape.tabBarHeight + 28,
   },
   iconButton: {
     alignItems: 'center',
     borderRadius: shape.pillRadius,
-    height: 36,
+    height: 44,
     justifyContent: 'center',
-    width: 36,
+    width: 44,
   },
   iconButtonPressed: {
     opacity: 0.7,

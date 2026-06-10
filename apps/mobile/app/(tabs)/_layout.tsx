@@ -14,6 +14,12 @@ export default function TabsLayout() {
         sceneStyle: {
           backgroundColor: colors.background,
         },
+        tabBarStyle: {
+          backgroundColor: 'transparent',
+          borderTopWidth: 0,
+          elevation: 0,
+          position: 'absolute',
+        },
       }}
       tabBar={(props) => (
         <BottomNav

@@ -19,11 +19,17 @@ import {
   useWindowDimensions,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../src/components/app-button';
+import { AppHeader } from '../src/components/app-header';
 import { DraftPreview } from '../src/components/draft-preview';
+import { GlassSurface } from '../src/components/glass-surface';
 import { Icon } from '../src/components/mobile-chrome';
 import { useCreateUploadIntent } from '../src/hooks/use-create-upload-intent';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
@@ -49,6 +55,7 @@ const RECORD_PREVIEW_IMAGE =
 export default function RecordScreen() {
   const router = useRouter();
   const cameraRef = useRef<CameraView | null>(null);
+  const insets = useSafeAreaInsets();
   const { height: windowHeight, width: windowWidth } = useWindowDimensions();
   const configQuery = useRuntimeConfig(true);
   const config = configQuery.data;
@@ -200,28 +207,22 @@ export default function RecordScreen() {
   }, [permissionsReady]);
 
   return (
-    <SafeAreaView style={styles.safeArea} testID="screen.record">
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.safeArea}
+      testID="screen.record"
+    >
       <View style={styles.backgroundOrbPrimary} />
       <View style={styles.backgroundOrbSecondary} />
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={[
-          styles.content,
-          { minHeight: Math.max(windowHeight - 72, 680) },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topRow}>
-          <Pressable
-            accessibilityLabel="Close"
-            accessibilityRole="button"
-            onPress={() => router.replace('/')}
-            style={styles.iconButton}
-            testID="record.close"
-          >
-            <Icon name="close" size={26} />
-          </Pressable>
-          {lastUploadId ? (
+      <AppHeader
+        leadingAccessibilityLabel="Close"
+        leadingIcon="close"
+        leadingTestID="record.close"
+        mode="toolbar"
+        onBack={() => router.replace('/')}
+        title="Record"
+        trailing={
+          lastUploadId ? (
             <Link
               href={
                 {
@@ -233,11 +234,17 @@ export default function RecordScreen() {
             >
               Latest
             </Link>
-          ) : (
-            <View style={styles.topSpacer} />
-          )}
-        </View>
-
+          ) : null
+        }
+      />
+      <ScrollView
+        bounces={false}
+        contentContainerStyle={[
+          styles.content,
+          { minHeight: Math.max(windowHeight - 72, 680) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         <View
           style={[styles.timerPill, isRecording && styles.timerPillRecording]}
         >
@@ -497,7 +504,14 @@ export default function RecordScreen() {
             onPress={() => setComposeOpen(false)}
             style={StyleSheet.absoluteFill}
           />
-          <View style={styles.sheetPanel}>
+          <GlassSurface
+            shape={shape.radiusSheet}
+            style={[
+              styles.sheetPanel,
+              { paddingBottom: Math.max(24, insets.bottom + 16) },
+            ]}
+            variant="regular"
+          >
             <View style={styles.sheetGrip} />
             <View style={styles.sheetHeader}>
               <Text style={styles.sheetTitle}>Ready to publish</Text>
@@ -531,39 +545,37 @@ export default function RecordScreen() {
               ) : null}
 
               <View style={styles.sheetActionRow}>
-                <Pressable
+                <AppButton
                   accessibilityLabel="Discard draft"
-                  accessibilityRole="button"
+                  label="Discard"
                   onPress={() => {
                     discardRecordingDraft();
                     setComposeOpen(false);
                   }}
-                  style={styles.secondaryButton}
+                  size="large"
+                  style={styles.sheetActionButton}
+                  surface="solid"
                   testID="record.discard-draft"
-                >
-                  <Text style={styles.secondaryButtonText}>Discard</Text>
-                </Pressable>
-                <Pressable
+                  variant="secondary"
+                />
+                <AppButton
                   accessibilityLabel="Publish"
-                  accessibilityRole="button"
                   disabled={!recordingDraft || createUploadIntent.isPending}
+                  label={
+                    createUploadIntent.isPending ? 'Publishing…' : 'Publish'
+                  }
+                  loading={createUploadIntent.isPending}
                   onPress={() => {
                     void prepareUploadSlot();
                   }}
-                  style={[
-                    styles.primaryButton,
-                    (!recordingDraft || createUploadIntent.isPending) &&
-                      styles.primaryButtonDisabled,
-                  ]}
+                  size="large"
+                  style={styles.sheetActionButton}
                   testID="record.sheet-create-upload-slot"
-                >
-                  <Text style={styles.primaryButtonText}>
-                    {createUploadIntent.isPending ? 'Publishing…' : 'Publish'}
-                  </Text>
-                </Pressable>
+                  variant="primary"
+                />
               </View>
             </ScrollView>
-          </View>
+          </GlassSurface>
         </View>
       </Modal>
     </SafeAreaView>
@@ -798,6 +810,7 @@ const styles = StyleSheet.create({
     width: 42,
   },
   topLink: {
+    ...typography.footnote,
     borderRadius: shape.buttonRadius,
     borderWidth: 1,
     borderColor: colors.glassBorder,
@@ -1149,22 +1162,19 @@ const styles = StyleSheet.create({
     lineHeight: 20,
   },
   sheetScrim: {
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    backgroundColor: colors.scrimSoft,
     flex: 1,
     justifyContent: 'flex-end',
   },
   sheetPanel: {
-    backgroundColor: colors.background,
-    borderTopLeftRadius: 28,
-    borderTopRightRadius: 28,
-    maxHeight: '86%',
+    marginHorizontal: 10,
+    maxHeight: '76%',
     paddingHorizontal: 20,
     paddingTop: 12,
-    paddingBottom: 24,
   },
   sheetGrip: {
     alignSelf: 'center',
-    backgroundColor: colors.surface2,
+    backgroundColor: colors.glassBorderStrong,
     borderRadius: shape.buttonRadius,
     height: 5,
     width: 56,
@@ -1176,8 +1186,8 @@ const styles = StyleSheet.create({
     paddingTop: 16,
   },
   sheetTitle: {
+    ...typography.title2,
     color: colors.textPrimary,
-    fontSize: 24,
     fontWeight: '600',
   },
   sheetCloseButton: {
@@ -1204,16 +1214,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   sheetPreviewTitle: {
+    ...typography.headline,
     color: colors.textPrimary,
-    fontSize: 18,
     fontWeight: '600',
     marginBottom: 8,
     textAlign: 'center',
   },
   sheetPreviewBody: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
     textAlign: 'center',
   },
   metaLabel: {
@@ -1230,5 +1239,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 12,
     justifyContent: 'space-between',
+  },
+  sheetActionButton: {
+    flex: 1,
   },
 });

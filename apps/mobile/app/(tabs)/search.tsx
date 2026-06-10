@@ -9,10 +9,15 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
+import { AppHeader } from '../../src/components/app-header';
+import { getBottomNavContentInset } from '../../src/components/bottom-nav';
 import { Icon } from '../../src/components/mobile-chrome';
 import { useUploadsList } from '../../src/hooks/use-uploads-list';
 import { buildLocalSearchResults } from '../../src/lib/search-screen-data';
@@ -20,6 +25,7 @@ import { useMobileShellStore } from '../../src/store/mobile-shell-store';
 
 export default function SearchScreen() {
   const router = useRouter();
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   const sessionToken = useMobileShellStore((state) => state.sessionToken);
   const feedItems = useMobileShellStore((state) => state.feedSnapshot);
@@ -40,10 +46,11 @@ export default function SearchScreen() {
 
   return (
     <SafeAreaView
-      edges={['top', 'left', 'right']}
+      edges={['left', 'right']}
       style={styles.screen}
       testID="screen.search"
     >
+      <AppHeader mode="large" title="Search" />
       <View style={styles.searchChrome}>
         <View style={styles.searchField}>
           <Icon color={colors.textSecondary} name="search" size={18} />
@@ -73,7 +80,10 @@ export default function SearchScreen() {
       </View>
 
       <ScrollView
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
@@ -159,12 +169,9 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   searchChrome: {
-    backgroundColor: colors.glassNav,
-    borderBottomColor: colors.glassBorder,
-    borderBottomWidth: StyleSheet.hairlineWidth,
     paddingBottom: 14,
-    paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingHorizontal: 20,
+    paddingTop: 0,
   },
   searchField: {
     minHeight: 42,
@@ -178,14 +185,14 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   searchGlyph: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 16,
     fontWeight: '700',
   },
   input: {
+    ...typography.subheadline,
     flex: 1,
     color: colors.textPrimary,
-    fontSize: 15,
     paddingVertical: 12,
   },
   clearButton: {
@@ -195,22 +202,21 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   clearButtonText: {
+    ...typography.caption1,
     color: colors.textPrimary,
-    fontSize: 12,
     fontWeight: '600',
   },
   content: {
     gap: 18,
     paddingHorizontal: 20,
     paddingTop: 20,
-    paddingBottom: shape.tabBarHeight + 28,
   },
   section: {
     gap: 12,
   },
   sectionLabel: {
+    ...typography.caption1,
     color: colors.textSecondary,
-    fontSize: 12,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
@@ -228,8 +234,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   chipText: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 13,
     fontWeight: '500',
   },
   resultRow: {
@@ -262,8 +268,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   resultFallbackText: {
+    ...typography.headline,
     color: colors.textSecondary,
-    fontSize: 16,
     fontWeight: '700',
   },
   resultMain: {
@@ -271,8 +277,8 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   resultBadge: {
+    ...typography.caption2,
     color: colors.textSecondary,
-    fontSize: 11,
     fontWeight: '600',
     letterSpacing: 0.8,
     textTransform: 'uppercase',
@@ -289,19 +295,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
   },
   stateActionText: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 13,
     fontWeight: '600',
   },
   resultTitle: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 16,
     fontWeight: '600',
   },
   resultSubtitle: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
   },
   resultAction: {
     borderRadius: shape.buttonRadius,
@@ -310,8 +315,8 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   resultActionText: {
+    ...typography.caption1,
     color: colors.textPrimary,
-    fontSize: 12,
     fontWeight: '600',
   },
   messageCard: {
@@ -320,14 +325,13 @@ const styles = StyleSheet.create({
     paddingVertical: 22,
   },
   messageTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
     fontWeight: '600',
   },
   messageBody: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
   },
   buttonPressed: {
     opacity: 0.72,

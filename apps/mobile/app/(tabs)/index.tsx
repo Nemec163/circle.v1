@@ -10,10 +10,14 @@ import {
   Text,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
 import { colors, shape, spacing } from '@circle/design-tokens';
 
+import { getBottomNavContentInset } from '../../src/components/bottom-nav';
 import { FeedCard } from '../../src/components/feed-card';
 import { SkeletonBlock } from '../../src/components/mobile-skeleton';
 import {
@@ -275,6 +279,8 @@ export default function HomeScreen() {
 }
 
 function FeedLoadingScreen() {
+  const insets = useSafeAreaInsets();
+
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.screen}>
       <TopNav
@@ -291,7 +297,10 @@ function FeedLoadingScreen() {
       <View
         accessibilityLabel="Loading feed"
         accessibilityRole="progressbar"
-        style={styles.feedSkeletonScreen}
+        style={[
+          styles.feedSkeletonScreen,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
         testID="screen.feed"
       >
         <View style={styles.feedSkeletonHeader}>
@@ -385,6 +394,8 @@ function FeedStateScreen({
   subtitle?: string;
   title: string;
 }) {
+  const insets = useSafeAreaInsets();
+
   return (
     <SafeAreaView edges={['left', 'right']} style={styles.screen}>
       <TopNav
@@ -399,7 +410,11 @@ function FeedStateScreen({
         wordmark="circle"
       />
       <View
-        style={[styles.centeredScreen, styles.nonInteractiveContainer]}
+        style={[
+          styles.centeredScreen,
+          styles.nonInteractiveContainer,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
         testID="screen.feed"
       >
         {body}
@@ -426,7 +441,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     gap: 16,
     justifyContent: 'flex-start',
-    paddingBottom: shape.tabBarHeight + 28,
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 72,
   },
@@ -485,7 +499,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
     justifyContent: 'center',
-    paddingBottom: shape.tabBarHeight + 48,
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 24,
   },

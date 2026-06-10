@@ -18,6 +18,7 @@ import { GlassSurface } from './glass-surface';
 
 type AppButtonVariant = 'primary' | 'secondary' | 'destructive';
 type AppButtonSize = 'large' | 'compact';
+type AppButtonSurface = 'glass' | 'solid';
 
 export type AppButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   children?: ReactNode;
@@ -25,6 +26,7 @@ export type AppButtonProps = Omit<PressableProps, 'children' | 'style'> & {
   loading?: boolean;
   size?: AppButtonSize;
   style?: StyleProp<ViewStyle>;
+  surface?: AppButtonSurface;
   textStyle?: StyleProp<TextStyle>;
   variant?: AppButtonVariant;
 };
@@ -38,6 +40,7 @@ export function AppButton({
   loading = false,
   size = 'large',
   style,
+  surface = 'glass',
   textStyle,
   variant = 'primary',
   ...pressableProps
@@ -46,6 +49,7 @@ export function AppButton({
   const textColor = getTextColor(variant);
   const indicatorColor =
     variant === 'primary' ? colors.backgroundMedia : textColor;
+  const useGlassSurface = variant === 'secondary' && surface === 'glass';
 
   return (
     <Pressable
@@ -58,12 +62,13 @@ export function AppButton({
         styles.button,
         styles[size],
         variant !== 'secondary' && styles[variant],
+        variant === 'secondary' && surface === 'solid' && styles.secondarySolid,
         pressed && !isDisabled && styles.pressed,
         isDisabled && styles.disabled,
         style,
       ]}
     >
-      {variant === 'secondary' ? (
+      {useGlassSurface ? (
         <GlassSurface
           pointerEvents="none"
           shape="capsule"
@@ -117,6 +122,11 @@ const styles = StyleSheet.create({
   },
   primary: {
     backgroundColor: colors.textPrimary,
+  },
+  secondarySolid: {
+    backgroundColor: colors.surface2,
+    borderColor: colors.glassBorder,
+    borderWidth: StyleSheet.hairlineWidth,
   },
   destructive: {
     backgroundColor: 'rgba(255, 107, 107, 0.16)',

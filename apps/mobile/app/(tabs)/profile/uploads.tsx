@@ -1,10 +1,14 @@
-import { Link, type Href, useRouter } from 'expo-router';
+import { Link, type Href } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
-import { Icon } from '../../../src/components/mobile-chrome';
+import { AppHeader } from '../../../src/components/app-header';
+import { getBottomNavContentInset } from '../../../src/components/bottom-nav';
 import { SkeletonBlock } from '../../../src/components/mobile-skeleton';
 import { useUploadsList } from '../../../src/hooks/use-uploads-list';
 import {
@@ -14,31 +18,23 @@ import {
 } from '../../../src/lib/upload-status-ui';
 
 export default function UploadsScreen() {
-  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const uploadsQuery = useUploadsList();
   const uploads = uploadsQuery.data?.items ?? [];
   const isShowingLocalRecovery = uploadsQuery.isError && uploads.length > 0;
 
   return (
-    <SafeAreaView style={styles.safeArea} testID="screen.uploads">
-      <ScrollView
-        bounces={false}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-      >
-        <View style={styles.topRow}>
-          <Pressable
-            accessibilityLabel="Back"
-            accessibilityRole="button"
-            onPress={() => router.back()}
-            style={styles.backButton}
-            testID="uploads.back"
-          >
-            <Icon color={colors.textPrimary} name="chevron_left" size={24} />
-          </Pressable>
-          <Text numberOfLines={1} style={styles.title}>
-            Your uploads
-          </Text>
+    <SafeAreaView
+      edges={['left', 'right']}
+      style={styles.safeArea}
+      testID="screen.uploads"
+    >
+      <AppHeader
+        leadingAccessibilityLabel="Back"
+        leadingTestID="uploads.back"
+        mode="toolbar"
+        title="Your uploads"
+        trailing={
           <Link href="/record" asChild>
             <Pressable
               accessibilityLabel="New circle"
@@ -49,8 +45,16 @@ export default function UploadsScreen() {
               <Text style={styles.topActionText}>New</Text>
             </Pressable>
           </Link>
-        </View>
-
+        }
+      />
+      <ScrollView
+        bounces={false}
+        contentContainerStyle={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
+        showsVerticalScrollIndicator={false}
+      >
         {uploadsQuery.isLoading ? <UploadsSkeleton /> : null}
 
         {uploadsQuery.isError && uploads.length === 0 ? (
@@ -203,7 +207,6 @@ const styles = StyleSheet.create({
     gap: 18,
     paddingHorizontal: 20,
     paddingTop: 14,
-    paddingBottom: shape.tabBarHeight + 28,
   },
   topRow: {
     flexDirection: 'row',
@@ -244,8 +247,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   topActionText: {
+    ...typography.footnote,
     color: colors.background,
-    fontSize: 14,
     fontWeight: '600',
   },
   heroCard: {

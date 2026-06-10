@@ -16,6 +16,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useVideoPlayer, VideoView } from 'expo-video';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import type { FeedItem } from '@circle/contracts';
 import { colors, motion, shape, spacing } from '@circle/design-tokens';
@@ -33,6 +34,7 @@ import {
   supportsNativeFeedPlayback,
   type FeedVideoPlayerStatus,
 } from '../lib/video-runtime';
+import { getBottomNavContentInset } from './bottom-nav';
 import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
 import { ReportSheet } from './report-sheet';
 
@@ -72,6 +74,7 @@ export function FeedCard({
   const [actionsOpen, setActionsOpen] = useState(false);
   const [reportSheetOpen, setReportSheetOpen] = useState(false);
   const [shareNotice, setShareNotice] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
   const reactionHintTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(
     null,
   );
@@ -345,7 +348,12 @@ export function FeedCard({
         <View style={styles.backdropFallback} />
       )}
 
-      <View style={styles.content}>
+      <View
+        style={[
+          styles.content,
+          { paddingBottom: getBottomNavContentInset(insets.bottom) },
+        ]}
+      >
         <View style={styles.headerRow}>
           <View style={styles.metaRow}>
             <View style={styles.avatar}>
@@ -864,7 +872,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 24,
-    paddingBottom: shape.tabBarHeight + 48,
   },
   headerRow: {
     alignItems: 'center',

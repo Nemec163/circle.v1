@@ -12,8 +12,16 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, motion, shape, spacing } from '@circle/design-tokens';
+import {
+  colors,
+  motion,
+  shape,
+  spacing,
+  typography,
+} from '@circle/design-tokens';
 
+import { AppButton } from './app-button';
+import { GlassSurface } from './glass-surface';
 import {
   buildReportReasonOptions,
   limitReportDetailsInput,
@@ -108,7 +116,8 @@ export function ReportSheet({
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           style={styles.sheetDock}
         >
-          <View
+          <GlassSurface
+            shape={shape.radiusSheet}
             style={[
               styles.sheet,
               { paddingBottom: Math.max(28, insets.bottom + 16) },
@@ -205,41 +214,33 @@ export function ReportSheet({
             ) : null}
 
             <View style={styles.footerRow}>
-              <Pressable
+              <AppButton
                 accessibilityLabel="Cancel report"
-                accessibilityRole="button"
                 disabled={isSubmitting}
+                label="Cancel"
                 onPress={handleCancel}
-                style={({ pressed }) => [
-                  styles.secondaryButton,
-                  pressed && styles.pressed,
-                  isSubmitting && styles.disabled,
-                ]}
+                size="compact"
+                style={styles.footerButton}
+                surface="solid"
                 testID="report-sheet.cancel"
-              >
-                <Text style={styles.secondaryButtonText}>Cancel</Text>
-              </Pressable>
-              <Pressable
+                variant="secondary"
+              />
+              <AppButton
                 accessibilityLabel="Submit report"
-                accessibilityRole="button"
                 accessibilityState={{ disabled: !canSubmit }}
                 disabled={!canSubmit}
+                label={isSubmitting ? 'Sending' : 'Submit'}
+                loading={isSubmitting}
                 onPress={() => {
                   void handleSubmit();
                 }}
-                style={({ pressed }) => [
-                  styles.primaryButton,
-                  pressed && styles.pressed,
-                  !canSubmit && styles.disabled,
-                ]}
+                size="compact"
+                style={styles.footerButton}
                 testID="report-sheet.submit"
-              >
-                <Text style={styles.primaryButtonText}>
-                  {isSubmitting ? 'Sending' : 'Submit'}
-                </Text>
-              </Pressable>
+                variant="primary"
+              />
             </View>
-          </View>
+          </GlassSurface>
         </KeyboardAvoidingView>
       </View>
     </Modal>
@@ -261,18 +262,15 @@ const styles = StyleSheet.create({
   },
   scrim: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: colors.backdropDeepScrim,
+    backgroundColor: colors.scrimSoft,
   },
   sheetDock: {
+    paddingHorizontal: 10,
     justifyContent: 'flex-end',
   },
   sheet: {
-    backgroundColor: colors.glassSheet,
-    borderColor: colors.glassBorderStrong,
-    borderTopLeftRadius: shape.cardRadius,
-    borderTopRightRadius: shape.cardRadius,
-    borderWidth: StyleSheet.hairlineWidth,
     gap: spacing.cardGap,
+    maxHeight: '64%',
     paddingHorizontal: spacing.screenHorizontal,
     paddingTop: 10,
   },
@@ -295,14 +293,13 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   title: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
     fontWeight: '700',
   },
   subtitle: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
   },
   closeButton: {
     alignItems: 'center',
@@ -321,7 +318,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.glassChip,
     borderColor: colors.glassBorder,
-    borderRadius: shape.compactRadius,
+    borderRadius: shape.concentric(shape.radiusSheet, 16),
     borderWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -333,18 +330,17 @@ const styles = StyleSheet.create({
     borderColor: colors.glassBorderStrong,
   },
   reasonText: {
+    ...typography.footnote,
     color: colors.textSecondary,
     flex: 1,
-    fontSize: 14,
     fontWeight: '600',
   },
   reasonTextSelected: {
     color: colors.textPrimary,
   },
   emptyText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
   },
   detailsBlock: {
     gap: 6,
@@ -352,57 +348,32 @@ const styles = StyleSheet.create({
   detailsInput: {
     backgroundColor: colors.glassChip,
     borderColor: colors.glassBorder,
-    borderRadius: shape.compactRadius,
+    borderRadius: shape.concentric(shape.radiusSheet, 16),
     borderWidth: StyleSheet.hairlineWidth,
     color: colors.textPrimary,
-    fontSize: 14,
+    ...typography.footnote,
     minHeight: 88,
     paddingHorizontal: 12,
     paddingVertical: 10,
   },
   counter: {
+    ...typography.caption2,
     color: colors.textMuted,
-    fontSize: 11,
     fontWeight: '600',
     textAlign: 'right',
   },
   errorText: {
+    ...typography.footnote,
     color: colors.destructive,
-    fontSize: 13,
     fontWeight: '600',
-    lineHeight: 18,
   },
   footerRow: {
     flexDirection: 'row',
     gap: 10,
     marginTop: 2,
   },
-  secondaryButton: {
-    alignItems: 'center',
-    borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
-    borderWidth: StyleSheet.hairlineWidth,
+  footerButton: {
     flex: 1,
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    flex: 1,
-    justifyContent: 'center',
-    minHeight: 44,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 14,
-    fontWeight: '800',
   },
   disabled: {
     opacity: 0.48,

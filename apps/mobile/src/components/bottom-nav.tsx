@@ -2,7 +2,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
 import { useNotificationsList } from '../hooks/use-notifications-list';
 import { useRuntimeConfig } from '../hooks/use-runtime-config';
@@ -15,6 +15,7 @@ import {
   type MobileTabItem,
   resolveActiveMobileTab,
 } from '../lib/mobile-tab-routes';
+import { GlassSurface } from './glass-surface';
 import { Icon } from './mobile-chrome';
 
 type TabIconName = (typeof mobileTabItems)[number]['icon'];
@@ -30,6 +31,23 @@ type BottomNavProps = {
     routes: BottomNavTabRoute[];
   };
 };
+
+export const BOTTOM_NAV_BAR_HEIGHT = 64;
+export const BOTTOM_NAV_BOTTOM_GAP = 8;
+export const BOTTOM_NAV_CONTENT_GAP = 18;
+export const BOTTOM_NAV_HORIZONTAL_MARGIN = 16;
+
+export function getBottomNavBottomOffset(safeAreaBottom: number) {
+  return Math.max(safeAreaBottom, 8) + BOTTOM_NAV_BOTTOM_GAP;
+}
+
+export function getBottomNavContentInset(safeAreaBottom: number) {
+  return (
+    getBottomNavBottomOffset(safeAreaBottom) +
+    BOTTOM_NAV_BAR_HEIGHT +
+    BOTTOM_NAV_CONTENT_GAP
+  );
+}
 
 const tabRouteNames = {
   feed: 'index',
@@ -84,13 +102,25 @@ export function BottomNav({ onTabNavigate, tabBarState }: BottomNavProps = {}) {
   }
 
   return (
-    <View style={[styles.safeArea, { paddingBottom: insets.bottom }]}>
-      <View style={styles.bar}>
+    <View pointerEvents="box-none" style={styles.navOverlay}>
+      <GlassSurface
+        shape="capsule"
+        style={[
+          styles.bar,
+          { marginBottom: getBottomNavBottomOffset(insets.bottom) },
+        ]}
+        variant="regular"
+      >
         {mobileTabItems.map((item) => {
           const active = activeTab === item.key;
           const unreadCount =
             item.key === 'notifications' ? unreadNotificationCount : null;
           const badgeLabel = formatNotificationBadgeCount(unreadCount);
+          const tabColor = item.center
+            ? colors.backgroundMedia
+            : active
+              ? colors.textPrimary
+              : colors.textTertiary;
 
           return (
             <Pressable
@@ -116,17 +146,20 @@ export function BottomNav({ onTabNavigate, tabBarState }: BottomNavProps = {}) {
               testID={`tab.${item.key}`}
             >
               <TabIcon
-                color={
-                  item.center
-                    ? colors.background
-                    : active
-                      ? colors.textPrimary
-                      : colors.textSecondary
-                }
+                color={tabColor}
                 filled={active && !item.center}
                 name={item.icon}
-                size={item.center ? 27 : 28}
+                size={item.center ? 27 : 24}
               />
+              {!item.center ? (
+                <Text
+                  allowFontScaling={false}
+                  numberOfLines={1}
+                  style={[styles.label, { color: tabColor }]}
+                >
+                  {item.label}
+                </Text>
+              ) : null}
               {badgeLabel ? (
                 <View
                   pointerEvents="none"
@@ -145,7 +178,7 @@ export function BottomNav({ onTabNavigate, tabBarState }: BottomNavProps = {}) {
             </Pressable>
           );
         })}
-      </View>
+      </GlassSurface>
     </View>
   );
 }
@@ -173,29 +206,37 @@ function TabIcon({
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    backgroundColor: colors.glassNav,
-    borderTopColor: colors.glassBorder,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    elevation: 30,
-    marginTop: 'auto',
+  navOverlay: {
+    bottom: 0,
+    left: 0,
+    pointerEvents: 'box-none',
+    position: 'absolute',
+    right: 0,
     zIndex: 100,
   },
   bar: {
     alignItems: 'center',
-    backgroundColor: colors.glassNav,
     flexDirection: 'row',
     justifyContent: 'space-around',
-    minHeight: shape.tabBarHeight,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    height: BOTTOM_NAV_BAR_HEIGHT,
+    marginHorizontal: BOTTOM_NAV_HORIZONTAL_MARGIN,
+    paddingHorizontal: 10,
+    shadowColor: '#000',
+    shadowOffset: { height: 14, width: 0 },
+    shadowOpacity: 0.28,
+    shadowRadius: 28,
   },
   link: {
     alignItems: 'center',
     borderRadius: shape.buttonRadius,
+    gap: 2,
     flex: 1,
-    height: 52,
+    height: 56,
     justifyContent: 'center',
+  },
+  label: {
+    ...typography.caption2,
+    textAlign: 'center',
   },
   linkPressed: {
     opacity: 0.72,
@@ -204,7 +245,7 @@ const styles = StyleSheet.create({
   recordLink: {
     alignSelf: 'center',
     backgroundColor: colors.textPrimary,
-    borderRadius: 18,
+    borderRadius: shape.pillRadius,
     flex: 0,
     flexBasis: shape.tabBarActionSize,
     height: shape.tabBarActionSize,
@@ -218,7 +259,7 @@ const styles = StyleSheet.create({
   badge: {
     alignItems: 'center',
     backgroundColor: colors.recording,
-    borderColor: colors.background,
+    borderColor: colors.backgroundMedia,
     borderRadius: 9,
     borderWidth: 1,
     height: 18,
@@ -231,10 +272,8 @@ const styles = StyleSheet.create({
     top: 8,
   },
   badgeText: {
+    ...typography.caption2,
     color: colors.textPrimary,
-    fontSize: 10,
-    fontWeight: '700',
-    lineHeight: 12,
     textAlign: 'center',
   },
 });
