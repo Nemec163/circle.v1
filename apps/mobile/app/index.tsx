@@ -16,6 +16,7 @@ import { colors, shape, spacing } from '@circle/design-tokens';
 
 import { BottomNav } from '../src/components/bottom-nav';
 import { FeedCard } from '../src/components/feed-card';
+import { SkeletonBlock } from '../src/components/mobile-skeleton';
 import {
   CircleMediaFrame,
   GlassPill,
@@ -121,18 +122,7 @@ export default function HomeScreen() {
   }
 
   if (feedState === 'loading' || feedState === 'idle') {
-    return (
-      <FeedStateScreen
-        body={
-          <CircleMediaFrame size={300}>
-            <View style={styles.skeletonCircle}>
-              <ActivityIndicator color={colors.textPrimary} />
-            </View>
-          </CircleMediaFrame>
-        }
-        title="Loading…"
-      />
-    );
+    return <FeedLoadingScreen />;
   }
 
   if (feedState === 'empty') {
@@ -244,6 +234,54 @@ export default function HomeScreen() {
           </View>
         )}
       />
+      <BottomNav />
+    </SafeAreaView>
+  );
+}
+
+function FeedLoadingScreen() {
+  return (
+    <SafeAreaView edges={['left', 'right']} style={styles.screen}>
+      <TopNav
+        right={
+          <IconButton
+            accessibilityLabel="Open notifications"
+            href="/notifications"
+            icon="notifications"
+            testID="feed.open-notifications"
+          />
+        }
+        wordmark="circle"
+      />
+      <View
+        accessibilityLabel="Loading feed"
+        accessibilityRole="progressbar"
+        style={styles.feedSkeletonScreen}
+        testID="screen.feed"
+      >
+        <View style={styles.feedSkeletonHeader}>
+          <SkeletonBlock borderRadius={20} height={40} width={40} />
+          <View style={styles.feedSkeletonMeta}>
+            <SkeletonBlock height={16} width={136} />
+            <SkeletonBlock height={12} width={72} />
+          </View>
+          <SkeletonBlock borderRadius={18} height={36} width={36} />
+        </View>
+        <View style={styles.feedSkeletonMediaRow}>
+          <CircleMediaFrame size={300}>
+            <SkeletonBlock borderRadius={150} height={300} />
+          </CircleMediaFrame>
+          <View style={styles.feedSkeletonRail}>
+            <SkeletonBlock borderRadius={18} height={36} width={36} />
+            <SkeletonBlock borderRadius={18} height={36} width={36} />
+            <SkeletonBlock borderRadius={18} height={36} width={36} />
+          </View>
+        </View>
+        <View style={styles.feedSkeletonCaption}>
+          <SkeletonBlock height={14} width="74%" />
+          <SkeletonBlock height={14} width="52%" />
+        </View>
+      </View>
       <BottomNav />
     </SafeAreaView>
   );
@@ -372,6 +410,40 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: colors.surfaceOverlay,
     justifyContent: 'center',
+  },
+  feedSkeletonScreen: {
+    flex: 1,
+    backgroundColor: colors.background,
+    justifyContent: 'center',
+    paddingBottom: shape.tabBarHeight + 48,
+    paddingHorizontal: spacing.screenHorizontal,
+    paddingTop: 24,
+  },
+  feedSkeletonHeader: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 12,
+    marginBottom: 18,
+  },
+  feedSkeletonMeta: {
+    flex: 1,
+    gap: 8,
+  },
+  feedSkeletonMediaRow: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 18,
+    position: 'relative',
+  },
+  feedSkeletonRail: {
+    gap: 18,
+    position: 'absolute',
+    right: 0,
+    top: 62,
+  },
+  feedSkeletonCaption: {
+    alignItems: 'center',
+    gap: 8,
   },
   emptyCircle: {
     flex: 1,

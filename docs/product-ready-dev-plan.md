@@ -157,6 +157,7 @@ F6. Onboarding — allow skip on every step (`apps/mobile/app/onboarding.tsx`), 
 F7. Stretch polish: buffering spinner in `feed-card.tsx` PlayableVideo, skeleton loaders for feed/uploads/notifications, reaction badge spring animation, error/empty state visual hierarchy, notification badge count.
 - 2026-06-10: notification badge count implemented for the mobile bottom nav. It reuses the notifications inbox query, caps the visible badge at `9+`, and keeps the full unread count in the accessibility label.
 - 2026-06-10: skeleton loaders implemented for notifications and uploads using a shared mobile skeleton primitive, replacing text-only loading cards and keeping list layouts stable while data loads.
+- 2026-06-10: feed loading now uses the same shared mobile skeleton primitive and mirrors the real feed card layout instead of showing a text-only loading state.
 F8. Explicitly deferred (decision): preset filters (warm/mono/vivid) and caption editing from the prototype — real scope (video processing pipeline / metadata model). Cut from this milestone; revisit after beta feedback. Update `docs/design` notes accordingly so the prototype stops being a silent contract.
 
 Exit criteria: e2e Maestro flows (`e2e/maestro/feed-smoke.yaml`, `record-surface.yaml`) pass; manual QA script on a physical iPhone covers: cold start → onboarding skip → feed scroll/swipe → record → preview → publish → push received → notification deep link → report a video → pull-to-refresh — all without dead ends.
