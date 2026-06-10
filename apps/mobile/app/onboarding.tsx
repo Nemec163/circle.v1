@@ -3,8 +3,9 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../src/components/app-button';
 import { onboardingSteps } from '../src/lib/onboarding-content';
 import { sessionStorage } from '../src/lib/session-storage';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
@@ -28,16 +29,6 @@ export default function OnboardingScreen() {
   return (
     <SafeAreaView style={styles.safeArea} testID="screen.onboarding">
       <View style={styles.screen}>
-        <View style={styles.topRow}>
-          <Pressable
-            disabled
-            style={[styles.secondaryButton, styles.hiddenButton]}
-          >
-            <Text style={styles.secondaryButtonText}>Back</Text>
-          </Pressable>
-          <View style={styles.secondaryButtonPlaceholder} />
-        </View>
-
         <View style={styles.dots}>
           {onboardingSteps.map((currentStep, index) => (
             <View
@@ -82,7 +73,8 @@ export default function OnboardingScreen() {
         </View>
 
         <View style={styles.ctaWrap}>
-          <Pressable
+          <AppButton
+            label={step.cta}
             onPress={() => {
               if (isLastStep) {
                 void finish();
@@ -91,14 +83,10 @@ export default function OnboardingScreen() {
 
               setStepIndex((current) => current + 1);
             }}
-            style={[
-              styles.primaryButton,
-              step.accent === 'recording' && styles.primaryButtonRecording,
-            ]}
+            style={styles.primaryButton}
             testID="onboarding.primary-action"
-          >
-            <Text style={styles.primaryButtonText}>{step.cta}</Text>
-          </Pressable>
+            variant="primary"
+          />
           <Pressable
             accessibilityRole="button"
             onPress={() => void finish()}
@@ -137,32 +125,6 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 32,
     justifyContent: 'space-between',
-  },
-  topRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    minHeight: 44,
-  },
-  secondaryButton: {
-    minWidth: 72,
-    borderRadius: shape.buttonRadius,
-    borderWidth: 1,
-    borderColor: colors.surface3,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    alignItems: 'center',
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  secondaryButtonPlaceholder: {
-    width: 72,
-  },
-  hiddenButton: {
-    opacity: 0,
   },
   dots: {
     flexDirection: 'row',
@@ -215,9 +177,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   visualLabel: {
+    ...typography.title2,
     color: colors.textPrimary,
-    fontSize: 26,
-    fontWeight: '600',
     textTransform: 'uppercase',
     letterSpacing: 1.2,
   },
@@ -226,8 +187,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   eyebrow: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 12,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
   },
@@ -235,15 +196,13 @@ const styles = StyleSheet.create({
     color: colors.recording,
   },
   title: {
+    ...typography.largeTitle,
     color: colors.textPrimary,
-    fontSize: 34,
-    fontWeight: '600',
     textAlign: 'left',
   },
   body: {
+    ...typography.body,
     color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 24,
     marginBottom: 4,
     textAlign: 'left',
   },
@@ -251,20 +210,7 @@ const styles = StyleSheet.create({
     paddingTop: 22,
   },
   primaryButton: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.textPrimary,
-    alignItems: 'center',
-    justifyContent: 'center',
     minHeight: 56,
-    paddingHorizontal: 24,
-  },
-  primaryButtonRecording: {
-    backgroundColor: colors.recording,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 16,
-    fontWeight: '700',
   },
   skipButton: {
     alignItems: 'center',
@@ -272,8 +218,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   skipButtonText: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    fontWeight: '600',
   },
 });

@@ -1,9 +1,10 @@
 import { useCameraPermissions, useMicrophonePermissions } from 'expo-camera';
 import { Link, useLocalSearchParams } from 'expo-router';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../src/components/app-button';
 import { ScreenShell } from '../src/components/screen-shell';
 import {
   formatRecoveryPermissionLabel,
@@ -54,32 +55,36 @@ export default function PermissionsScreen() {
           Ask only after a clear value moment, not on first open.
         </Text>
       </View>
-      <Pressable
+      <AppButton
         accessibilityHint="Opens the device settings app so you can change camera and microphone permissions."
         accessibilityLabel="Open device settings"
-        accessibilityRole="button"
+        label="Open device settings"
         onPress={() => void Linking.openSettings()}
-        style={styles.primaryButton}
-      >
-        <Text style={styles.primaryButtonText}>Open device settings</Text>
-      </Pressable>
+        variant="primary"
+      />
       <Link
         accessibilityHint="Returns to the record screen and checks the latest permission state again."
         accessibilityLabel="Try recording again"
-        accessibilityRole="link"
+        asChild
         href="/record"
-        style={styles.linkChip}
       >
-        Try recording again
+        <AppButton
+          label="Try recording again"
+          surface="solid"
+          variant="secondary"
+        />
       </Link>
       <Link
         accessibilityHint="Returns to the feed so you can keep using the read path without recording access."
         accessibilityLabel="Keep watching the feed"
-        accessibilityRole="link"
+        asChild
         href="/"
-        style={styles.secondaryLink}
       >
-        Keep watching the feed
+        <AppButton
+          label="Keep watching the feed"
+          surface="solid"
+          variant="secondary"
+        />
       </Link>
     </ScreenShell>
   );
@@ -87,50 +92,21 @@ export default function PermissionsScreen() {
 
 const styles = StyleSheet.create({
   card: {
-    borderRadius: 16,
     backgroundColor: colors.surface1,
-    padding: 20,
+    borderRadius: shape.radiusCard,
     gap: 12,
+    padding: 20,
   },
   title: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '600',
   },
   body: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
   },
   statusRow: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 15,
-    lineHeight: 24,
-  },
-  primaryButton: {
-    alignItems: 'center',
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.textPrimary,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  linkChip: {
-    alignSelf: 'flex-start',
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.surface2,
-    color: colors.textPrimary,
-    overflow: 'hidden',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  secondaryLink: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
   },
 });

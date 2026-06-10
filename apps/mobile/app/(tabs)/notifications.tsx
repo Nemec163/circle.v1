@@ -5,8 +5,9 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { colors, shape, typography } from '@circle/design-tokens';
+import { colors, motion, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../src/components/app-button';
 import { AppHeader } from '../../src/components/app-header';
 import { getBottomNavContentInset } from '../../src/components/bottom-nav';
 import { Icon } from '../../src/components/mobile-chrome';
@@ -87,6 +88,15 @@ export default function NotificationsScreen() {
         {!notificationsEnabled ? (
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Notifications are paused</Text>
+            <Text style={styles.messageBody}>
+              Activity will return here when notifications are enabled.
+            </Text>
+            <AppButton
+              label="Back to feed"
+              onPress={() => router.push('/')}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : (
           <>
@@ -96,6 +106,12 @@ export default function NotificationsScreen() {
               <View style={styles.messageCard}>
                 <Text style={styles.messageTitle}>Couldn't load activity</Text>
                 <Text style={styles.messageBody}>Try again in a moment.</Text>
+                <AppButton
+                  label="Try again"
+                  onPress={() => void notificationsQuery.refetch()}
+                  style={styles.stateButton}
+                  variant="primary"
+                />
               </View>
             ) : null}
 
@@ -107,40 +123,58 @@ export default function NotificationsScreen() {
                 <Text style={styles.messageBody}>
                   Your activity will show up here.
                 </Text>
+                <AppButton
+                  label="Watch feed"
+                  onPress={() => router.push('/')}
+                  style={styles.stateButton}
+                  variant="primary"
+                />
               </View>
             ) : null}
 
             {inboxGroups.map((group) => (
               <View key={group.label} style={styles.group}>
                 <Text style={styles.groupLabel}>{group.label}</Text>
-                {group.items.map((item) => (
-                  <Pressable
-                    key={item.id}
-                    onPress={() =>
-                      void handleOpenNotification(item.id, item.deepLink)
-                    }
-                    style={({ pressed }) => [
-                      styles.notificationCard,
-                      !item.readAt && styles.notificationCardUnread,
-                      pressed && styles.buttonPressed,
-                    ]}
-                    testID={`notifications.item.${item.id}`}
-                  >
-                    <View style={styles.notificationThumb}>
-                      <Icon color={colors.background} name="check" size={22} />
-                    </View>
-                    <View style={styles.notificationMain}>
-                      <Text style={styles.notificationTitle}>
-                        <Text style={styles.notificationBrand}>circle </Text>
-                        {item.title}
-                      </Text>
-                      <Text style={styles.notificationTime}>
-                        {formatActivityTime(item.relativeTimeLabel)}
-                      </Text>
-                    </View>
-                    {!item.readAt ? <View style={styles.unreadDot} /> : null}
-                  </Pressable>
-                ))}
+                <View style={styles.listGroup}>
+                  {group.items.map((item) => (
+                    <Pressable
+                      accessibilityLabel={item.title}
+                      accessibilityRole="button"
+                      key={item.id}
+                      onPress={() =>
+                        void handleOpenNotification(item.id, item.deepLink)
+                      }
+                      style={({ pressed }) => [
+                        styles.notificationRow,
+                        pressed && styles.buttonPressed,
+                      ]}
+                      testID={`notifications.item.${item.id}`}
+                    >
+                      <View style={styles.notificationIcon}>
+                        <Icon
+                          color={colors.textPrimary}
+                          name={item.readAt ? 'notifications' : 'check_circle'}
+                          size={20}
+                        />
+                      </View>
+                      <View style={styles.notificationMain}>
+                        <Text style={styles.notificationTitle}>
+                          <Text style={styles.notificationBrand}>circle </Text>
+                          {item.title}
+                        </Text>
+                        <Text style={styles.notificationTime}>
+                          {formatActivityTime(item.relativeTimeLabel)}
+                        </Text>
+                      </View>
+                      {!item.readAt ? <View style={styles.unreadDot} /> : null}
+                      <Icon
+                        color={colors.textTertiary}
+                        name="chevron_right"
+                        size={18}
+                      />
+                    </Pressable>
+                  ))}
+                </View>
               </View>
             ))}
           </>
@@ -174,7 +208,7 @@ function NotificationsSkeleton() {
           {Array.from({ length: group.rows }).map((_, index) => (
             <View
               key={`${group.key}-${index}`}
-              style={styles.notificationCard}
+              style={styles.notificationRow}
               testID={`notifications.skeleton.${group.key}.${index}`}
             >
               <SkeletonBlock borderRadius={20} height={40} width={40} />
@@ -190,10 +224,10 @@ function NotificationsSkeleton() {
                 />
               </View>
               <SkeletonBlock
-                borderRadius={4}
-                height={8}
+                borderRadius={9}
+                height={18}
                 style={styles.skeletonUnreadDot}
-                width={8}
+                width={18}
               />
             </View>
           ))}
@@ -220,110 +254,44 @@ const styles = StyleSheet.create({
     height: 44,
     width: 44,
   },
-  doneButtonText: {
-    ...typography.subheadline,
-    color: colors.textPrimary,
-    fontWeight: '700',
-  },
-  pushCard: {
-    display: 'none',
-    gap: 12,
-    borderRadius: 28,
-    backgroundColor: colors.surface1,
-    borderColor: colors.glassBorder,
-    borderWidth: StyleSheet.hairlineWidth,
-    padding: 20,
-  },
-  sectionEyebrow: {
-    ...typography.caption1,
-    color: colors.textSecondary,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  pushTitle: {
-    ...typography.title1,
-    color: colors.textPrimary,
-    fontWeight: '600',
-  },
-  pushBody: {
-    ...typography.subheadline,
-    color: colors.textSecondary,
-  },
-  pushMeta: {
-    ...typography.footnote,
-    color: colors.textMuted,
-  },
-  pushButton: {
-    alignSelf: 'flex-start',
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.textPrimary,
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-  },
-  pushButtonText: {
-    ...typography.footnote,
-    color: colors.background,
-    fontWeight: '700',
-  },
-  summaryRow: {
-    display: 'none',
-    flexDirection: 'row',
-    gap: 10,
-  },
-  summaryCard: {
-    flex: 1,
-    backgroundColor: colors.surface1,
-    borderColor: colors.glassBorder,
-    borderRadius: 24,
-    borderWidth: StyleSheet.hairlineWidth,
-    gap: 6,
-    padding: 18,
-  },
-  summaryValue: {
-    ...typography.largeTitle,
-    color: colors.textPrimary,
-  },
   group: {
-    gap: 0,
+    gap: 8,
   },
   groupLabel: {
     ...typography.footnote,
     color: colors.textSecondary,
-    fontWeight: '600',
-    letterSpacing: 0.6,
-    paddingBottom: 8,
     paddingHorizontal: 20,
-    textTransform: 'uppercase',
   },
   skeletonGroupLabel: {
     marginBottom: 8,
     marginHorizontal: 20,
     opacity: 0.68,
   },
-  notificationCard: {
+  listGroup: {
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    marginHorizontal: 20,
+    overflow: 'hidden',
+  },
+  notificationRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: 'transparent',
-    borderRadius: 0,
-    paddingHorizontal: 20,
+    borderBottomColor: colors.glassBorder,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 64,
+    paddingHorizontal: 16,
     paddingVertical: 10,
   },
-  notificationCardUnread: {
-    backgroundColor: 'rgba(255,255,255,0.02)',
-  },
-  notificationThumb: {
+  notificationIcon: {
     alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: 20,
-    height: 40,
+    backgroundColor: colors.surface2,
+    borderRadius: 18,
+    height: 36,
     justifyContent: 'center',
-    width: 40,
-  },
-  notificationThumbText: {
-    ...typography.headline,
-    color: colors.background,
-    fontWeight: '700',
+    width: 36,
   },
   notificationMain: {
     flex: 1,
@@ -338,7 +306,7 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
   },
   notificationBrand: {
-    fontWeight: '700',
+    ...typography.headline,
   },
   unreadDot: {
     borderRadius: 4,
@@ -356,16 +324,15 @@ const styles = StyleSheet.create({
   messageCard: {
     marginHorizontal: 20,
     gap: 10,
-    borderRadius: 28,
     backgroundColor: colors.surface1,
     borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
     borderWidth: StyleSheet.hairlineWidth,
     padding: 20,
   },
   messageTitle: {
     ...typography.title3,
     color: colors.textPrimary,
-    fontWeight: '600',
   },
   messageBody: {
     ...typography.subheadline,
@@ -374,8 +341,12 @@ const styles = StyleSheet.create({
   disabledButton: {
     opacity: 0.6,
   },
+  stateButton: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
   buttonPressed: {
     opacity: 0.72,
-    transform: [{ scale: 0.98 }],
+    transform: [{ scale: motion.pressScale }],
   },
 });

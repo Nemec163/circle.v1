@@ -283,10 +283,7 @@ export default function RecordScreen() {
         </View>
 
         <View
-          style={[
-            styles.toolsRow,
-            { top: Math.max(insets.top + 120, 142) },
-          ]}
+          style={[styles.toolsRow, { top: Math.max(insets.top + 120, 142) }]}
         >
           <RecordGlassIconButton
             accessibilityHint="Switches between the front and back cameras."

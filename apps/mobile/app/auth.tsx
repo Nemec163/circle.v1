@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 
-import * as AppleAuthentication from 'expo-apple-authentication';
 import { useRouter } from 'expo-router';
 import {
   ActivityIndicator,
@@ -14,8 +13,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, motion, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../src/components/app-button';
 import { TopNav } from '../src/components/mobile-chrome';
 import { useClaimSession } from '../src/hooks/use-claim-session';
 import {
@@ -165,57 +165,39 @@ export default function AuthScreen() {
         </View>
 
         <View style={styles.methodStack}>
-          <Pressable
-            accessibilityRole="button"
+          <AppButton
             disabled={!googleAvailability.available || providerBusy}
+            label={
+              googleAvailability.available ? 'Google' : 'Google unavailable'
+            }
             onPress={() => handleProvider('google')}
-            style={({ pressed }) => [
-              styles.methodButton,
-              (!googleAvailability.available || providerBusy) &&
-                styles.methodButtonDisabled,
-              pressed && styles.buttonPressed,
-            ]}
+            style={styles.methodButton}
+            surface="solid"
             testID="auth.google"
+            variant="secondary"
           >
             <Text style={styles.methodMark}>G</Text>
-            <Text style={styles.methodText}>
-              {googleAvailability.available ? 'Google' : 'Google unavailable'}
-            </Text>
-          </Pressable>
+          </AppButton>
 
-          {canUseApple ? (
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonStyle={
-                AppleAuthentication.AppleAuthenticationButtonStyle.WHITE
-              }
-              buttonType={
-                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
-              }
-              cornerRadius={shape.buttonRadius}
-              onPress={() => {
-                if (!providerBusy) {
-                  handleProvider('apple');
-                }
-              }}
-              style={[
-                styles.appleButton,
-                providerBusy && styles.methodButtonDisabled,
-              ]}
-            />
-          ) : (
-            <View
-              style={[
-                styles.methodButton,
-                styles.methodButtonDisabled,
-                !appleAvailabilityChecked && styles.methodButtonChecking,
-              ]}
-            >
-              <Text style={styles.methodMark}>A</Text>
-              <Text style={styles.methodText}>
-                {appleAvailabilityChecked ? 'Apple unavailable' : 'Apple'}
-              </Text>
-            </View>
-          )}
+          <AppButton
+            disabled={!canUseApple || providerBusy}
+            label={
+              appleAvailabilityChecked
+                ? canUseApple
+                  ? 'Apple'
+                  : 'Apple unavailable'
+                : 'Checking Apple'
+            }
+            onPress={() => handleProvider('apple')}
+            style={[
+              styles.methodButton,
+              !appleAvailabilityChecked && styles.methodButtonChecking,
+            ]}
+            surface="solid"
+            variant="secondary"
+          >
+            <Text style={styles.methodMark}>A</Text>
+          </AppButton>
         </View>
 
         {claimSession.isPending ? (
@@ -315,25 +297,21 @@ export default function AuthScreen() {
               value={password}
             />
 
-            <Pressable
-              accessibilityRole="button"
+            <AppButton
               disabled={emailSessionAuth.isPending}
-              onPress={submitEmail}
-              style={({ pressed }) => [
-                styles.primaryButton,
-                emailSessionAuth.isPending && styles.methodButtonDisabled,
-                pressed && styles.buttonPressed,
-              ]}
-              testID="auth.email-submit"
-            >
-              <Text style={styles.primaryButtonText}>
-                {sessionUser
+              label={
+                sessionUser
                   ? 'Add email'
                   : emailMode === 'register'
                     ? 'Create account'
-                    : 'Sign in'}
-              </Text>
-            </Pressable>
+                    : 'Sign in'
+              }
+              loading={emailSessionAuth.isPending}
+              onPress={submitEmail}
+              style={styles.primaryButton}
+              testID="auth.email-submit"
+              variant="primary"
+            />
 
             {emailSessionAuth.isPending ? (
               <View style={styles.pendingRow}>
@@ -347,16 +325,12 @@ export default function AuthScreen() {
             ) : null}
           </View>
         ) : (
-          <Pressable
-            accessibilityRole="button"
+          <AppButton
+            label="Continue"
             onPress={() => router.replace('/')}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <Text style={styles.primaryButtonText}>Continue</Text>
-          </Pressable>
+            style={styles.primaryButton}
+            variant="primary"
+          />
         )}
       </ScrollView>
     </SafeAreaView>
@@ -379,9 +353,8 @@ const styles = StyleSheet.create({
     paddingBottom: 6,
   },
   title: {
+    ...typography.largeTitle,
     color: colors.textPrimary,
-    fontSize: 36,
-    fontWeight: '600',
   },
   navButton: {
     alignItems: 'center',
@@ -391,44 +364,23 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
   },
   navButtonText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600',
   },
   methodStack: {
     gap: 10,
   },
   methodButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface1,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    flexDirection: 'row',
-    gap: 14,
     minHeight: 58,
-    paddingHorizontal: 18,
-  },
-  methodButtonDisabled: {
-    opacity: 0.48,
+    width: '100%',
   },
   methodButtonChecking: {
     opacity: 0.68,
   },
   methodMark: {
+    ...typography.headline,
     color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
     width: 18,
-  },
-  methodText: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  appleButton: {
-    height: 58,
-    width: '100%',
   },
   emailPanel: {
     gap: 12,
@@ -452,35 +404,24 @@ const styles = StyleSheet.create({
     backgroundColor: colors.textPrimary,
   },
   segmentText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '700',
   },
   segmentTextActive: {
     color: colors.background,
   },
   input: {
+    ...typography.body,
     backgroundColor: colors.surface1,
     borderColor: colors.glassBorder,
     borderRadius: shape.buttonRadius,
     borderWidth: StyleSheet.hairlineWidth,
     color: colors.textPrimary,
-    fontSize: 16,
     minHeight: 56,
     paddingHorizontal: 18,
   },
   primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
     minHeight: 58,
-    paddingHorizontal: 18,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 16,
-    fontWeight: '700',
   },
   pendingRow: {
     alignItems: 'center',
@@ -489,18 +430,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
   },
   pendingText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
   },
   errorText: {
+    ...typography.footnote,
     color: colors.destructive,
-    fontSize: 14,
-    lineHeight: 20,
     paddingHorizontal: 4,
   },
   buttonPressed: {
     opacity: 0.72,
-    transform: [{ scale: 0.98 }],
+    transform: [{ scale: motion.pressScale }],
   },
 });

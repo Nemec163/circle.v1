@@ -17,8 +17,9 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../src/components/app-button';
 import { AppHeader } from '../../src/components/app-header';
 import { DraftPreview } from '../../src/components/draft-preview';
 import { Icon } from '../../src/components/mobile-chrome';
@@ -180,20 +181,28 @@ export default function UploadDetailScreen() {
     localUploadFailureMessage ??
     uploadFailureMessage ??
     null;
-  const heroBody = failureRecoveryAction
-    ? failureRecoveryAction.summary
-    : detailState.copy;
+  const isExpiredUploadTargetRecovery =
+    hasExpiredUploadTarget && failureRecoveryAction?.kind === 'refresh-slot';
+  const heroBody = isExpiredUploadTargetRecovery
+    ? 'This publishing link expired before the draft could be sent. Request a new link to keep publishing this saved circle.'
+    : failureRecoveryAction
+      ? failureRecoveryAction.summary
+      : detailState.copy;
   const isFailureActionPending =
     failureRecoveryAction?.kind === 'retry-upload'
       ? uploadDraft.isPending
       : failureRecoveryAction?.kind === 'refresh-slot'
         ? isRefreshingUploadSlot || createUploadIntent.isPending
         : false;
-  const failureActionButtonText = getFailureActionButtonText(
-    failureRecoveryAction,
-    isFailureActionPending,
-    uploadProgressPercent,
-  );
+  const failureActionButtonText = isExpiredUploadTargetRecovery
+    ? isFailureActionPending
+      ? 'Preparing…'
+      : 'Request new link'
+    : getFailureActionButtonText(
+        failureRecoveryAction,
+        isFailureActionPending,
+        uploadProgressPercent,
+      );
   const failureActionTestId = failureRecoveryAction
     ? getFailureActionTestId(failureRecoveryAction.kind)
     : undefined;
@@ -400,8 +409,6 @@ export default function UploadDetailScreen() {
       style={styles.safeArea}
       testID="screen.upload-detail"
     >
-      <View style={styles.backgroundOrbPrimary} />
-      <View style={styles.backgroundOrbSecondary} />
       <AppHeader
         leadingAccessibilityHint="Returns to the feed."
         leadingAccessibilityLabel="Close upload status"
@@ -511,21 +518,16 @@ export default function UploadDetailScreen() {
         ) : null}
 
         {failureRecoveryAction ? (
-          <Pressable
+          <AppButton
             accessibilityLabel={failureActionButtonText}
-            accessibilityRole="button"
             disabled={isFailureActionPending}
+            label={failureActionButtonText}
+            loading={isFailureActionPending}
             onPress={runFailureRecoveryAction}
-            style={[
-              styles.primaryButton,
-              isFailureActionPending && styles.primaryButtonDisabled,
-            ]}
+            style={styles.fullWidthButton}
             testID={failureActionTestId}
-          >
-            <Text style={styles.primaryButtonText}>
-              {failureActionButtonText}
-            </Text>
-          </Pressable>
+            variant="primary"
+          />
         ) : null}
 
         {technicalFailureMessage ? (
@@ -536,33 +538,25 @@ export default function UploadDetailScreen() {
         ) : null}
 
         <View style={styles.footerRow}>
-          <Pressable
+          <AppButton
             accessibilityLabel={isPublished ? 'Back to feed' : 'Done'}
-            accessibilityRole="button"
+            label={isPublished ? 'Back to feed' : 'Done'}
             onPress={goToFeed}
-            style={isPublished ? styles.primaryButton : styles.secondaryButton}
+            style={styles.footerButton}
+            surface="solid"
             testID="upload-detail.back-to-feed"
-          >
-            <Text
-              style={
-                isPublished
-                  ? styles.primaryButtonText
-                  : styles.secondaryButtonText
-              }
-            >
-              {isPublished ? 'Back to feed' : 'Done'}
-            </Text>
-          </Pressable>
+            variant={isPublished ? 'primary' : 'secondary'}
+          />
           {detailState.showRecordNewDraftLink && !failureRecoveryAction ? (
             <Link href="/record" asChild>
-              <Pressable
+              <AppButton
                 accessibilityLabel="Record again"
-                accessibilityRole="button"
-                style={styles.secondaryButton}
+                label="Record again"
+                style={styles.footerButton}
+                surface="solid"
                 testID="upload-detail.record-new-draft"
-              >
-                <Text style={styles.secondaryButtonText}>Record again</Text>
-              </Pressable>
+                variant="secondary"
+              />
             </Link>
           ) : null}
         </View>
@@ -653,90 +647,9 @@ const styles = StyleSheet.create({
   navIconButton: {
     alignItems: 'center',
     borderRadius: shape.pillRadius,
-    height: 36,
+    height: 44,
     justifyContent: 'center',
-    width: 36,
-  },
-  navIconButtonText: {
-    color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  backgroundOrbPrimary: {
-    display: 'none',
-    position: 'absolute',
-    bottom: 40,
-    left: -70,
-    height: 260,
-    width: 260,
-    borderRadius: shape.circleRadius,
-    backgroundColor: 'rgba(255,255,255,0.026)',
-  },
-  backgroundOrbSecondary: {
-    display: 'none',
-    position: 'absolute',
-    top: 110,
-    right: -84,
-    height: 260,
-    width: 260,
-    borderRadius: shape.circleRadius,
-    backgroundColor: 'rgba(255,255,255,0.038)',
-  },
-  topRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-    width: '100%',
-  },
-  hiddenTopRow: {
-    display: 'none',
-  },
-  topCopy: {
-    flex: 1,
-    gap: 5,
-    alignItems: 'center',
-  },
-  topEyebrow: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  topTitle: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '600',
-  },
-  iconButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    height: 42,
-    width: 42,
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.glassChip,
-    borderColor: colors.glassBorder,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  iconButtonText: {
-    color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  topAction: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 42,
-    borderRadius: shape.buttonRadius,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    backgroundColor: 'rgba(255,255,255,0.03)',
-    paddingHorizontal: 14,
-  },
-  topActionText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
+    width: 44,
   },
   heroCard: {
     alignItems: 'center',
@@ -746,44 +659,6 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     width: '100%',
   },
-  heroStatusRow: {
-    display: 'none',
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
-  heroStatusBadge: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: 'rgba(255,255,255,0.08)',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  heroStatusBadgeSuccess: {
-    backgroundColor: 'rgba(255,255,255,0.92)',
-  },
-  heroStatusBadgeDanger: {
-    backgroundColor: 'rgba(255,107,107,0.18)',
-  },
-  heroStatusText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
-  },
-  heroStatusTextSuccess: {
-    color: colors.background,
-  },
-  heroStatusTextDanger: {
-    color: colors.destructive,
-  },
-  heroStatusHint: {
-    flex: 1,
-    color: colors.textSecondary,
-    fontSize: 11,
-    lineHeight: 16,
-    textAlign: 'right',
-  },
   ringWrap: {
     alignItems: 'center',
     height: RING_SIZE,
@@ -791,7 +666,7 @@ const styles = StyleSheet.create({
     width: RING_SIZE,
   },
   ringTrack: {
-    borderColor: 'rgba(255,255,255,0.12)',
+    borderColor: colors.glassBorderStrong,
     borderRadius: RING_SIZE / 2,
     borderWidth: 1,
     height: RING_SIZE,
@@ -807,7 +682,7 @@ const styles = StyleSheet.create({
     width: RING_SIZE - 8,
   },
   ringProgressPublished: {
-    borderColor: 'rgba(255,255,255,0.88)',
+    borderColor: colors.textPrimary,
   },
   ringProgressDanger: {
     borderColor: colors.destructive,
@@ -820,7 +695,7 @@ const styles = StyleSheet.create({
     height: 164,
     overflow: 'hidden',
     width: 164,
-    shadowColor: '#000',
+    shadowColor: colors.backgroundMedia,
     shadowOffset: { height: 18, width: 0 },
     shadowOpacity: 0.36,
     shadowRadius: 30,
@@ -837,75 +712,40 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
   },
   thumbFallbackTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
     textAlign: 'center',
   },
   thumbFallbackBody: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 12,
-    lineHeight: 18,
     textAlign: 'center',
   },
   heroTitle: {
+    ...typography.title2,
     color: colors.textPrimary,
-    fontSize: 23,
-    fontWeight: '600',
     textAlign: 'center',
   },
   heroBody: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
     textAlign: 'center',
     maxWidth: 320,
-  },
-  heroMetaRow: {
-    display: 'none',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    gap: 10,
-  },
-  uploadIdPill: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.surface2,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  uploadIdText: {
-    color: colors.textPrimary,
-    fontSize: 12,
-    fontWeight: '500',
-  },
-  heroMetaPill: {
-    borderRadius: shape.buttonRadius,
-    borderWidth: 1,
-    borderColor: colors.glassBorder,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  heroMetaPillText: {
-    color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '600',
   },
   recoveryNote: {
     width: '100%',
     borderRadius: 20,
-    backgroundColor: 'rgba(255,255,255,0.04)',
+    backgroundColor: colors.surfaceOverlay,
     paddingHorizontal: 14,
     paddingVertical: 12,
   },
   heroNote: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
   },
   statusPanel: {
     backgroundColor: colors.surface1,
-    borderRadius: 22,
+    borderRadius: shape.radiusCard,
     gap: 12,
     maxWidth: 340,
     padding: 16,
@@ -918,18 +758,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   statusLabel: {
+    ...typography.headline,
     color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
   },
   statusPercent: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
     fontVariant: ['tabular-nums'],
-    fontWeight: '600',
   },
   progressTrack: {
-    backgroundColor: 'rgba(255,255,255,0.08)',
+    backgroundColor: colors.glassChip,
     borderRadius: shape.buttonRadius,
     height: 6,
     overflow: 'hidden',
@@ -941,101 +779,44 @@ const styles = StyleSheet.create({
     height: '100%',
   },
   progressFillPublished: {
-    backgroundColor: 'rgba(255,255,255,0.9)',
+    backgroundColor: colors.textPrimary,
   },
   progressFillDanger: {
     backgroundColor: colors.destructive,
   },
-  infoGrid: {
-    display: 'none',
-    flexDirection: 'row',
-    gap: 12,
-    width: '100%',
-  },
   infoCard: {
     backgroundColor: colors.surface1,
-    borderRadius: 24,
+    borderRadius: shape.radiusCard,
     gap: 8,
     padding: 18,
     width: '100%',
   },
-  infoCardHalf: {
-    flex: 1,
-    backgroundColor: colors.surface1,
-    borderRadius: 24,
-    gap: 8,
-    padding: 18,
-  },
-  infoLabel: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    textTransform: 'uppercase',
-  },
   infoValue: {
+    ...typography.headline,
     color: colors.textPrimary,
-    fontSize: 18,
-    fontWeight: '600',
-  },
-  infoBody: {
-    color: colors.textSecondary,
-    fontSize: 15,
-    lineHeight: 22,
-  },
-  infoMono: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    lineHeight: 20,
   },
   errorCard: {
-    backgroundColor: 'rgba(255,107,107,0.12)',
-    borderColor: 'rgba(255,107,107,0.22)',
-    borderRadius: 24,
-    borderWidth: 1,
+    backgroundColor: colors.surface1,
+    borderColor: colors.destructive,
+    borderRadius: shape.radiusCard,
+    borderWidth: StyleSheet.hairlineWidth,
     gap: 8,
     padding: 18,
+    width: '100%',
   },
   errorTitle: {
+    ...typography.title3,
     color: colors.destructive,
-    fontSize: 18,
-    fontWeight: '600',
   },
   errorBody: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 14,
-    lineHeight: 20,
   },
-  primaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
+  fullWidthButton: {
+    width: '100%',
+  },
+  footerButton: {
     flex: 1,
-  },
-  primaryButtonDisabled: {
-    opacity: 0.6,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  secondaryButton: {
-    alignItems: 'center',
-    backgroundColor: colors.surface1,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 52,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    flex: 1,
-  },
-  secondaryButtonText: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
   },
   footerRow: {
     flexDirection: 'row',

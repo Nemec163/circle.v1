@@ -382,7 +382,9 @@ function StateActionButton({
       surface="solid"
       variant="primary"
     >
-      {icon ? <Icon color={colors.backgroundMedia} name={icon} size={18} /> : null}
+      {icon ? (
+        <Icon color={colors.backgroundMedia} name={icon} size={18} />
+      ) : null}
     </AppButton>
   );
 }

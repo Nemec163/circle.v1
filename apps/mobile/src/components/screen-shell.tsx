@@ -4,8 +4,9 @@ import { Link, type Href } from 'expo-router';
 import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, typography } from '@circle/design-tokens';
 
+import { AppButton } from './app-button';
 import { BottomNav } from './bottom-nav';
 
 type ScreenShellProps = PropsWithChildren<{
@@ -34,8 +35,13 @@ export function ScreenShell({
           <Text style={styles.title}>{title}</Text>
           <Text style={styles.description}>{description}</Text>
           {ctaHref && ctaLabel ? (
-            <Link href={ctaHref} style={styles.cta}>
-              {ctaLabel}
+            <Link asChild href={ctaHref}>
+              <AppButton
+                label={ctaLabel}
+                style={styles.cta}
+                surface="solid"
+                variant="primary"
+              />
             </Link>
           ) : null}
         </View>
@@ -61,29 +67,20 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   eyebrow: {
+    ...typography.caption1,
     color: colors.textSecondary,
-    fontSize: 12,
     letterSpacing: 1.1,
   },
   title: {
+    ...typography.largeTitle,
     color: colors.textPrimary,
-    fontSize: 34,
-    fontWeight: '600',
   },
   description: {
+    ...typography.body,
     color: colors.textSecondary,
-    fontSize: 16,
-    lineHeight: 24,
   },
   cta: {
-    marginTop: 4,
     alignSelf: 'flex-start',
-    backgroundColor: colors.textPrimary,
-    color: colors.background,
-    borderRadius: shape.buttonRadius,
-    overflow: 'hidden',
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    fontWeight: '600',
+    marginTop: 4,
   },
 });

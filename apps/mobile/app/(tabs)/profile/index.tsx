@@ -15,8 +15,9 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { colors, shape } from '@circle/design-tokens';
+import { colors, motion, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../../src/components/app-button';
 import { AppHeader } from '../../../src/components/app-header';
 import { getBottomNavContentInset } from '../../../src/components/bottom-nav';
 import { Icon } from '../../../src/components/mobile-chrome';
@@ -66,6 +67,9 @@ export default function ProfileScreen() {
   const heroMark = displayName.trim().charAt(0).toUpperCase() || 'C';
   const emptyState = getProfileEmptyState(tab, currentSession);
   const primaryHref = (sessionUser ? '/record' : '/auth') as Href;
+  const emptyActionHref = (
+    tab === 'pending' && sessionUser ? '/profile/uploads' : primaryHref
+  ) as Href;
 
   return (
     <SafeAreaView
@@ -132,28 +136,21 @@ export default function ProfileScreen() {
         </View>
 
         <View style={styles.actionRow}>
-          <Pressable
+          <AppButton
+            label={getProfilePrimaryActionLabel(currentSession)}
             onPress={() => router.push(primaryHref)}
-            style={({ pressed }) => [
-              styles.primaryButton,
-              pressed && styles.buttonPressed,
-            ]}
+            style={styles.actionButton}
             testID="profile.primary-action"
-          >
-            <Text style={styles.primaryButtonText}>
-              {getProfilePrimaryActionLabel(currentSession)}
-            </Text>
-          </Pressable>
-          <Pressable
+            variant="primary"
+          />
+          <AppButton
+            label="Uploads"
             onPress={() => router.push('/profile/uploads')}
-            style={({ pressed }) => [
-              styles.ghostButton,
-              pressed && styles.buttonPressed,
-            ]}
+            style={styles.actionButton}
+            surface="solid"
             testID="profile.uploads"
-          >
-            <Text style={styles.ghostButtonText}>Uploads</Text>
-          </Pressable>
+            variant="secondary"
+          />
         </View>
 
         {isShowingLocalRecovery ? (
@@ -170,6 +167,8 @@ export default function ProfileScreen() {
 
             return (
               <Pressable
+                accessibilityLabel={`Show ${item.label.toLowerCase()} uploads`}
+                accessibilityRole="button"
                 key={item.key}
                 onPress={() => setTab(item.key)}
                 style={[styles.tabButton, active && styles.tabButtonActive]}
@@ -198,19 +197,33 @@ export default function ProfileScreen() {
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Couldn't load</Text>
             <Text style={styles.messageBody}>Try again in a moment.</Text>
+            <AppButton
+              label="Try again"
+              onPress={() => void uploadsQuery.refetch()}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : null}
 
-        {!uploadsQuery.isLoading && visibleUploads.length === 0 ? (
+        {!uploadsQuery.isLoading &&
+        !uploadsQuery.isError &&
+        visibleUploads.length === 0 ? (
           <View style={styles.emptyState}>
             <View style={styles.emptyVisual}>
               <View style={styles.emptyVisualRing} />
               <View style={styles.emptyVisualCore}>
-                <Text style={styles.emptyVisualText}>◎</Text>
+                <Icon color={colors.textSecondary} name="video" size={28} />
               </View>
             </View>
             <Text style={styles.emptyTitle}>{emptyState.title}</Text>
             <Text style={styles.emptyCopy}>{emptyState.body}</Text>
+            <AppButton
+              label={emptyState.cta}
+              onPress={() => router.push(emptyActionHref)}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : null}
 
@@ -221,6 +234,11 @@ export default function ProfileScreen() {
 
               return (
                 <Pressable
+                  accessibilityLabel={`Open upload ${getUploadStatusLabel(
+                    upload.status,
+                    upload.moderationStatus,
+                  )}`}
+                  accessibilityRole="button"
                   key={upload.uploadId}
                   onPress={() =>
                     router.push(`/upload/${upload.uploadId}` as Href)
@@ -298,12 +316,7 @@ const styles = StyleSheet.create({
   },
   iconButtonPressed: {
     opacity: 0.7,
-    transform: [{ scale: 0.96 }],
-  },
-  iconButtonText: {
-    color: colors.textPrimary,
-    fontSize: 17,
-    fontWeight: '700',
+    transform: [{ scale: motion.pressScale }],
   },
   hero: {
     alignItems: 'center',
@@ -333,7 +346,7 @@ const styles = StyleSheet.create({
     height: 96,
     justifyContent: 'center',
     overflow: 'hidden',
-    shadowColor: '#000',
+    shadowColor: colors.backgroundMedia,
     shadowOffset: { height: 12, width: 0 },
     shadowOpacity: 0.34,
     shadowRadius: 28,
@@ -344,29 +357,26 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   avatarText: {
+    ...typography.title1,
     color: colors.textPrimary,
-    fontSize: 32,
-    fontWeight: '600',
   },
   heroCopy: {
     alignItems: 'center',
     gap: 4,
   },
   heroName: {
+    ...typography.title2,
     color: colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '600',
     letterSpacing: -0.3,
   },
   heroHandle: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
     letterSpacing: 0.3,
   },
   heroBio: {
+    ...typography.subheadline,
     color: colors.textPrimary,
-    fontSize: 14,
-    lineHeight: 21,
     maxWidth: 300,
     opacity: 0.92,
     textAlign: 'center',
@@ -385,72 +395,37 @@ const styles = StyleSheet.create({
     paddingVertical: 0,
   },
   statValue: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
   },
   statLabel: {
+    ...typography.caption2,
     color: colors.textSecondary,
-    fontSize: 11,
     letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   actionRow: {
     flexDirection: 'row',
     gap: 8,
   },
-  primaryButton: {
+  actionButton: {
     flex: 1,
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 16,
     height: 44,
-  },
-  primaryButtonText: {
-    color: colors.background,
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  ghostButton: {
-    alignItems: 'center',
-    backgroundColor: colors.glassChip,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.buttonRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    minHeight: 44,
-    paddingHorizontal: 16,
-    height: 44,
-  },
-  ghostButtonText: {
-    color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '600',
   },
   buttonPressed: {
     opacity: 0.74,
-    transform: [{ scale: 0.98 }],
+    transform: [{ scale: motion.pressScale }],
   },
   noticeCard: {
     backgroundColor: colors.surface1,
     borderColor: colors.glassBorder,
-    borderRadius: 24,
+    borderRadius: shape.radiusCard,
     borderWidth: StyleSheet.hairlineWidth,
     gap: 6,
     padding: 18,
   },
-  noticeTitle: {
-    color: colors.textPrimary,
-    fontSize: 16,
-    fontWeight: '600',
-  },
   noticeCopy: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 20,
   },
   tabs: {
     flexDirection: 'row',
@@ -461,8 +436,7 @@ const styles = StyleSheet.create({
   },
   tabButton: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
-    borderBottomColor: 'transparent',
+    borderBottomColor: colors.background,
     borderBottomWidth: 1.5,
     gap: 4,
     minHeight: 44,
@@ -472,17 +446,10 @@ const styles = StyleSheet.create({
   },
   tabButtonActive: {
     borderBottomColor: colors.textPrimary,
-    backgroundColor: 'transparent',
-  },
-  tabIcon: {
-    color: colors.textSecondary,
-    fontSize: 16,
-    fontWeight: '700',
   },
   tabText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '500',
   },
   tabTextActive: {
     color: colors.textPrimary,
@@ -490,20 +457,18 @@ const styles = StyleSheet.create({
   messageCard: {
     alignItems: 'center',
     backgroundColor: colors.surface1,
-    borderRadius: 28,
+    borderRadius: shape.radiusCard,
     gap: 10,
     padding: 22,
   },
   messageTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 20,
-    fontWeight: '600',
     textAlign: 'center',
   },
   messageBody: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 14,
-    lineHeight: 21,
     textAlign: 'center',
   },
   emptyState: {
@@ -525,11 +490,11 @@ const styles = StyleSheet.create({
     borderRadius: 50,
     borderStyle: 'dashed',
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.glassBorder,
   },
   emptyVisualCore: {
     alignItems: 'center',
-    backgroundColor: 'transparent',
+    backgroundColor: colors.surface1,
     borderColor: colors.glassBorderStrong,
     borderRadius: 38,
     borderStyle: 'dashed',
@@ -538,22 +503,20 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     width: 76,
   },
-  emptyVisualText: {
-    color: colors.textSecondary,
-    fontSize: 26,
-  },
   emptyTitle: {
+    ...typography.title3,
     color: colors.textPrimary,
-    fontSize: 22,
-    fontWeight: '600',
     textAlign: 'center',
   },
   emptyCopy: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 19,
     maxWidth: 300,
     textAlign: 'center',
+  },
+  stateButton: {
+    alignSelf: 'center',
+    marginTop: 4,
   },
   grid: {
     flexDirection: 'row',
@@ -568,7 +531,7 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   gridTileDanger: {
-    borderColor: 'rgba(255,107,107,0.32)',
+    borderColor: colors.destructive,
     borderWidth: 1,
   },
   gridImage: {
@@ -583,9 +546,8 @@ const styles = StyleSheet.create({
     padding: 14,
   },
   gridFallbackText: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '600',
     textAlign: 'center',
   },
   tileOverlay: {
@@ -596,7 +558,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
-    backgroundColor: 'rgba(9,9,11,0.72)',
+    backgroundColor: colors.backdropScrim,
     borderColor: colors.glassBorder,
     borderRadius: shape.buttonRadius,
     borderWidth: StyleSheet.hairlineWidth,
@@ -618,12 +580,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.destructive,
   },
   tileLabel: {
+    ...typography.caption2,
     color: colors.textPrimary,
     flex: 1,
-    fontSize: 11,
-    fontWeight: '600',
     letterSpacing: 0.3,
-    textTransform: 'uppercase',
   },
   tileLabelMuted: {
     color: colors.textSecondary,

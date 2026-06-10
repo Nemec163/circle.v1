@@ -15,8 +15,9 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { colors } from '@circle/design-tokens';
+import { colors, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../../src/components/app-button';
 import { AppHeader } from '../../../src/components/app-header';
 import { getBottomNavContentInset } from '../../../src/components/bottom-nav';
 import { Icon } from '../../../src/components/mobile-chrome';
@@ -102,8 +103,13 @@ export default function SettingsScreen() {
           { paddingBottom: getBottomNavContentInset(insets.bottom) },
         ]}
       >
+        <Text style={styles.sectionHeader}>Account</Text>
         <View style={styles.group}>
           <Pressable
+            accessibilityLabel={
+              currentSession?.user ? 'Manage sign-in' : 'Sign in'
+            }
+            accessibilityRole="button"
             onPress={() => router.push('/auth' as Href)}
             style={styles.row}
             testID="settings.claim-session"
@@ -125,6 +131,8 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityLabel="Your uploads"
+            accessibilityRole="button"
             onPress={() => router.push('/profile/uploads')}
             style={styles.row}
             testID="settings.upload-recovery"
@@ -143,6 +151,8 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityLabel="Notifications"
+            accessibilityRole="button"
             onPress={() => router.push('/notifications')}
             style={styles.row}
             testID="settings.notifications"
@@ -157,8 +167,11 @@ export default function SettingsScreen() {
           </Pressable>
         </View>
 
+        <Text style={styles.sectionHeader}>Help</Text>
         <View style={styles.group}>
           <Pressable
+            accessibilityLabel="Support"
+            accessibilityRole="button"
             onPress={() =>
               void Linking.openURL(
                 `mailto:${supportEmail}?subject=Circle%20support`,
@@ -177,6 +190,8 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityLabel="Privacy policy"
+            accessibilityRole="button"
             onPress={() => void Linking.openURL(policyLinks.privacy)}
             style={styles.row}
           >
@@ -190,6 +205,8 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityLabel="Terms of service"
+            accessibilityRole="button"
             onPress={() => void Linking.openURL(policyLinks.terms)}
             style={styles.row}
           >
@@ -203,6 +220,8 @@ export default function SettingsScreen() {
           </Pressable>
 
           <Pressable
+            accessibilityLabel="Community guidelines"
+            accessibilityRole="button"
             onPress={() =>
               void Linking.openURL(policyLinks.communityGuidelines)
             }
@@ -220,35 +239,24 @@ export default function SettingsScreen() {
 
         {currentSession?.user ? (
           <View style={styles.card}>
-            <Pressable
+            <AppButton
               disabled={endSession.isPending || deleteAccount.isPending}
+              label={endSession.isPending ? 'Signing out…' : 'Sign out'}
+              loading={endSession.isPending}
               onPress={() => endSession.mutate()}
-              style={[
-                styles.sessionButton,
-                (endSession.isPending || deleteAccount.isPending) &&
-                  styles.sessionButtonDisabled,
-              ]}
-            >
-              <Text style={styles.sessionButtonText}>
-                {endSession.isPending ? 'Signing out…' : 'Sign out'}
-              </Text>
-            </Pressable>
-            <Pressable
+              surface="solid"
+              variant="secondary"
+            />
+            <AppButton
               disabled={deleteAccount.isPending || endSession.isPending}
+              label={
+                deleteAccount.isPending ? 'Deleting account…' : 'Delete account'
+              }
+              loading={deleteAccount.isPending}
               onPress={confirmDeleteAccount}
-              style={[
-                styles.destructiveButton,
-                (deleteAccount.isPending || endSession.isPending) &&
-                  styles.sessionButtonDisabled,
-              ]}
               testID="settings.delete-account"
-            >
-              <Text style={styles.destructiveButtonText}>
-                {deleteAccount.isPending
-                  ? 'Deleting account…'
-                  : 'Delete account'}
-              </Text>
-            </Pressable>
+              variant="destructive"
+            />
             {endSession.error instanceof Error ? (
               <Text style={styles.errorText}>{endSession.error.message}</Text>
             ) : null}
@@ -260,6 +268,7 @@ export default function SettingsScreen() {
           </View>
         ) : null}
 
+        <Text style={styles.sectionHeader}>About</Text>
         <View style={styles.card}>
           <Text style={styles.label}>Version</Text>
           <Text style={styles.value}>Circle {appVersion}</Text>
@@ -275,48 +284,30 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   content: {
-    gap: 16,
+    gap: 10,
     paddingHorizontal: 20,
     paddingTop: 12,
   },
-  topRow: {
-    alignItems: 'center',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-  },
-  topSpacer: {
-    width: 48,
-  },
-  topTitle: {
-    color: colors.textPrimary,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  backButton: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 36,
-    minWidth: 48,
-    paddingHorizontal: 12,
-  },
-  backButtonText: {
+  sectionHeader: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 14,
-    fontWeight: '500',
+    paddingHorizontal: 4,
+    paddingTop: 8,
   },
   group: {
     backgroundColor: colors.surface1,
-    borderColor: 'rgba(255,255,255,0.08)',
-    borderRadius: 24,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
     borderWidth: StyleSheet.hairlineWidth,
     overflow: 'hidden',
   },
   row: {
     alignItems: 'center',
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: colors.glassBorder,
     borderBottomWidth: StyleSheet.hairlineWidth,
     flexDirection: 'row',
     gap: 12,
+    minHeight: 44,
     paddingHorizontal: 16,
     paddingVertical: 14,
   },
@@ -333,76 +324,36 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   rowLabel: {
+    ...typography.body,
     color: colors.textPrimary,
-    fontSize: 14,
-    fontWeight: '500',
   },
   rowSub: {
+    ...typography.subheadline,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 18,
   },
   card: {
-    borderRadius: 24,
     backgroundColor: colors.surface1,
-    borderColor: 'rgba(255,255,255,0.08)',
+    borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 18,
     gap: 10,
+    padding: 18,
   },
   label: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 12,
-    fontWeight: '500',
     letterSpacing: 0.8,
-    textTransform: 'uppercase',
   },
   value: {
+    ...typography.body,
     color: colors.textPrimary,
-    fontSize: 16,
-    lineHeight: 24,
   },
   metaText: {
+    ...typography.footnote,
     color: colors.textSecondary,
-    fontSize: 13,
-    lineHeight: 20,
   },
   errorText: {
+    ...typography.footnote,
     color: colors.destructive,
-    fontSize: 13,
-    lineHeight: 20,
-  },
-  sessionButton: {
-    alignItems: 'center',
-    backgroundColor: colors.textPrimary,
-    borderRadius: 999,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  sessionButtonDisabled: {
-    opacity: 0.6,
-  },
-  sessionButtonText: {
-    color: colors.background,
-    fontSize: 15,
-    fontWeight: '600',
-  },
-  destructiveButton: {
-    alignItems: 'center',
-    backgroundColor: 'rgba(255,255,255,0.02)',
-    borderColor: colors.destructive,
-    borderRadius: 999,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    minHeight: 48,
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-  },
-  destructiveButtonText: {
-    color: colors.destructive,
-    fontSize: 15,
-    fontWeight: '600',
   },
 });

@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
 import {
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -14,8 +13,9 @@ import {
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
 
-import { colors, shape, typography } from '@circle/design-tokens';
+import { colors, motion, shape, typography } from '@circle/design-tokens';
 
+import { AppButton } from '../../src/components/app-button';
 import { AppHeader } from '../../src/components/app-header';
 import { getBottomNavContentInset } from '../../src/components/bottom-nav';
 import { Icon } from '../../src/components/mobile-chrome';
@@ -66,6 +66,8 @@ export default function SearchScreen() {
           />
           {query ? (
             <Pressable
+              accessibilityLabel="Clear search"
+              accessibilityRole="button"
               onPress={() => setQuery('')}
               style={({ pressed }) => [
                 styles.clearButton,
@@ -73,7 +75,7 @@ export default function SearchScreen() {
               ]}
               testID="search.clear"
             >
-              <Text style={styles.clearButtonText}>x</Text>
+              <Icon color={colors.textSecondary} name="close" size={18} />
             </Pressable>
           ) : null}
         </View>
@@ -91,6 +93,12 @@ export default function SearchScreen() {
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Search unavailable</Text>
             <Text style={styles.messageBody}>Try again in a moment.</Text>
+            <AppButton
+              label="Try again"
+              onPress={() => void uploadsQuery.refetch()}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : null}
 
@@ -107,51 +115,67 @@ export default function SearchScreen() {
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>Find your circles</Text>
             <Text style={styles.messageBody}>Search by caption or status.</Text>
+            <AppButton
+              label="View uploads"
+              onPress={() => router.push('/profile/uploads')}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : null}
 
-        {results.circles.map((circle) => (
-          <Pressable
-            key={`${circle.source}-${circle.id}`}
-            onPress={() => router.push(circle.href)}
-            style={({ pressed }) => [
-              styles.resultRow,
-              pressed && styles.buttonPressed,
-            ]}
-          >
-            <View style={styles.resultThumb}>
-              {circle.imageUrl ? (
-                <Image
-                  source={{ uri: circle.imageUrl }}
-                  style={styles.resultImage}
-                />
-              ) : (
-                <View style={styles.resultFallback}>
-                  <Text style={styles.resultFallbackText}>
-                    {circle.badge.slice(0, 1)}
-                  </Text>
-                </View>
-              )}
+        {results.circles.length > 0 ? (
+          <View style={styles.section}>
+            <Text style={styles.sectionLabel}>Results</Text>
+            <View style={styles.listGroup}>
+              {results.circles.map((circle) => (
+                <Pressable
+                  accessibilityLabel={`${circle.actionLabel} ${circle.title}`}
+                  accessibilityRole="button"
+                  key={`${circle.source}-${circle.id}`}
+                  onPress={() => router.push(circle.href)}
+                  style={({ pressed }) => [
+                    styles.resultRow,
+                    pressed && styles.buttonPressed,
+                  ]}
+                >
+                  <View style={styles.resultIcon}>
+                    <Icon
+                      color={colors.textPrimary}
+                      name={circle.source === 'feed' ? 'video' : 'schedule'}
+                      size={20}
+                    />
+                  </View>
+                  <View style={styles.resultMain}>
+                    <Text style={styles.resultBadge}>{circle.badge}</Text>
+                    <Text numberOfLines={1} style={styles.resultTitle}>
+                      {circle.title}
+                    </Text>
+                    <Text numberOfLines={2} style={styles.resultSubtitle}>
+                      {circle.subtitle}
+                    </Text>
+                  </View>
+                  <Icon
+                    color={colors.textTertiary}
+                    name="chevron_right"
+                    size={18}
+                  />
+                </Pressable>
+              ))}
             </View>
-            <View style={styles.resultMain}>
-              <Text style={styles.resultBadge}>{circle.badge}</Text>
-              <Text numberOfLines={1} style={styles.resultTitle}>
-                {circle.title}
-              </Text>
-              <Text numberOfLines={2} style={styles.resultSubtitle}>
-                {circle.subtitle}
-              </Text>
-            </View>
-            <View style={styles.resultAction}>
-              <Text style={styles.resultActionText}>{circle.actionLabel}</Text>
-            </View>
-          </Pressable>
-        ))}
+          </View>
+        ) : null}
 
         {hasNoMatches ? (
           <View style={styles.messageCard}>
             <Text style={styles.messageTitle}>No matches</Text>
             <Text style={styles.messageBody}>Try a different word.</Text>
+            <AppButton
+              label="Clear search"
+              onPress={() => setQuery('')}
+              style={styles.stateButton}
+              variant="primary"
+            />
           </View>
         ) : null}
       </ScrollView>
@@ -174,7 +198,7 @@ const styles = StyleSheet.create({
     paddingTop: 0,
   },
   searchField: {
-    minHeight: 42,
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
@@ -184,27 +208,18 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 14,
   },
-  searchGlyph: {
-    ...typography.subheadline,
-    color: colors.textSecondary,
-    fontWeight: '700',
-  },
   input: {
-    ...typography.subheadline,
+    ...typography.body,
     flex: 1,
     color: colors.textPrimary,
     paddingVertical: 12,
   },
   clearButton: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: colors.surface2,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  clearButtonText: {
-    ...typography.caption1,
-    color: colors.textPrimary,
-    fontWeight: '600',
+    alignItems: 'center',
+    borderRadius: shape.pillRadius,
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
   },
   content: {
     gap: 18,
@@ -215,28 +230,16 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   sectionLabel: {
-    ...typography.caption1,
+    ...typography.footnote,
     color: colors.textSecondary,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
+    paddingHorizontal: 4,
   },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  chip: {
-    borderRadius: shape.pillRadius,
+  listGroup: {
     backgroundColor: colors.surface1,
     borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-  },
-  chipText: {
-    ...typography.footnote,
-    color: colors.textPrimary,
-    fontWeight: '500',
+    overflow: 'hidden',
   },
   resultRow: {
     flexDirection: 'row',
@@ -244,33 +247,17 @@ const styles = StyleSheet.create({
     gap: 12,
     borderBottomColor: colors.glassBorder,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderRadius: 0,
-    backgroundColor: 'transparent',
+    minHeight: 64,
+    paddingHorizontal: 16,
     paddingVertical: 12,
   },
-  resultThumb: {
+  resultIcon: {
     alignItems: 'center',
-    borderRadius: 22,
-    justifyContent: 'center',
-    overflow: 'hidden',
-    height: 44,
-    width: 44,
     backgroundColor: colors.surface2,
-  },
-  resultImage: {
-    height: '100%',
-    width: '100%',
-  },
-  resultFallback: {
-    flex: 1,
-    alignItems: 'center',
-    backgroundColor: colors.surface3,
+    borderRadius: 18,
+    height: 36,
     justifyContent: 'center',
-  },
-  resultFallbackText: {
-    ...typography.headline,
-    color: colors.textSecondary,
-    fontWeight: '700',
+    width: 36,
   },
   resultMain: {
     flex: 1,
@@ -279,62 +266,39 @@ const styles = StyleSheet.create({
   resultBadge: {
     ...typography.caption2,
     color: colors.textSecondary,
-    fontWeight: '600',
     letterSpacing: 0.8,
-    textTransform: 'uppercase',
-  },
-  stateAction: {
-    alignItems: 'center',
-    backgroundColor: colors.glassChip,
-    borderColor: colors.glassBorder,
-    borderRadius: shape.pillRadius,
-    borderWidth: StyleSheet.hairlineWidth,
-    justifyContent: 'center',
-    minHeight: 32,
-    minWidth: 64,
-    paddingHorizontal: 14,
-  },
-  stateActionText: {
-    ...typography.footnote,
-    color: colors.textPrimary,
-    fontWeight: '600',
   },
   resultTitle: {
-    ...typography.subheadline,
+    ...typography.body,
     color: colors.textPrimary,
-    fontWeight: '600',
   },
   resultSubtitle: {
-    ...typography.footnote,
+    ...typography.subheadline,
     color: colors.textSecondary,
-  },
-  resultAction: {
-    borderRadius: shape.buttonRadius,
-    backgroundColor: 'transparent',
-    paddingHorizontal: 0,
-    paddingVertical: 8,
-  },
-  resultActionText: {
-    ...typography.caption1,
-    color: colors.textPrimary,
-    fontWeight: '600',
   },
   messageCard: {
     gap: 10,
-    backgroundColor: 'transparent',
+    backgroundColor: colors.surface1,
+    borderColor: colors.glassBorder,
+    borderRadius: shape.radiusCard,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 18,
     paddingVertical: 22,
   },
   messageTitle: {
     ...typography.title3,
     color: colors.textPrimary,
-    fontWeight: '600',
   },
   messageBody: {
     ...typography.subheadline,
     color: colors.textSecondary,
   },
+  stateButton: {
+    alignSelf: 'flex-start',
+    marginTop: 2,
+  },
   buttonPressed: {
     opacity: 0.72,
-    transform: [{ scale: 0.98 }],
+    transform: [{ scale: motion.pressScale }],
   },
 });

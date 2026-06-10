@@ -551,10 +551,7 @@ export function FeedCard({
             playToggleOverlay === 'pause' ? 'Video paused' : 'Video playing'
           }
           pointerEvents="none"
-          style={[
-            styles.centerGlyphOverlay,
-            { opacity: playOverlayOpacity },
-          ]}
+          style={[styles.centerGlyphOverlay, { opacity: playOverlayOpacity }]}
         >
           <GlassSurface
             dimUnderlay
@@ -573,10 +570,7 @@ export function FeedCard({
             soundOverlayEnabled,
           )}
           pointerEvents="none"
-          style={[
-            styles.centerGlyphOverlay,
-            { opacity: soundOverlayOpacity },
-          ]}
+          style={[styles.centerGlyphOverlay, { opacity: soundOverlayOpacity }]}
           testID="feed.sound-toggle-overlay"
         >
           <GlassSurface
@@ -595,10 +589,7 @@ export function FeedCard({
       ) : null}
 
       <View
-        style={[
-          styles.soundButtonWrap,
-          { top: Math.max(insets.top, 12) + 12 },
-        ]}
+        style={[styles.soundButtonWrap, { top: Math.max(insets.top, 12) + 12 }]}
       >
         <GlassCircleButton
           accessibilityLabel={getFeedSoundAccessibilityLabel(feedSoundEnabled)}

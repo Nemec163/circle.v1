@@ -4,7 +4,7 @@ import { onlineManager } from '@tanstack/react-query';
 import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, shape, spacing } from '@circle/design-tokens';
+import { colors, shape, spacing, typography } from '@circle/design-tokens';
 
 export function OfflineBanner() {
   const insets = useSafeAreaInsets();
@@ -51,16 +51,14 @@ const styles = StyleSheet.create({
     minHeight: 34,
     paddingHorizontal: 14,
     paddingVertical: 8,
-    shadowColor: '#000',
+    shadowColor: colors.backgroundMedia,
     shadowOffset: { height: 8, width: 0 },
     shadowOpacity: 0.22,
     shadowRadius: 18,
   },
   text: {
+    ...typography.footnote,
     color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600',
-    lineHeight: 18,
     textAlign: 'center',
   },
 });

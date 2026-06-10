@@ -140,11 +140,11 @@ const styles = StyleSheet.create({
     top: 0,
   },
   shimmerEdge: {
-    backgroundColor: 'rgba(255, 255, 255, 0.02)',
+    backgroundColor: colors.surfaceOverlay,
     flex: 1,
   },
   shimmerCenter: {
-    backgroundColor: 'rgba(255, 255, 255, 0.14)',
+    backgroundColor: colors.glassBorderStrong,
     flex: 1.2,
   },
 });
