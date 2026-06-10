@@ -58,6 +58,72 @@ Phase numbering of the auto-moderation rollout (from `docs/auto-moderation-execu
 
 ---
 
+## Re-audit (2026-06-10, second pass) — remaining work plan
+
+Full-repo re-audit (4 parallel area audits + `pnpm validate` + live `pnpm smoke:product-ready`). Quality gates: all green (374 tests, lint, typecheck, format). Live smoke result: `blocked` — `ai_moderation_not_ready`, `mux_upload_provider_not_live`, `openai_api_key_missing`, `mux_credentials_missing`, `mux_webhook_secret_missing`, `moderation_calibration_sample_below_target`; warning `public_launch_inventory_below_target` (30/30 beta, 100+ public target). All previously claimed phase work (A–D, E2–E4, F1–F7, G1–G5, C1–C3, account deletion, legal pages, migration CI gates) was verified in code with no regressions. False alarms ruled out: push permission prompt is once-only (`hasPromptedForPushPermission()` in `apps/mobile/src/lib/push-notifications.ts:189`), `expo-haptics` needs no config plugin (already in the shipped TestFlight build), mobile Sentry DSN lives in the EAS `preview` cloud env (not `eas.json`).
+
+### R1 — Ops unblock (critical path, requires operator; ~0.5 day + propagation)
+- Provision `OPENAI_API_KEY`, `MUX_TOKEN_ID`, `MUX_TOKEN_SECRET`, `MUX_WEBHOOK_SECRET` into the `DEV_VPS_ENV_FILE` secret; configure the Mux webhook to the public `/v1/webhooks/mux` URL; redeploy dev.
+- Verify: `/v1/moderation/readiness` healthy, `uploadProvider=mux`, `pnpm smoke:product-ready` loses the 5 credential blockers.
+- Everything in R4 (calibration) is serialized behind this.
+- 2026-06-10: DONE. Keys promoted from local `.env.local` into `.env.vps.dev` → `DEV_VPS_ENV_FILE` secret (only the 4 keys changed); deploy run `27265605700` green. Live smoke now reports `AI readiness: ready; upload provider: mux`; the only remaining blocker is `moderation_calibration_sample_below_target`. UGC-controls probe passed against the live stack. Upload-shadow probe passed through real Mux direct upload (webhook verified end-to-end); for Mux mode the probe needs `CIRCLE_SMOKE_UPLOAD_FILE` pointing at a real clip — a safe synthetic one can be generated with `ffmpeg -f lavfi -i "testsrc2=size=720x1280:rate=30:duration=2" -f lavfi -i "sine=frequency=440:duration=2" -c:v libx264 -pix_fmt yuv420p -c:a aac output/smoke/safe-clip.mp4`.
+- 2026-06-10 RESOLVED (later same day): the OpenAI project needed BOTH model-access entries (`omni-moderation-latest`, `gpt-4o-mini-transcribe` added to the project's Allowed models) AND account credits (quota errors surfaced once model access propagated; moderations 429s aggressively on a zero-balance account). After topping up, the worker self-healed via the 5-minute bootstrap scan with no redeploy: first live moderation runs completed `green` with `visual_clear`/`transcript_clear`, real per-category OpenAI scores in `visualLabels`, transcript `completed`, uploads correctly held in `shadow` by the calibration gate. Calibration counter moved to 2/100. Note: fresh OpenAI accounts are Tier 1 — concurrent moderation jobs can hit 429 (`OpenAI moderation request failed with 429.`); runs fail closed and bootstrap retries every 5 minutes, so this self-heals at dev volume but is worth remembering if seeding many clips at once.
+- 2026-06-10 follow-up (historical): NEW BLOCKER `openai_project_model_access`. The provisioned key is valid but its OpenAI project (`proj_obasc8qQHnMz7BPKIJHg2HHm`) has a restricted model allowlist (only gpt-5.5, gpt-5.5-pro, gpt-audio, whisper-1, embeddings). `POST /v1/moderations` (model `omni-moderation-latest`) returns 403 and `gpt-4o-mini-transcribe` is `model_not_found`, from both the VPS and a local machine — not an IP/region issue. Live evidence: 3 seeded clips reached `ready + under_review` through real Mux; their moderation runs fail closed with `worker_failed` / "OpenAI moderation request failed with 403." and the worker bootstrap correctly re-enqueues them every 5 minutes. Fix (operator, OpenAI dashboard): in the project's Limits → Model access, allow `omni-moderation-latest` and `gpt-4o-mini-transcribe` (or lift the restriction / use a key from an unrestricted project). No redeploy needed — the worker self-heals on the next 5-minute bootstrap scan, and the 3 pending seed clips will produce the first calibration runs.
+
+### R2 — Admin operational fixes (~1 day)
+- Reports queue: add next-page link (`apps/admin/app/(protected)/reports/page.tsx:90-97` renders "More reports available" text with no control) — blocker for clearing >1 page.
+- Upload detail (`apps/admin/app/(protected)/uploads/[uploadId]/page.tsx`): add the moderation action forms (publish/hide/reject/ban — reuse the queue forms), `error.tsx` + `loading.tsx` for the route, render `ModerationHotkeys`.
+- Reports queue filters (reason/status) + search — major, not blocker.
+- Optional (medium): paginated calibration-runs "view all" page behind the stats card; audit-log timeline view.
+
+### R3 — Mobile polish remainder (~0.5–1 day, OTA-deliverable)
+- Error boundaries around main screen query failures (feed/uploads/notifications) so an API error never renders a dead screen.
+- Upload flow: replace silent disabled state on expired upload target with explicit copy + re-request CTA (`apps/mobile/app/upload/[id].tsx`).
+- Minor a11y: action hints on feed loading/error states, report-reason validation message.
+- Extend Maestro coverage opportunistically (report/hide flow, pull-to-refresh) — not gating.
+
+### R4 — Auto-moderation live evidence + calibration (serialized after R1; ~0.5 day active + 1–2 weeks passive)
+- Run the remaining checklist smokes (`docs/auto-moderation-execution-checklist.md`): admin evidence rendering, unsafe preflight upload gets no Mux target, transcript-disabled stays shadow.
+- Collect 100+ completed moderation runs with real review decisions; watch the admin calibration card (`greenDecisions`, overturn rate).
+- Flip `RUNTIME_MODERATION_AUTO_PUBLISH_GREEN_ENABLED=true` only when the card shows 100+ runs and green overturn <= 5% (the worker fails closed anyway, but flip on evidence, not on the gate).
+
+### R5 — CI hardening (~0.5 day, parallelizable)
+- Add Playwright web e2e to CI (currently manual-only).
+- Gate the dev deploy on `pnpm smoke:product-ready -- --allow-blocked` evidence capture (full gating only after R1 removes credential blockers).
+
+### R6 — Final acceptance (after R1–R4)
+- Manual iPhone QA script (Phase F exit criteria) on a physical device against the live-Mux stack: cold start → onboarding skip → feed → record → preview → publish → push → deep link → report/hide → pull-to-refresh.
+- Apple 1.2 evidence: `pnpm smoke:product-ready -- --exercise-ugc-controls --exercise-upload-shadow` green without `--allow-blocked`.
+- Decision points: seed 70 more clips only if going public (beta is satisfied at 30); F8 stays deferred.
+
+Sequencing: R1 first (operator); R2, R3, R5 in parallel immediately; R4 starts the day R1 lands and runs passively; R6 last. Active engineering ~2–3 days; calendar time dominated by the 1–2 week calibration window.
+
+### R7 — Navigation & UX hardening to Instagram-level (~2–3 days, OTA-deliverable)
+
+Verified root causes of the reported "screens overlap / back button returns to feed" UX (audited 2026-06-10):
+
+- All 11 screens are siblings in ONE flat `<Stack>` (`apps/mobile/app/_layout.tsx:22-54`) with a 180ms cross-`fade` — section switches are stack pushes whose fade-in/fade-out overlap visually. There is no tab navigator at all; the bottom nav is a custom component doing `router.replace`/push.
+- Back buttons are hardcoded destinations, not history: `notifications.tsx:59` → `/`, `profile.tsx:76` → `/`, `settings.tsx:86` → `/profile`, all via `router.replace` — so "back" from a section jumps to the feed regardless of where the user came from.
+- No scroll preservation anywhere (feed loses position on every section switch because the screen unmounts).
+
+R7.1 Tab architecture (the root fix): migrate to expo-router `Tabs` — `app/(tabs)/` with feed, search, notifications, profile as tabs (each its own stack; settings + uploads nest under profile's stack). Record and `upload/[id]` stay modals presented above the tab navigator (Instagram camera model). Adapt the existing bottom-nav component as the custom tab bar (keep badge + a11y labels).
+R7.2 Back semantics: tab roots have NO back button; in-stack screens use `router.back()`; Android hardware back follows the per-tab stack, back on a non-feed tab root switches to feed, back on feed exits.
+R7.3 Transitions: tab switches instant (no animation), in-stack pushes native slide; kill the cross-fade; keep `fade_from_bottom` only for the record/upload modals.
+R7.4 Scroll/state preservation: comes free with Tabs (tab screens stay mounted); verify feed video pause/resume on tab blur/focus still works (`useFocusEffect` in `index.tsx`).
+R7.5 Polish pass after the migration: consistent safe-area handling, headers with titles + chevron on nested screens (settings/uploads), audit every screen for dead-end states.
+Note: the agent-audit claim that `/permissions` is "not registered" is wrong — expo-router auto-registers file routes; no fix needed.
+
+### R8 — Recording/playback defects: upside-down video, no sound (~0.5–1 day + device QA)
+
+Live evidence from the affected upload `3f107156` (Mux asset `Wf02302...`, 2026-06-10 12:31): source file is 720x1280 portrait HEVC **with a mono AAC audio track**; the delivered HLS has audio in every rendition and portrait dimensions with no rotation side-data. Conclusions:
+
+- **No sound is a player bug, not a recording bug**: `feed-card.tsx:622-627` hardcodes `player.muted = true` and the feed has NO unmute control (the only sound toggle lives in the pre-publish draft preview). Audio is present in the stream end-to-end.
+- **Upside-down is a recording orientation bug**: `record.tsx` sets `responsiveOrientationWhenOrientationLocked` on `CameraView` while the app is locked to portrait (`app.config.js:6`) — a known expo-camera iOS failure mode where the physical device orientation (e.g. reclined/face-up holding) stamps wrong orientation into the recording, baked into pixels after Mux's transcode.
+
+R8.1 Feed sound UX (Instagram model): tap video toggles mute with a flash overlay icon; global session-scoped sound state (first unmute keeps sound on across feed items); start muted by default. expo-video only (no new native module) → OTA. Verify on device that unmuted playback works with the iOS silent switch; if not, add `expo-audio` audio-session config (native change → ride the next TestFlight build).
+R8.2 Orientation fix: remove `responsiveOrientationWhenOrientationLocked` from `CameraView` (lock recordings to portrait UI orientation). Device QA: record holding the phone upright, reclined, and lying down; verify feed playback orientation after Mux for each.
+R8.3 Regression guard: extend the upload smoke clip checks or Maestro flow to assert the draft preview orientation matches feed playback (manual QA checklist item until automated).
+
 ## Phase A — Foundations & safety (do first, ~1 day)
 
 A1. Fail-fast config validation
