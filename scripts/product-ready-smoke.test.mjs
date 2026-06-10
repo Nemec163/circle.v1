@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   buildProductReadySmokeReport,
+  exerciseUploadShadow,
   exerciseUgcControls,
   parseProductReadySmokeArgs,
   resolveProductReadySmokeConfig,
@@ -14,10 +15,12 @@ describe('product-ready smoke helpers', () => {
         '--',
         '--allow-blocked',
         '--json',
+        '--exercise-upload-shadow',
         '--exercise-ugc-controls',
       ]),
     ).toEqual({
       allowBlocked: true,
+      exerciseUploadShadow: true,
       exerciseUgcControls: true,
       json: true,
     });
@@ -121,6 +124,252 @@ describe('product-ready smoke helpers', () => {
     expect(report.blockers).toEqual(['ugc_controls_report_submit_failed']);
     expect(report.ugcControls).toMatchObject({
       status: 'failed',
+    });
+  });
+
+  it('blocks when the opt-in upload shadow probe fails', () => {
+    const report = buildProductReadySmokeReport({
+      ...createSnapshot({
+        liveInventoryCount: 120,
+        readinessStatus: 'ready',
+        totalRuns: 120,
+        uploadProvider: 'mux',
+      }),
+      uploadShadow: {
+        blockers: ['upload_shadow_owner_focus_unavailable'],
+        status: 'failed',
+      },
+    });
+
+    expect(report.status).toBe('blocked');
+    expect(report.blockers).toEqual(['upload_shadow_owner_focus_unavailable']);
+    expect(report.uploadShadow).toMatchObject({
+      status: 'failed',
+    });
+  });
+
+  it('exercises the self-visible upload shadow flow with cleanup', async () => {
+    const calls = [];
+    let sessionIndex = 0;
+    const uploadId = '55555555-5555-4555-8555-555555555555';
+    const videoAssetId = '66666666-6666-4666-8666-666666666666';
+
+    const result = await exerciseUploadShadow(
+      async (url, options = {}) => {
+        const authorization = options.headers?.Authorization ?? null;
+
+        calls.push({
+          body: options.body,
+          headers: options.headers ?? {},
+          method: options.method ?? 'GET',
+          url: String(url),
+        });
+
+        if (url.endsWith('/v1/session')) {
+          sessionIndex += 1;
+
+          return jsonResponse(201, {
+            session: {
+              createdAt: new Date(0).toISOString(),
+              expiresAt: null,
+              id:
+                sessionIndex === 1
+                  ? '11111111-1111-4111-8111-111111111111'
+                  : '22222222-2222-4222-8222-222222222222',
+              user: null,
+            },
+            token: sessionIndex === 1 ? 'a'.repeat(64) : 'b'.repeat(64),
+          });
+        }
+
+        if (url.endsWith('/v1/uploads') && options.method === 'POST') {
+          return jsonResponse(201, {
+            expiresAt: new Date(60_000).toISOString(),
+            maxDurationSeconds: 20,
+            status: 'waiting_for_upload',
+            uploadId,
+            uploadUrl: `https://api.example.test/v1/uploads/${uploadId}/stub-upload`,
+          });
+        }
+
+        if (url.endsWith(`/v1/uploads/${uploadId}/stub-upload`)) {
+          return jsonResponse(200, {
+            accepted: true,
+          });
+        }
+
+        if (url.endsWith(`/v1/uploads/${uploadId}/client-complete`)) {
+          return jsonResponse(200, {
+            failureCode: null,
+            failureMessage: null,
+            moderationStatus: 'under_review',
+            playbackUrl: null,
+            posterUrl: null,
+            status: 'processing',
+            updatedAt: new Date(0).toISOString(),
+            uploadId,
+          });
+        }
+
+        if (url.endsWith(`/v1/uploads/${uploadId}`)) {
+          return jsonResponse(200, {
+            failureCode: null,
+            failureMessage: null,
+            moderationStatus: 'under_review',
+            playbackUrl: 'https://stream.example.test/video.m3u8',
+            posterUrl: null,
+            status: 'ready',
+            updatedAt: new Date(0).toISOString(),
+            uploadId,
+          });
+        }
+
+        if (
+          url.endsWith('/v1/uploads') &&
+          authorization === `Bearer ${'a'.repeat(64)}`
+        ) {
+          return jsonResponse(200, {
+            items: [
+              {
+                failureCode: null,
+                failureMessage: null,
+                moderationStatus: 'under_review',
+                playbackUrl: 'https://stream.example.test/video.m3u8',
+                posterUrl: null,
+                status: 'ready',
+                updatedAt: new Date(0).toISOString(),
+                uploadId,
+              },
+            ],
+          });
+        }
+
+        if (
+          url ===
+            `https://api.example.test/v1/feed?focusUploadId=${uploadId}` &&
+          authorization === `Bearer ${'a'.repeat(64)}`
+        ) {
+          return jsonResponse(200, {
+            emptyReason: null,
+            items: [
+              {
+                caption: null,
+                creator: {
+                  displayName: 'You',
+                  id: '11111111-1111-4111-8111-111111111111',
+                },
+                durationSeconds: 1,
+                id: videoAssetId,
+                playbackId: 'playback-id',
+                playbackUrl: 'https://stream.example.test/video.m3u8',
+                posterUrl: null,
+                publishedAt: new Date(0).toISOString(),
+                viewerContext: {
+                  moderationStatus: 'under_review',
+                  relation: 'own_upload',
+                  uploadId,
+                },
+              },
+            ],
+          });
+        }
+
+        if (
+          url === 'https://api.example.test/v1/feed' &&
+          authorization === `Bearer ${'b'.repeat(64)}`
+        ) {
+          return jsonResponse(200, {
+            emptyReason: 'inventory_empty',
+            items: [],
+          });
+        }
+
+        if (
+          url ===
+            `https://api.example.test/v1/feed?focusUploadId=${uploadId}` &&
+          authorization === `Bearer ${'b'.repeat(64)}`
+        ) {
+          return jsonResponse(200, {
+            emptyReason: 'inventory_empty',
+            items: [],
+          });
+        }
+
+        if (url.endsWith(`/v1/moderation/uploads/${uploadId}/action`)) {
+          return jsonResponse(200, {
+            moderationStatus: 'rejected',
+            uploadId,
+          });
+        }
+
+        return jsonResponse(404, {
+          error: 'not found',
+        });
+      },
+      {
+        apiBaseUrl: 'https://api.example.test',
+        adminActor: 'ops@circle.test',
+        adminSecret: 'admin-secret',
+        uploadShadowPollMs: 1,
+        uploadShadowWaitMs: 10,
+        uploadSmokeClipPath: null,
+      },
+      {
+        body: {
+          uploadProvider: 'stub',
+        },
+        status: 200,
+      },
+    );
+
+    expect(result).toEqual({
+      cleanupRejected: true,
+      ownerFocusedFeedSelfVisible: true,
+      ownerUploadListVisible: true,
+      readyStatus: 'ready',
+      strangerFeedAbsent: true,
+      strangerFocusedFeedAbsent: true,
+      uploadId,
+      uploadModerationStatus: 'under_review',
+      status: 'passed',
+    });
+    expect(calls.map((call) => `${call.method} ${call.url}`)).toEqual([
+      'POST https://api.example.test/v1/session',
+      'POST https://api.example.test/v1/session',
+      'POST https://api.example.test/v1/uploads',
+      `PUT https://api.example.test/v1/uploads/${uploadId}/stub-upload`,
+      `POST https://api.example.test/v1/uploads/${uploadId}/client-complete`,
+      `GET https://api.example.test/v1/uploads/${uploadId}`,
+      'GET https://api.example.test/v1/uploads',
+      `GET https://api.example.test/v1/feed?focusUploadId=${uploadId}`,
+      'GET https://api.example.test/v1/feed',
+      `GET https://api.example.test/v1/feed?focusUploadId=${uploadId}`,
+      `POST https://api.example.test/v1/moderation/uploads/${uploadId}/action`,
+    ]);
+    expect(calls[2].headers).toMatchObject({
+      Authorization: `Bearer ${'a'.repeat(64)}`,
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(calls[2].body)).toMatchObject({
+      preflight: {
+        frames: [
+          {
+            mimeType: 'image/png',
+          },
+        ],
+      },
+    });
+    expect(calls[3].headers).toMatchObject({
+      Authorization: `Bearer ${'a'.repeat(64)}`,
+      'Content-Type': 'video/mp4',
+    });
+    expect(calls[10].headers).toMatchObject({
+      'Content-Type': 'application/json',
+      'x-circle-admin-actor': 'ops@circle.test',
+      'x-circle-admin-secret': 'admin-secret',
+    });
+    expect(JSON.parse(calls[10].body)).toEqual({
+      action: 'reject',
     });
   });
 

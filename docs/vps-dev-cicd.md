@@ -112,3 +112,15 @@ pnpm smoke:product-ready
 
 Use `pnpm smoke:product-ready -- --allow-blocked` only when you are intentionally
 capturing evidence from a known-blocked shared dev stack.
+
+Before a TestFlight QA handoff, also run the mutating acceptance probes against
+the deployed dev stack:
+
+```bash
+pnpm smoke:product-ready -- --allow-blocked --exercise-ugc-controls
+pnpm smoke:product-ready -- --allow-blocked --exercise-upload-shadow
+```
+
+`--exercise-upload-shadow` uses the stub upload provider unless
+`CIRCLE_SMOKE_UPLOAD_FILE` points at a real safe clip for a Mux direct-upload
+environment.

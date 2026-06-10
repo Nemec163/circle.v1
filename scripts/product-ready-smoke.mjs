@@ -8,6 +8,10 @@ import { ROOT_DIR, parseEnvFile } from './local-dev.mjs';
 const ENV_FILE_NAME = '.env.vps.dev';
 const DEFAULT_API_BASE_URL = 'https://api.circle.nemec.app';
 const DEFAULT_ADMIN_BASE_URL = 'https://circle.nemec.app';
+const DEFAULT_UPLOAD_SHADOW_POLL_MS = 2_000;
+const DEFAULT_UPLOAD_SHADOW_WAIT_MS = 120_000;
+const SMOKE_PREFLIGHT_IMAGE_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p9sAAAAASUVORK5CYII=';
 export const privateBetaSeedInventoryMinimum = 30;
 export const publicLaunchInventoryTarget = 100;
 export const moderationCalibrationRunTarget = 100;
@@ -15,6 +19,7 @@ export const moderationCalibrationRunTarget = 100;
 export function parseProductReadySmokeArgs(argv) {
   const args = {
     allowBlocked: false,
+    exerciseUploadShadow: false,
     exerciseUgcControls: false,
     json: false,
   };
@@ -38,6 +43,11 @@ export function parseProductReadySmokeArgs(argv) {
 
     if (arg === '--json') {
       args.json = true;
+      continue;
+    }
+
+    if (arg === '--exercise-upload-shadow') {
+      args.exerciseUploadShadow = true;
       continue;
     }
 
@@ -77,6 +87,19 @@ export function resolveProductReadySmokeConfig({
     mergedEnv.CIRCLE_ADMIN_SECRET ?? mergedEnv.ADMIN_SESSION_SECRET ?? '';
   const adminActor =
     mergedEnv.CIRCLE_ADMIN_ACTOR ?? 'product-ready-smoke@circle.local';
+  const uploadSmokeClipPath =
+    typeof mergedEnv.CIRCLE_SMOKE_UPLOAD_FILE === 'string' &&
+    mergedEnv.CIRCLE_SMOKE_UPLOAD_FILE.trim().length > 0
+      ? path.resolve(ROOT_DIR, mergedEnv.CIRCLE_SMOKE_UPLOAD_FILE.trim())
+      : null;
+  const uploadShadowPollMs = readPositiveIntegerEnv(
+    mergedEnv.CIRCLE_SMOKE_UPLOAD_POLL_MS,
+    DEFAULT_UPLOAD_SHADOW_POLL_MS,
+  );
+  const uploadShadowWaitMs = readPositiveIntegerEnv(
+    mergedEnv.CIRCLE_SMOKE_UPLOAD_WAIT_MS,
+    DEFAULT_UPLOAD_SHADOW_WAIT_MS,
+  );
 
   const missing = [];
 
@@ -104,8 +127,12 @@ export function resolveProductReadySmokeConfig({
     adminSecret,
     allowBlocked: args.allowBlocked,
     apiBaseUrl,
+    exerciseUploadShadow: args.exerciseUploadShadow,
     exerciseUgcControls: args.exerciseUgcControls,
     json: args.json,
+    uploadShadowPollMs,
+    uploadShadowWaitMs,
+    uploadSmokeClipPath,
   };
 }
 
@@ -169,6 +196,14 @@ export async function fetchProductReadySnapshot(fetchImpl, config) {
     );
   }
 
+  if (config.exerciseUploadShadow) {
+    snapshot.uploadShadow = await exerciseUploadShadow(
+      fetchImpl,
+      config,
+      readiness,
+    );
+  }
+
   return snapshot;
 }
 
@@ -217,6 +252,7 @@ export function buildProductReadySmokeReport(snapshot) {
   );
   const calibrationRuns = readNonNegativeNumber(stats?.totalRuns);
   const ugcControls = snapshot.ugcControls ?? null;
+  const uploadShadow = snapshot.uploadShadow ?? null;
 
   if (readiness) {
     if (readiness.status !== 'ready') {
@@ -263,6 +299,10 @@ export function buildProductReadySmokeReport(snapshot) {
     blockers.push(...ugcControls.blockers);
   }
 
+  if (uploadShadow?.status === 'failed') {
+    blockers.push(...uploadShadow.blockers);
+  }
+
   const uniqueBlockers = [...new Set(blockers)];
   const uniqueWarnings = [...new Set(warnings)];
 
@@ -306,6 +346,21 @@ export function buildProductReadySmokeReport(snapshot) {
           status: ugcControls.status,
         }
       : null,
+    uploadShadow: uploadShadow
+      ? {
+          cleanupRejected: uploadShadow.cleanupRejected ?? null,
+          ownerFocusedFeedSelfVisible:
+            uploadShadow.ownerFocusedFeedSelfVisible ?? null,
+          ownerUploadListVisible: uploadShadow.ownerUploadListVisible ?? null,
+          readyStatus: uploadShadow.readyStatus ?? null,
+          strangerFeedAbsent: uploadShadow.strangerFeedAbsent ?? null,
+          strangerFocusedFeedAbsent:
+            uploadShadow.strangerFocusedFeedAbsent ?? null,
+          uploadId: uploadShadow.uploadId ?? null,
+          uploadModerationStatus: uploadShadow.uploadModerationStatus ?? null,
+          status: uploadShadow.status,
+        }
+      : null,
     warnings: uniqueWarnings,
   };
 }
@@ -337,6 +392,10 @@ function printProductReadySmokeReport(report, config) {
 
   if (report.ugcControls) {
     console.log(`UGC controls: ${report.ugcControls.status}.`);
+  }
+
+  if (report.uploadShadow) {
+    console.log(`Upload shadow flow: ${report.uploadShadow.status}.`);
   }
 
   if (report.blockers.length > 0) {
@@ -580,6 +639,334 @@ export async function exerciseUgcControls(
   };
 }
 
+export async function exerciseUploadShadow(fetchImpl, config, readinessResult) {
+  if (
+    statusOk(readinessResult) &&
+    readinessResult.body?.uploadProvider === 'mux' &&
+    !config.uploadSmokeClipPath
+  ) {
+    return failedUploadShadow([
+      'upload_shadow_fixture_required_for_mux_direct_upload',
+    ]);
+  }
+
+  const [ownerSession, strangerSession] = await Promise.all([
+    createSmokeSession(fetchImpl, config),
+    createSmokeSession(fetchImpl, config),
+  ]);
+
+  if (!ownerSession.token || !strangerSession.token) {
+    return failedUploadShadow(['upload_shadow_session_create_failed']);
+  }
+
+  const ownerHeaders = bearerHeaders(ownerSession.token);
+  const strangerHeaders = bearerHeaders(strangerSession.token);
+  const uploadIntent = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/uploads`,
+    {
+      body: JSON.stringify(buildSmokeUploadCreateRequest()),
+      headers: {
+        ...ownerHeaders,
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    },
+  );
+  const uploadId = uploadIntent.body?.uploadId;
+  const uploadUrl = uploadIntent.body?.uploadUrl;
+
+  if (
+    !statusOk(uploadIntent) ||
+    typeof uploadId !== 'string' ||
+    typeof uploadUrl !== 'string'
+  ) {
+    return failedUploadShadow(['upload_shadow_create_failed']);
+  }
+
+  const uploadBody = await readSmokeUploadBody(config);
+  const putHeaders = buildDirectUploadHeaders({
+    apiBaseUrl: config.apiBaseUrl,
+    sessionToken: ownerSession.token,
+    uploadUrl,
+  });
+  const upload = await request(fetchImpl, uploadUrl, {
+    body: uploadBody,
+    headers: putHeaders,
+    method: 'PUT',
+  });
+
+  if (!statusOk(upload)) {
+    return failedUploadShadow(['upload_shadow_direct_upload_failed'], {
+      uploadId,
+    });
+  }
+
+  const clientComplete = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/uploads/${encodeURIComponent(uploadId)}/client-complete`,
+    {
+      headers: ownerHeaders,
+      method: 'POST',
+    },
+  );
+
+  if (!statusOk(clientComplete)) {
+    return failedUploadShadow(['upload_shadow_client_complete_failed'], {
+      uploadId,
+    });
+  }
+
+  const ready = await waitForSmokeUploadReady({
+    config,
+    fetchImpl,
+    headers: ownerHeaders,
+    uploadId,
+  });
+
+  if (ready.status === 'failed') {
+    return failedUploadShadow(ready.blockers, {
+      readyStatus: ready.readyStatus,
+      uploadId,
+      uploadModerationStatus: ready.uploadModerationStatus,
+    });
+  }
+
+  const ownerUploads = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/uploads`,
+    {
+      headers: ownerHeaders,
+    },
+  );
+  const ownerUploadListVisible =
+    statusOk(ownerUploads) &&
+    containsUpload(ownerUploads.body?.items, uploadId);
+
+  if (!ownerUploadListVisible) {
+    return failedUploadShadow(['upload_shadow_missing_from_owner_uploads'], {
+      readyStatus: ready.readyStatus,
+      uploadId,
+      uploadModerationStatus: ready.uploadModerationStatus,
+    });
+  }
+
+  const ownerFocusedFeed = await request(
+    fetchImpl,
+    urlWithQuery(`${config.apiBaseUrl}/v1/feed`, {
+      focusUploadId: uploadId,
+    }),
+    {
+      headers: ownerHeaders,
+    },
+  );
+  const ownerFocusedItem = findFocusedUploadItem(
+    ownerFocusedFeed.body?.items,
+    uploadId,
+  );
+  const ownerFocusedFeedSelfVisible =
+    statusOk(ownerFocusedFeed) &&
+    ownerFocusedItem?.viewerContext?.relation === 'own_upload';
+  const videoAssetId = ownerFocusedItem?.id ?? null;
+
+  if (!ownerFocusedFeedSelfVisible || !videoAssetId) {
+    return failedUploadShadow(['upload_shadow_owner_focus_unavailable'], {
+      ownerFocusedFeedSelfVisible,
+      ownerUploadListVisible,
+      readyStatus: ready.readyStatus,
+      uploadId,
+      uploadModerationStatus: ready.uploadModerationStatus,
+    });
+  }
+
+  const [strangerFeed, strangerFocusedFeed] = await Promise.all([
+    request(fetchImpl, `${config.apiBaseUrl}/v1/feed`, {
+      headers: strangerHeaders,
+    }),
+    request(
+      fetchImpl,
+      urlWithQuery(`${config.apiBaseUrl}/v1/feed`, {
+        focusUploadId: uploadId,
+      }),
+      {
+        headers: strangerHeaders,
+      },
+    ),
+  ]);
+
+  const strangerFeedAbsent =
+    statusOk(strangerFeed) &&
+    !containsFeedItem(strangerFeed.body?.items, videoAssetId);
+  const strangerFocusedFeedAbsent =
+    statusOk(strangerFocusedFeed) &&
+    !containsFeedItem(strangerFocusedFeed.body?.items, videoAssetId);
+
+  if (!strangerFeedAbsent || !strangerFocusedFeedAbsent) {
+    return failedUploadShadow(['upload_shadow_visible_to_other_session'], {
+      ownerFocusedFeedSelfVisible,
+      ownerUploadListVisible,
+      readyStatus: ready.readyStatus,
+      strangerFeedAbsent,
+      strangerFocusedFeedAbsent,
+      uploadId,
+      uploadModerationStatus: ready.uploadModerationStatus,
+    });
+  }
+
+  const cleanup = await request(
+    fetchImpl,
+    `${config.apiBaseUrl}/v1/moderation/uploads/${encodeURIComponent(uploadId)}/action`,
+    {
+      body: JSON.stringify({
+        action: 'reject',
+      }),
+      headers: {
+        ...adminHeaders(config),
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    },
+  );
+  const cleanupRejected =
+    statusOk(cleanup) && cleanup.body?.moderationStatus === 'rejected';
+
+  if (!cleanupRejected) {
+    return failedUploadShadow(['upload_shadow_cleanup_reject_failed'], {
+      cleanupRejected,
+      ownerFocusedFeedSelfVisible,
+      ownerUploadListVisible,
+      readyStatus: ready.readyStatus,
+      strangerFeedAbsent,
+      strangerFocusedFeedAbsent,
+      uploadId,
+      uploadModerationStatus: ready.uploadModerationStatus,
+    });
+  }
+
+  return {
+    cleanupRejected,
+    ownerFocusedFeedSelfVisible,
+    ownerUploadListVisible,
+    readyStatus: ready.readyStatus,
+    strangerFeedAbsent,
+    strangerFocusedFeedAbsent,
+    uploadId,
+    uploadModerationStatus: ready.uploadModerationStatus,
+    status: 'passed',
+  };
+}
+
+function failedUploadShadow(blockers, extras = {}) {
+  return {
+    ...extras,
+    blockers,
+    status: 'failed',
+  };
+}
+
+async function createSmokeSession(fetchImpl, config) {
+  const session = await request(fetchImpl, `${config.apiBaseUrl}/v1/session`, {
+    method: 'POST',
+  });
+
+  return {
+    id: session.body?.session?.id ?? null,
+    token:
+      statusOk(session) && typeof session.body?.token === 'string'
+        ? session.body.token
+        : null,
+  };
+}
+
+function buildSmokeUploadCreateRequest() {
+  return {
+    preflight: {
+      durationSeconds: 2,
+      frames: [
+        {
+          imageBase64: SMOKE_PREFLIGHT_IMAGE_BASE64,
+          mimeType: 'image/png',
+          requestedTimeSeconds: 0,
+        },
+      ],
+    },
+  };
+}
+
+async function readSmokeUploadBody(config) {
+  if (config.uploadSmokeClipPath) {
+    return readFile(config.uploadSmokeClipPath);
+  }
+
+  return Buffer.from('product-ready-smoke-video');
+}
+
+function buildDirectUploadHeaders({ apiBaseUrl, sessionToken, uploadUrl }) {
+  return {
+    'Content-Type': 'video/mp4',
+    ...(isSameOrigin(uploadUrl, apiBaseUrl)
+      ? { Authorization: `Bearer ${sessionToken}` }
+      : {}),
+  };
+}
+
+async function waitForSmokeUploadReady({
+  config,
+  fetchImpl,
+  headers,
+  uploadId,
+}) {
+  const deadline = Date.now() + config.uploadShadowWaitMs;
+  let lastStatus = null;
+
+  while (Date.now() <= deadline) {
+    const upload = await request(
+      fetchImpl,
+      `${config.apiBaseUrl}/v1/uploads/${encodeURIComponent(uploadId)}`,
+      {
+        headers,
+      },
+    );
+
+    if (!statusOk(upload)) {
+      return {
+        blockers: ['upload_shadow_status_unavailable'],
+        readyStatus: null,
+        status: 'failed',
+        uploadModerationStatus: null,
+      };
+    }
+
+    lastStatus = upload.body;
+
+    if (upload.body?.status === 'ready') {
+      return {
+        readyStatus: upload.body.status,
+        status: 'passed',
+        uploadModerationStatus: upload.body.moderationStatus ?? null,
+      };
+    }
+
+    if (upload.body?.status === 'failed') {
+      return {
+        blockers: ['upload_shadow_upload_failed'],
+        readyStatus: upload.body.status,
+        status: 'failed',
+        uploadModerationStatus: upload.body.moderationStatus ?? null,
+      };
+    }
+
+    await sleep(config.uploadShadowPollMs);
+  }
+
+  return {
+    blockers: ['upload_shadow_ready_timeout'],
+    readyStatus: lastStatus?.status ?? null,
+    status: 'failed',
+    uploadModerationStatus: lastStatus?.moderationStatus ?? null,
+  };
+}
+
 function failedUgcControls(blockers, extras = {}) {
   return {
     ...extras,
@@ -598,6 +985,24 @@ function containsReport(items, reportId) {
   return Array.isArray(items)
     ? items.some((item) => item?.id === reportId)
     : false;
+}
+
+function containsUpload(items, uploadId) {
+  return Array.isArray(items)
+    ? items.some((item) => item?.uploadId === uploadId)
+    : false;
+}
+
+function containsFeedItem(items, videoAssetId) {
+  return Array.isArray(items)
+    ? items.some((item) => item?.id === videoAssetId)
+    : false;
+}
+
+function findFocusedUploadItem(items, uploadId) {
+  return Array.isArray(items)
+    ? (items.find((item) => item?.viewerContext?.uploadId === uploadId) ?? null)
+    : null;
 }
 
 function parseBody(text) {
@@ -633,10 +1038,48 @@ function adminHeaders(config) {
   };
 }
 
+function bearerHeaders(token) {
+  return {
+    Authorization: `Bearer ${token}`,
+  };
+}
+
+function urlWithQuery(url, params) {
+  const nextUrl = new URL(url);
+
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== null && value !== undefined) {
+      nextUrl.searchParams.set(key, String(value));
+    }
+  }
+
+  return String(nextUrl);
+}
+
+function isSameOrigin(left, right) {
+  try {
+    return new URL(left).origin === new URL(right).origin;
+  } catch {
+    return false;
+  }
+}
+
 function normalizeBaseUrl(value) {
   return typeof value === 'string' && value.trim().length > 0
     ? value.trim().replace(/\/$/, '')
     : null;
+}
+
+function readPositiveIntegerEnv(value, fallback) {
+  const number = Number(value);
+
+  return Number.isInteger(number) && number > 0 ? number : fallback;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 async function loadLocalVpsEnv() {
@@ -655,10 +1098,14 @@ async function loadLocalVpsEnv() {
 
 function printHelp() {
   console.log(`Usage:
-  pnpm smoke:product-ready [-- --allow-blocked] [-- --json] [-- --exercise-ugc-controls]
+  pnpm smoke:product-ready [-- --allow-blocked] [-- --json] [-- --exercise-ugc-controls] [-- --exercise-upload-shadow]
 
 Options:
   --allow-blocked  Print the report and exit 0 even when product-ready gates are blocked.
+  --exercise-upload-shadow
+                   Create a smoke upload, verify owner self-visible shadow
+                   feed behavior, verify another session cannot see it, then
+                   reject the smoke upload through admin moderation.
   --exercise-ugc-controls
                    Create a smoke session, submit one report, hide that creator,
                    and verify the creator disappears for that viewer.
@@ -669,6 +1116,9 @@ Environment:
   CIRCLE_ADMIN_BASE_URL or VPS_PUBLIC_ADMIN_BASE_URL
   CIRCLE_ADMIN_SECRET or ADMIN_SESSION_SECRET
   CIRCLE_ADMIN_ACTOR optional
+  CIRCLE_SMOKE_UPLOAD_FILE optional real clip path for Mux direct upload checks
+  CIRCLE_SMOKE_UPLOAD_POLL_MS optional
+  CIRCLE_SMOKE_UPLOAD_WAIT_MS optional
 `);
 }
 

@@ -2,7 +2,7 @@
 
 Date: 2026-04-09
 
-Status update: 2026-06-10 — shared dev currently has `1` live playable upload, below the `30` clip minimum. Do not expand external TestFlight testing until the admin product-ready QA gate clears `seed_inventory_below_private_beta_minimum`.
+Status update: 2026-06-10 — shared dev currently has `30` live playable uploads, meeting the private-beta minimum. Do not treat this as public-launch ready until the healthier `100+` playable clip target is reached and `pnpm smoke:product-ready` clears the remaining AI/Mux/calibration gates.
 
 ## Ownership
 - Owner: founding team / internal testers before any external invite.
