@@ -96,12 +96,12 @@ export default function HomeScreen() {
       <FeedStateScreen
         action={
           shellState === 'auth-required' ? (
-            <Pressable
+            <StateActionButton
+              accessibilityLabel="Sign in"
+              icon="person"
+              label="Sign in"
               onPress={() => router.replace('/auth')}
-              style={styles.retryButton}
-            >
-              <Text style={styles.retryText}>Sign in</Text>
-            </Pressable>
+            />
           ) : null
         }
         body={
@@ -129,17 +129,12 @@ export default function HomeScreen() {
     return (
       <FeedStateScreen
         action={
-          <Pressable
+          <StateActionButton
             accessibilityLabel="Record a circle"
-            accessibilityRole="button"
+            icon="video"
+            label="Record a circle"
             onPress={() => router.push('/record')}
-            style={({ pressed }) => [
-              styles.statePrimaryButton,
-              pressed && styles.statePrimaryButtonPressed,
-            ]}
-          >
-            <Text style={styles.statePrimaryButtonText}>Record a circle</Text>
-          </Pressable>
+          />
         }
         body={<EmptyFeedVisual />}
         subtitle="Record your first 10-second circle. It shows up here after review."
@@ -152,18 +147,19 @@ export default function HomeScreen() {
     return (
       <FeedStateScreen
         action={
-          <Pressable onPress={() => void refresh()} style={styles.retryButton}>
-            <Text style={styles.retryText}>Retry</Text>
-          </Pressable>
+          <StateActionButton
+            accessibilityLabel="Retry loading feed"
+            icon="refresh"
+            label="Try again"
+            onPress={() => void refresh()}
+          />
         }
-        body={
-          <CircleMediaFrame size={300}>
-            <View style={styles.emptyCircle}>
-              <Icon name="more" size={34} />
-            </View>
-          </CircleMediaFrame>
+        body={<FeedErrorVisual />}
+        subtitle={
+          errorMessage ??
+          'Check your connection, then try again. Your uploads stay available from the uploads tab.'
         }
-        title={errorMessage ?? "Couldn't load the feed."}
+        title="Feed could not refresh"
       />
     );
   }
@@ -299,6 +295,47 @@ function EmptyFeedVisual() {
   );
 }
 
+function FeedErrorVisual() {
+  return (
+    <View style={styles.emptyVisual}>
+      <View style={[styles.emptyVisualOuter, styles.errorVisualOuter]} />
+      <View style={[styles.emptyVisualMiddle, styles.errorVisualMiddle]} />
+      <View style={[styles.emptyVisualInner, styles.errorVisualInner]}>
+        <Icon color={colors.textSecondary} name="refresh" size={38} />
+      </View>
+    </View>
+  );
+}
+
+function StateActionButton({
+  accessibilityLabel,
+  icon,
+  label,
+  onPress,
+}: {
+  accessibilityLabel: string;
+  icon?: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.statePrimaryButton,
+        pressed && styles.statePrimaryButtonPressed,
+      ]}
+    >
+      <View style={styles.statePrimaryButtonContent}>
+        {icon ? <Icon color={colors.background} name={icon} size={18} /> : null}
+        <Text style={styles.statePrimaryButtonText}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
 function FeedStateScreen({
   action,
   body,
@@ -376,16 +413,6 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: 'center',
   },
-  retryButton: {
-    backgroundColor: colors.textPrimary,
-    borderRadius: shape.buttonRadius,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-  },
-  retryText: {
-    color: colors.background,
-    fontWeight: '600',
-  },
   statePrimaryButton: {
     alignItems: 'center',
     backgroundColor: colors.textPrimary,
@@ -395,6 +422,12 @@ const styles = StyleSheet.create({
     minWidth: 220,
     paddingHorizontal: 24,
     paddingVertical: 12,
+  },
+  statePrimaryButtonContent: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    justifyContent: 'center',
   },
   statePrimaryButtonPressed: {
     opacity: 0.72,
@@ -486,6 +519,17 @@ const styles = StyleSheet.create({
     height: 112,
     justifyContent: 'center',
     width: 112,
+  },
+  errorVisualOuter: {
+    opacity: 0.18,
+  },
+  errorVisualMiddle: {
+    borderStyle: 'solid',
+    opacity: 0.38,
+  },
+  errorVisualInner: {
+    backgroundColor: colors.surfaceOverlay,
+    borderStyle: 'solid',
   },
   bannerWrap: {
     position: 'absolute',

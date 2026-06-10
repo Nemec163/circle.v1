@@ -86,6 +86,7 @@ const iconNames: Record<string, ComponentProps<typeof Feather>['name']> = {
   photo_library: 'image',
   profile: 'user',
   public: 'globe',
+  refresh: 'refresh-cw',
   schedule: 'clock',
   search: 'search',
   settings: 'settings',

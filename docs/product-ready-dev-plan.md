@@ -159,6 +159,7 @@ F7. Stretch polish: buffering spinner in `feed-card.tsx` PlayableVideo, skeleton
 - 2026-06-10: skeleton loaders implemented for notifications and uploads using a shared mobile skeleton primitive, replacing text-only loading cards and keeping list layouts stable while data loads.
 - 2026-06-10: feed loading now uses the same shared mobile skeleton primitive and mirrors the real feed card layout instead of showing a text-only loading state.
 - 2026-06-10: reaction feedback badge now uses a native-driver spring animation on feed swipe/action commits, giving visible tactile confirmation without changing feed layout.
+- 2026-06-10: feed playback buffering now has an in-frame spinner overlay (`feed.video-buffering`) driven by player status, and the feed empty/error screens now use consistent circle visuals, primary recovery actions, and clearer copy instead of text-only fallback states.
 F8. Explicitly deferred (decision): preset filters (warm/mono/vivid) and caption editing from the prototype — real scope (video processing pipeline / metadata model). Cut from this milestone; revisit after beta feedback. Update `docs/design` notes accordingly so the prototype stops being a silent contract.
 
 Exit criteria: e2e Maestro flows (`e2e/maestro/feed-smoke.yaml`, `record-surface.yaml`) pass; manual QA script on a physical iPhone covers: cold start → onboarding skip → feed scroll/swipe → record → preview → publish → push received → notification deep link → report a video → pull-to-refresh — all without dead ends.
