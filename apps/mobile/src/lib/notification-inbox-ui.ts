@@ -19,6 +19,7 @@ export type NotificationInboxSummary = {
 };
 
 const GROUP_ORDER: NotificationGroupLabel[] = ['Today', 'Yesterday', 'Earlier'];
+const MAX_BADGE_COUNT = 9;
 
 export function buildNotificationInboxGroups(
   items: Notification[],
@@ -102,10 +103,47 @@ export function getNotificationInboxSummary(
   };
 }
 
+export function formatNotificationBadgeCount(
+  unreadCount: number | null | undefined,
+) {
+  const normalizedCount = normalizeUnreadCount(unreadCount);
+
+  if (normalizedCount <= 0) {
+    return null;
+  }
+
+  if (normalizedCount > MAX_BADGE_COUNT) {
+    return `${MAX_BADGE_COUNT}+`;
+  }
+
+  return String(normalizedCount);
+}
+
+export function buildNotificationTabAccessibilityLabel(
+  label: string,
+  unreadCount: number | null | undefined,
+) {
+  const normalizedCount = normalizeUnreadCount(unreadCount);
+
+  if (normalizedCount <= 0) {
+    return label;
+  }
+
+  return `${label}, ${normalizedCount} unread`;
+}
+
 export function getNotificationActionLabel(
   item: Pick<Notification, 'deepLink'>,
 ) {
   return item.deepLink ? 'Open update' : 'No linked destination';
+}
+
+function normalizeUnreadCount(unreadCount: number | null | undefined) {
+  if (typeof unreadCount !== 'number' || !Number.isFinite(unreadCount)) {
+    return 0;
+  }
+
+  return Math.max(Math.floor(unreadCount), 0);
 }
 
 function getNotificationGroupLabel(

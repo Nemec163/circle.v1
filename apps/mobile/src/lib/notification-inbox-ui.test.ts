@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import type { Notification } from '@circle/contracts';
 
 import {
+  buildNotificationTabAccessibilityLabel,
+  formatNotificationBadgeCount,
   getNotificationActionLabel,
   getNotificationInboxSummary,
   buildNotificationInboxGroups,
@@ -98,5 +100,23 @@ describe('notification inbox ui helpers', () => {
       'No linked destination',
     );
     expect(getNotificationActionLabel(notifications[1]!)).toBe('Open update');
+  });
+
+  it('formats compact notification badges without hiding the exact accessibility count', () => {
+    expect(formatNotificationBadgeCount(null)).toBeNull();
+    expect(formatNotificationBadgeCount(0)).toBeNull();
+    expect(formatNotificationBadgeCount(1)).toBe('1');
+    expect(formatNotificationBadgeCount(9)).toBe('9');
+    expect(formatNotificationBadgeCount(10)).toBe('9+');
+
+    expect(buildNotificationTabAccessibilityLabel('Notifications', null)).toBe(
+      'Notifications',
+    );
+    expect(buildNotificationTabAccessibilityLabel('Notifications', 3)).toBe(
+      'Notifications, 3 unread',
+    );
+    expect(buildNotificationTabAccessibilityLabel('Notifications', 10)).toBe(
+      'Notifications, 10 unread',
+    );
   });
 });

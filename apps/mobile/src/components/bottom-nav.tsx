@@ -1,11 +1,17 @@
 import Feather from '@expo/vector-icons/Feather';
 import { usePathname, useRouter } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
+import { useNotificationsList } from '../hooks/use-notifications-list';
+import { useRuntimeConfig } from '../hooks/use-runtime-config';
+import {
+  buildNotificationTabAccessibilityLabel,
+  formatNotificationBadgeCount,
+} from '../lib/notification-inbox-ui';
 import {
   mobileTabItems,
   resolveActiveMobileTab,
@@ -29,6 +35,13 @@ export function BottomNav() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const activeTab = resolveActiveMobileTab(pathname);
+  const configQuery = useRuntimeConfig(true);
+  const notificationsEnabled =
+    configQuery.data?.features.notificationsEnabled !== false;
+  const notificationsQuery = useNotificationsList(notificationsEnabled);
+  const unreadNotificationCount = notificationsQuery.isError
+    ? null
+    : notificationsQuery.data?.unreadCount;
 
   function handleTabPress(item: (typeof mobileTabItems)[number]) {
     if (activeTab === item.key) {
@@ -59,10 +72,20 @@ export function BottomNav() {
       <View style={styles.bar}>
         {mobileTabItems.map((item) => {
           const active = activeTab === item.key;
+          const unreadCount =
+            item.key === 'notifications' ? unreadNotificationCount : null;
+          const badgeLabel = formatNotificationBadgeCount(unreadCount);
 
           return (
             <Pressable
-              accessibilityLabel={item.label}
+              accessibilityLabel={
+                item.key === 'notifications'
+                  ? buildNotificationTabAccessibilityLabel(
+                      item.label,
+                      unreadCount,
+                    )
+                  : item.label
+              }
               accessibilityRole="button"
               accessibilityState={{ selected: active }}
               accessible
@@ -88,6 +111,21 @@ export function BottomNav() {
                 name={item.icon}
                 size={item.center ? 27 : 28}
               />
+              {badgeLabel ? (
+                <View
+                  pointerEvents="none"
+                  style={styles.badge}
+                  testID="tab.notifications.badge"
+                >
+                  <Text
+                    allowFontScaling={false}
+                    numberOfLines={1}
+                    style={styles.badgeText}
+                  >
+                    {badgeLabel}
+                  </Text>
+                </View>
+              ) : null}
             </Pressable>
           );
         })}
@@ -159,5 +197,27 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.24,
     shadowRadius: 18,
     width: shape.tabBarActionSize,
+  },
+  badge: {
+    alignItems: 'center',
+    backgroundColor: colors.recording,
+    borderColor: colors.background,
+    borderRadius: 9,
+    borderWidth: 1,
+    height: 18,
+    justifyContent: 'center',
+    left: '50%',
+    marginLeft: 8,
+    minWidth: 18,
+    paddingHorizontal: 4,
+    position: 'absolute',
+    top: 8,
+  },
+  badgeText: {
+    color: colors.textPrimary,
+    fontSize: 10,
+    fontWeight: '700',
+    lineHeight: 12,
+    textAlign: 'center',
   },
 });
