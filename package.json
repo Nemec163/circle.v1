@@ -50,7 +50,8 @@
     "typecheck": "pnpm -r --if-present typecheck",
     "validate": "pnpm validate:release && pnpm lint && pnpm typecheck && pnpm test && pnpm format",
     "validate:release": "node scripts/ci/validate-mobile-release-policy.mjs",
-    "validate:migrations": "node scripts/validate-migrations.mjs"
+    "validate:migrations": "node scripts/validate-migrations.mjs",
+    "validate:migrations:fresh": "pnpm --filter @circle/api migrate"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.5",

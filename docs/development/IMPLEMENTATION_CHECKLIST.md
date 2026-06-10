@@ -123,7 +123,10 @@ Done when:
   - `runtime_config`
   - `moderation_audit_log`
 - [x] Add migration script and advisory-lock support
-- [!] Verify migration path against a fresh database
+- [x] Verify migration path against a fresh database
+  - CI and the canonical `dev-vps-deploy` validation job run
+    `pnpm validate:migrations:fresh` against a clean Postgres service in
+    addition to the static migration filename/journal check.
 
 Done when:
 

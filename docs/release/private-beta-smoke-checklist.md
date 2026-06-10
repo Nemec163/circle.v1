@@ -9,7 +9,9 @@ physical-device blockers before private beta.
 ## 1. Staging Infra Smoke
 
 - deploy API, worker, and admin against staging secrets
-- run migrations against a fresh staging database branch
+- confirm CI/dev deploy has passed `pnpm validate:migrations:fresh` against a
+  clean Postgres service; for staging branches, run the same command with
+  `DATABASE_URL` pointed at the fresh branch
 - verify `/health`
 - create one signed-in session
 - fetch runtime config
