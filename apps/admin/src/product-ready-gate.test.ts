@@ -13,6 +13,7 @@ describe('product-ready gate', () => {
         status: 'degraded',
       }),
       moderationStats: createModerationStats({
+        greenOverturnRate: null,
         totalRuns: 0,
       }),
     });
@@ -35,6 +36,7 @@ describe('product-ready gate', () => {
         status: 'ready',
       }),
       moderationStats: createModerationStats({
+        greenOverturnRate: 0.02,
         totalRuns: 120,
       }),
     });
@@ -53,6 +55,7 @@ describe('product-ready gate', () => {
         status: 'ready',
       }),
       moderationStats: createModerationStats({
+        greenOverturnRate: 0.02,
         totalRuns: 120,
       }),
     });
@@ -60,6 +63,42 @@ describe('product-ready gate', () => {
     expect(gate.status).toBe('ready');
     expect(gate.blockers).toEqual([]);
     expect(gate.warnings).toEqual([]);
+  });
+
+  it('blocks when calibration exists but green overturn rate is unmeasured', () => {
+    const gate = buildProductReadyGate({
+      feedHealth: createFeedHealth({
+        liveInventoryCount: 120,
+      }),
+      moderationReadiness: createModerationReadiness({
+        status: 'ready',
+      }),
+      moderationStats: createModerationStats({
+        greenOverturnRate: null,
+        totalRuns: 120,
+      }),
+    });
+
+    expect(gate.status).toBe('blocked');
+    expect(gate.blockers).toEqual(['green_overturn_rate_unmeasured']);
+  });
+
+  it('blocks when calibrated green overturn rate is above threshold', () => {
+    const gate = buildProductReadyGate({
+      feedHealth: createFeedHealth({
+        liveInventoryCount: 120,
+      }),
+      moderationReadiness: createModerationReadiness({
+        status: 'ready',
+      }),
+      moderationStats: createModerationStats({
+        greenOverturnRate: 0.08,
+        totalRuns: 120,
+      }),
+    });
+
+    expect(gate.status).toBe('blocked');
+    expect(gate.blockers).toEqual(['green_overturn_rate_above_threshold']);
   });
 });
 
@@ -104,7 +143,10 @@ function createModerationReadiness(overrides: {
   };
 }
 
-function createModerationStats(overrides: { totalRuns: number }) {
+function createModerationStats(overrides: {
+  greenOverturnRate?: number | null;
+  totalRuns: number;
+}) {
   return {
     totalRuns: overrides.totalRuns,
     runsByOutcome: {
@@ -114,7 +156,7 @@ function createModerationStats(overrides: { totalRuns: number }) {
     },
     decidedByModerator: 0,
     greenOverturns: 0,
-    greenOverturnRate: null,
+    greenOverturnRate: overrides.greenOverturnRate ?? null,
     grayApprovals: 0,
     autoPublished: 0,
   };

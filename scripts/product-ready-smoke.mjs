@@ -15,6 +15,7 @@ const SMOKE_PREFLIGHT_IMAGE_BASE64 =
 export const privateBetaSeedInventoryMinimum = 30;
 export const publicLaunchInventoryTarget = 100;
 export const moderationCalibrationRunTarget = 100;
+export const greenOverturnRateMaximum = 0.05;
 
 export function parseProductReadySmokeArgs(argv) {
   const args = {
@@ -251,6 +252,7 @@ export function buildProductReadySmokeReport(snapshot) {
     feedHealth?.moderation?.readyWithoutPlaybackCount,
   );
   const calibrationRuns = readNonNegativeNumber(stats?.totalRuns);
+  const greenOverturnRate = readNullableRate(stats?.greenOverturnRate);
   const ugcControls = snapshot.ugcControls ?? null;
   const uploadShadow = snapshot.uploadShadow ?? null;
 
@@ -295,6 +297,14 @@ export function buildProductReadySmokeReport(snapshot) {
     blockers.push('moderation_calibration_sample_below_target');
   }
 
+  if (stats && calibrationRuns >= moderationCalibrationRunTarget) {
+    if (greenOverturnRate === null) {
+      blockers.push('green_overturn_rate_unmeasured');
+    } else if (greenOverturnRate > greenOverturnRateMaximum) {
+      blockers.push('green_overturn_rate_above_threshold');
+    }
+  }
+
   if (ugcControls?.status === 'failed') {
     blockers.push(...ugcControls.blockers);
   }
@@ -310,6 +320,7 @@ export function buildProductReadySmokeReport(snapshot) {
     blockers: uniqueBlockers,
     counts: {
       calibrationRuns,
+      greenOverturnRate,
       liveInventory,
       readyMissingPlayback,
     },
@@ -328,6 +339,7 @@ export function buildProductReadySmokeReport(snapshot) {
           : 'ready',
     targets: {
       calibrationRuns: moderationCalibrationRunTarget,
+      greenOverturnRate: greenOverturnRateMaximum,
       privateBetaInventory: privateBetaSeedInventoryMinimum,
       publicLaunchInventory: publicLaunchInventoryTarget,
     },
@@ -385,6 +397,9 @@ function printProductReadySmokeReport(report, config) {
   );
   console.log(
     `Calibration: ${report.counts.calibrationRuns}/${report.targets.calibrationRuns} moderation runs.`,
+  );
+  console.log(
+    `Green overturn rate: ${formatRate(report.counts.greenOverturnRate)} (target <= ${formatRate(report.targets.greenOverturnRate)}).`,
   );
   console.log(
     `AI readiness: ${report.readiness?.status ?? 'unavailable'}; upload provider: ${report.readiness?.uploadProvider ?? 'unavailable'}.`,
@@ -1029,6 +1044,22 @@ function readNonNegativeNumber(value) {
   const number = Number(value ?? 0);
 
   return Number.isFinite(number) && number > 0 ? Math.floor(number) : 0;
+}
+
+function readNullableRate(value) {
+  if (value === null || value === undefined) {
+    return null;
+  }
+
+  const number = Number(value);
+
+  return Number.isFinite(number) && number >= 0 && number <= 1 ? number : null;
+}
+
+function formatRate(value) {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? `${(value * 100).toFixed(1)}%`
+    : 'unmeasured';
 }
 
 function adminHeaders(config) {

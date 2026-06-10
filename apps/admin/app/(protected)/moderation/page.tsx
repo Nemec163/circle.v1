@@ -205,6 +205,12 @@ export default async function ModerationPage({
             {productReadyGate.targets.calibrationRuns}
           </span>
           <span>
+            Green overturn rate:{' '}
+            {formatPercent(productReadyGate.counts.greenOverturnRate)} / target
+            {' <= '}
+            {formatPercent(productReadyGate.targets.greenOverturnRate)}
+          </span>
+          <span>
             Ready missing playback:{' '}
             {productReadyGate.counts.readyMissingPlayback}
           </span>

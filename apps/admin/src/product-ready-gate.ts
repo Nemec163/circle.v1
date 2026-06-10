@@ -7,17 +7,20 @@ import type {
 export const privateBetaSeedInventoryMinimum = 30;
 export const publicLaunchInventoryTarget = 100;
 export const moderationCalibrationRunTarget = 100;
+export const greenOverturnRateMaximum = 0.05;
 
 export type ProductReadyGate = {
   blockers: string[];
   counts: {
     calibrationRuns: number;
+    greenOverturnRate: number | null;
     liveInventory: number;
     readyMissingPlayback: number;
   };
   status: 'ready' | 'blocked' | 'watch';
   targets: {
     calibrationRuns: number;
+    greenOverturnRate: number;
     privateBetaInventory: number;
     publicLaunchInventory: number;
   };
@@ -35,6 +38,7 @@ export function buildProductReadyGate(params: {
   const readyMissingPlayback =
     params.feedHealth.moderation.readyWithoutPlaybackCount;
   const calibrationRuns = params.moderationStats.totalRuns;
+  const greenOverturnRate = params.moderationStats.greenOverturnRate;
 
   if (liveInventory < privateBetaSeedInventoryMinimum) {
     blockers.push('seed_inventory_below_private_beta_minimum');
@@ -46,6 +50,14 @@ export function buildProductReadyGate(params: {
 
   if (calibrationRuns < moderationCalibrationRunTarget) {
     blockers.push('moderation_calibration_sample_below_target');
+  }
+
+  if (calibrationRuns >= moderationCalibrationRunTarget) {
+    if (greenOverturnRate === null) {
+      blockers.push('green_overturn_rate_unmeasured');
+    } else if (greenOverturnRate > greenOverturnRateMaximum) {
+      blockers.push('green_overturn_rate_above_threshold');
+    }
   }
 
   if (readyMissingPlayback > 0) {
@@ -70,6 +82,7 @@ export function buildProductReadyGate(params: {
     blockers,
     counts: {
       calibrationRuns,
+      greenOverturnRate,
       liveInventory,
       readyMissingPlayback,
     },
@@ -77,6 +90,7 @@ export function buildProductReadyGate(params: {
       blockers.length > 0 ? 'blocked' : warnings.length > 0 ? 'watch' : 'ready',
     targets: {
       calibrationRuns: moderationCalibrationRunTarget,
+      greenOverturnRate: greenOverturnRateMaximum,
       privateBetaInventory: privateBetaSeedInventoryMinimum,
       publicLaunchInventory: publicLaunchInventoryTarget,
     },

@@ -72,6 +72,7 @@ describe('product-ready smoke helpers', () => {
     ]);
     expect(report.counts).toMatchObject({
       calibrationRuns: 0,
+      greenOverturnRate: null,
       liveInventory: 1,
     });
   });
@@ -79,6 +80,7 @@ describe('product-ready smoke helpers', () => {
   it('moves to watch when beta gates pass but public inventory is below target', () => {
     const report = buildProductReadySmokeReport(
       createSnapshot({
+        greenOverturnRate: 0.02,
         liveInventoryCount: 40,
         readinessStatus: 'ready',
         totalRuns: 120,
@@ -94,6 +96,7 @@ describe('product-ready smoke helpers', () => {
   it('is ready when all product-ready gates pass', () => {
     const report = buildProductReadySmokeReport(
       createSnapshot({
+        greenOverturnRate: 0.02,
         liveInventoryCount: 120,
         readinessStatus: 'ready',
         totalRuns: 120,
@@ -106,9 +109,40 @@ describe('product-ready smoke helpers', () => {
     expect(report.warnings).toEqual([]);
   });
 
+  it('blocks once calibration exists but green overturn rate is unmeasured', () => {
+    const report = buildProductReadySmokeReport(
+      createSnapshot({
+        greenOverturnRate: null,
+        liveInventoryCount: 120,
+        readinessStatus: 'ready',
+        totalRuns: 120,
+        uploadProvider: 'mux',
+      }),
+    );
+
+    expect(report.status).toBe('blocked');
+    expect(report.blockers).toEqual(['green_overturn_rate_unmeasured']);
+  });
+
+  it('blocks once green overturn rate is above the auto-publish threshold', () => {
+    const report = buildProductReadySmokeReport(
+      createSnapshot({
+        greenOverturnRate: 0.08,
+        liveInventoryCount: 120,
+        readinessStatus: 'ready',
+        totalRuns: 120,
+        uploadProvider: 'mux',
+      }),
+    );
+
+    expect(report.status).toBe('blocked');
+    expect(report.blockers).toEqual(['green_overturn_rate_above_threshold']);
+  });
+
   it('blocks when the opt-in UGC controls probe fails', () => {
     const report = buildProductReadySmokeReport({
       ...createSnapshot({
+        greenOverturnRate: 0.02,
         liveInventoryCount: 120,
         readinessStatus: 'ready',
         totalRuns: 120,
@@ -130,6 +164,7 @@ describe('product-ready smoke helpers', () => {
   it('blocks when the opt-in upload shadow probe fails', () => {
     const report = buildProductReadySmokeReport({
       ...createSnapshot({
+        greenOverturnRate: 0.02,
         liveInventoryCount: 120,
         readinessStatus: 'ready',
         totalRuns: 120,
@@ -566,6 +601,7 @@ describe('product-ready smoke helpers', () => {
 });
 
 function createSnapshot({
+  greenOverturnRate = null,
   liveInventoryCount,
   readinessStatus,
   totalRuns,
@@ -619,6 +655,7 @@ function createSnapshot({
     },
     stats: {
       body: {
+        greenOverturnRate,
         totalRuns,
       },
       status: 200,
