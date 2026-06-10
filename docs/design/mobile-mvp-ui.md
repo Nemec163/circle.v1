@@ -152,6 +152,21 @@ Treat the following as rejected drafts and do not implement against them unless 
 - muted violet and soft coral palette trials
 - monochrome duplicates not promoted into the canonical list above
 
+## Milestone Scope Notes
+
+The `mobile_2026/` prototype contains creative affordances that are useful for
+visual direction but are not binding MVP functionality.
+
+- Preset filters such as warm, mono, and vivid are deferred for this milestone.
+  Do not add filter controls unless the app also adds the required media
+  processing or metadata model, moderation implications, and QA coverage.
+- Caption editing is deferred as a product feature. Upload and moderation UX may
+  show existing server-provided captions, but new creator-entered caption flows
+  need an explicit API/schema/moderation pass before implementation.
+- Local AI labels, prompt chips, or preview-only metadata may use the documented
+  AI accent treatment only when they do not imply video transformation or
+  published metadata that the backend cannot preserve.
+
 ## Engineering Guidance
 
 ### What is binding
