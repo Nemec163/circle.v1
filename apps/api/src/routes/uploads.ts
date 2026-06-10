@@ -112,6 +112,34 @@ export async function registerUploadRoutes(app: FastifyInstance) {
     return upload;
   });
 
+  app.delete('/:id', async (request, reply) => {
+    const session = await requireSession(app.services, request, reply);
+    const uploadId = readUuidParam(
+      request,
+      reply,
+      'id',
+      'UPLOAD_ID_INVALID',
+      'Upload id must be a valid UUID.',
+    );
+
+    if (!session || !uploadId) {
+      return reply;
+    }
+
+    const deleted = await app.services.uploads.deleteUpload(
+      session.id,
+      uploadId,
+    );
+
+    if (!deleted) {
+      return sendUploadNotFound(request, reply);
+    }
+
+    await app.services.feed.invalidateInventory();
+
+    return deleted;
+  });
+
   app.post('/:id/client-complete', async (request, reply) => {
     const session = await requireSession(app.services, request, reply);
     const uploadId = readUuidParam(

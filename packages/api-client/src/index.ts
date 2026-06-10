@@ -7,6 +7,7 @@ import {
   NotificationListSchema,
   NotificationSchema,
   PushTokenRegistrationResponseSchema,
+  UploadDeleteResponseSchema,
   UploadIntentSchema,
   UploadListSchema,
   UploadStatusSchema,
@@ -19,6 +20,7 @@ import {
   type NotificationList,
   type PushPlatform,
   type PushTokenRegistrationResponse,
+  type UploadDeleteResponse,
   type UploadIntent,
   type UploadList,
   type UploadStatus,
@@ -109,6 +111,12 @@ export function createApiClient(options: CircleApiClientOptions) {
     },
     listUploads(): Promise<UploadList> {
       return request(UploadListSchema, { path: '/v1/uploads' });
+    },
+    deleteUpload(uploadId: string): Promise<UploadDeleteResponse> {
+      return request(UploadDeleteResponseSchema, {
+        path: `/v1/uploads/${uploadId}`,
+        method: 'DELETE',
+      });
     },
     markUploadClientComplete(uploadId: string): Promise<UploadStatus> {
       return request(UploadStatusSchema, {

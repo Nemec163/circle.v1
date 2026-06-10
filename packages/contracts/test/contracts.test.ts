@@ -5,6 +5,7 @@ import {
   ConfigSchema,
   FeedListResponseSchema,
   FeedResponseSchema,
+  UploadDeleteResponseSchema,
   UploadListSchema,
 } from '../src/index.js';
 
@@ -111,5 +112,17 @@ describe('contracts', () => {
         ],
       }),
     ).toBeTruthy();
+  });
+
+  it('parses upload delete responses', () => {
+    expect(
+      UploadDeleteResponseSchema.parse({
+        uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+        deleted: true,
+      }),
+    ).toEqual({
+      uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      deleted: true,
+    });
   });
 });

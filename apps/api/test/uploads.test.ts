@@ -180,6 +180,49 @@ describe('upload routes', () => {
     });
   });
 
+  it('lets the owner cancel an upload and removes it from recovery', async () => {
+    app = await buildApp({ env });
+    const token = await createSessionToken(app);
+
+    const created = await app.inject({
+      method: 'POST',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+    });
+    const { uploadId } = created.json();
+
+    const deleted = await app.inject({
+      method: 'DELETE',
+      url: `/v1/uploads/${uploadId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(deleted.statusCode).toBe(200);
+    expect(deleted.json()).toEqual({
+      uploadId,
+      deleted: true,
+    });
+
+    const list = await app.inject({
+      method: 'GET',
+      url: '/v1/uploads',
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(list.statusCode).toBe(200);
+    expect(list.json()).toEqual({
+      items: [],
+    });
+
+    const detail = await app.inject({
+      method: 'GET',
+      url: `/v1/uploads/${uploadId}`,
+      headers: { authorization: `Bearer ${token}` },
+    });
+
+    expect(detail.statusCode).toBe(404);
+  });
+
   it('rejects malformed upload ids before touching the service layer', async () => {
     app = await buildApp({ env });
     const token = await createSessionToken(app);

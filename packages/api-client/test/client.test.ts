@@ -156,6 +156,40 @@ describe('api client transport', () => {
     );
   });
 
+  it('deletes uploads through the typed client', async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          uploadId: '0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+          deleted: true,
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const client = createApiClient({
+      baseUrl: 'http://localhost:3001',
+      fetchImpl,
+      getSessionToken: () => 'token-123',
+    });
+
+    await expect(
+      client.deleteUpload('0ad0f991-16d5-4c1d-ae68-42d73db1b41f'),
+    ).resolves.toMatchObject({
+      deleted: true,
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      'http://localhost:3001/v1/uploads/0ad0f991-16d5-4c1d-ae68-42d73db1b41f',
+      expect.objectContaining({
+        method: 'DELETE',
+        headers: expect.objectContaining({
+          Authorization: 'Bearer token-123',
+        }),
+      }),
+    );
+  });
+
   it('registers push tokens through the typed client', async () => {
     const fetchImpl = vi
       .fn<typeof fetch>()

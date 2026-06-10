@@ -16,8 +16,7 @@ describe('getUploadDetailState', () => {
       }),
     ).toMatchObject({
       label: 'Waiting for upload',
-      localDraftCopy:
-        'This saved draft is linked to the current upload slot and can be sent now.',
+      localDraftCopy: 'This draft is ready to send.',
       showLocalDraftCard: true,
       showUploadButton: true,
       title: 'Upload is ready to start',
@@ -36,8 +35,7 @@ describe('getUploadDetailState', () => {
         status: 'waiting_for_upload',
       }),
     ).toMatchObject({
-      localDraftCopy:
-        'This upload slot is still waiting for a linked local draft. Return to record, save a clip, then create a fresh upload slot.',
+      localDraftCopy: 'Record a clip first, then send it from here.',
       showLocalDraftCard: true,
       showUploadButton: false,
     });
@@ -151,7 +149,7 @@ describe('getUploadDetailState', () => {
       }),
     ).toMatchObject({
       localDraftCopy:
-        'This saved draft is linked, but the current upload slot no longer has a direct upload target. Create a fresh upload slot before sending bytes.',
+        'This draft needs a fresh upload. Record again or start a new send.',
       showUploadButton: false,
     });
   });

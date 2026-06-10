@@ -7,6 +7,7 @@ import type {
   ModerationQueue,
   ModerationQueueItem,
   NotificationType,
+  UploadDeleteResponse,
   UploadIntent,
   UploadList,
   UploadLifecycleStatus,
@@ -59,6 +60,10 @@ export interface UploadService {
   acceptStubUpload(uploadId: string): Promise<boolean>;
   banSession(actorId: string, sessionId: string): Promise<boolean>;
   createUpload(sessionId: string): Promise<UploadIntent>;
+  deleteUpload(
+    sessionId: string,
+    uploadId: string,
+  ): Promise<UploadDeleteResponse | null>;
   getUpload(sessionId: string, uploadId: string): Promise<UploadStatus | null>;
   listUploads(sessionId: string): Promise<UploadList>;
   listModerationQueue(): Promise<ModerationQueue>;
@@ -235,6 +240,24 @@ export function createUploadService(
         status: 'waiting_for_upload',
         maxDurationSeconds: env.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
         expiresAt: storedUpload.expiresAt,
+      };
+    },
+    async deleteUpload(sessionId, uploadId) {
+      const upload = uploadsById.get(uploadId);
+
+      if (!upload || upload.sessionId !== sessionId) {
+        return null;
+      }
+
+      uploadsById.delete(uploadId);
+      uploadsBySession.set(
+        sessionId,
+        (uploadsBySession.get(sessionId) ?? []).filter((id) => id !== uploadId),
+      );
+
+      return {
+        uploadId,
+        deleted: true,
       };
     },
     async getUpload(sessionId, uploadId) {
@@ -625,6 +648,58 @@ export function createPostgresUploadService(
           status: 'waiting_for_upload',
           maxDurationSeconds: env.RUNTIME_MAX_RECORDING_DURATION_SECONDS,
           expiresAt: providerUpload.expiresAt,
+        };
+      });
+    },
+    async deleteUpload(sessionId, uploadId) {
+      return withTransaction(pool, async (client) => {
+        const row = await selectUploadRow(client, uploadId, sessionId);
+
+        if (!row) {
+          return null;
+        }
+
+        const timestamp = now().toISOString();
+        await client.query(
+          `
+            update upload_intent
+            set
+              status = case
+                when status in ('created', 'uploading', 'client_complete', 'processing') then 'failed'::upload_intent_status
+                else status
+              end,
+              failure_code = 'user_deleted',
+              failure_message = 'Deleted by uploader.',
+              updated_at = $2::timestamptz
+            where id = $1
+          `,
+          [uploadId, timestamp],
+        );
+        await client.query(
+          `
+            update video_asset
+            set
+              status = 'deleted',
+              updated_at = $2::timestamptz
+            where id = $1
+          `,
+          [row.video_asset_id, timestamp],
+        );
+        await client.query(
+          `
+            update video_visibility
+            set
+              state = 'deleted',
+              hidden_reason = coalesce(hidden_reason, 'Deleted by uploader.'),
+              updated_at = $2::timestamptz
+            where video_asset_id = $1
+          `,
+          [row.video_asset_id, timestamp],
+        );
+
+        return {
+          uploadId,
+          deleted: true,
         };
       });
     },

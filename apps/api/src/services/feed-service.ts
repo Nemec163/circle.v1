@@ -21,6 +21,10 @@ const FEED_DATABASE_RETRY_MS = 30_000;
 const MAX_FALLBACK_SEEN_ITEMS = FEED_LOOKUP_LIMIT * 4;
 const MAX_FALLBACK_SESSION_STATES = 1_024;
 const SESSION_STATE_TTL_MS = SEEN_TTL_SECONDS * 1_000;
+const STUB_PLAYBACK_URL =
+  'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
+const STUB_POSTER_URL =
+  'https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?auto=format&fit=crop&w=1200&q=80';
 const DEFAULT_CREATOR = {
   id: '83819690-e7c8-4c9e-89f2-c3c33016f428',
   displayName: 'circle seed',
@@ -313,21 +317,27 @@ function createDatabaseInventoryLoader(
       try {
         const result = await executor.query<{
           id: string;
-          mux_playback_id: string;
+          local_object_key: string | null;
+          mux_playback_id: string | null;
           duration_seconds: number | null;
           published_at: string | null;
         }>(
           `
             select
               va.id,
+              ui.local_object_key,
               va.mux_playback_id,
               va.duration_seconds,
               vv.published_at
             from video_asset va
+            inner join upload_intent ui on ui.id = va.upload_intent_id
             inner join video_visibility vv on vv.video_asset_id = va.id
             where va.status = 'ready'
               and vv.state = 'eligible'
-              and va.mux_playback_id is not null
+              and (
+                va.mux_playback_id is not null
+                or ui.local_object_key is not null
+              )
             order by coalesce(vv.published_at, va.ready_at, va.created_at) desc
             limit $1
           `,
@@ -335,20 +345,33 @@ function createDatabaseInventoryLoader(
         );
         nextRetryAt = 0;
 
-        return result.rows.map((row) => ({
-          id: row.id,
-          playbackId: row.mux_playback_id,
-          playbackUrl: `https://stream.mux.com/${row.mux_playback_id}.m3u8`,
-          fallbackPlaybackUrl: `https://stream.mux.com/${row.mux_playback_id}/high.mp4`,
-          posterUrl: `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`,
-          caption: 'Fresh from the circle.',
-          durationSeconds: row.duration_seconds ?? 15,
-          creator: {
-            id: 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6',
-            displayName: 'circle',
-          },
-          publishedAt: row.published_at ?? now().toISOString(),
-        }));
+        return result.rows.map((row) => {
+          const playbackId = row.mux_playback_id ?? `local:${row.id}`;
+          const playbackUrl = row.mux_playback_id
+            ? `https://stream.mux.com/${row.mux_playback_id}.m3u8`
+            : STUB_PLAYBACK_URL;
+          const fallbackPlaybackUrl = row.mux_playback_id
+            ? `https://stream.mux.com/${row.mux_playback_id}/high.mp4`
+            : STUB_PLAYBACK_URL;
+          const posterUrl = row.mux_playback_id
+            ? `https://image.mux.com/${row.mux_playback_id}/thumbnail.jpg?time=1`
+            : STUB_POSTER_URL;
+
+          return {
+            id: row.id,
+            playbackId,
+            playbackUrl,
+            fallbackPlaybackUrl,
+            posterUrl,
+            caption: 'Fresh from the circle.',
+            durationSeconds: row.duration_seconds ?? 15,
+            creator: {
+              id: 'ad5852d9-f654-4ab4-a098-16e0c1ef73a6',
+              displayName: 'circle',
+            },
+            publishedAt: row.published_at ?? now().toISOString(),
+          };
+        });
       } catch {
         nextRetryAt = Date.now() + FEED_DATABASE_RETRY_MS;
         return [];

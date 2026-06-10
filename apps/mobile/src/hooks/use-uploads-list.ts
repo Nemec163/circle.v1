@@ -20,8 +20,8 @@ export function useUploadsList(enabled = true) {
   );
 
   const query = useQuery({
-    queryKey: ['uploads'],
-    enabled,
+    queryKey: ['uploads', sessionToken],
+    enabled: enabled && Boolean(sessionToken),
     initialData:
       persistedUploads.length > 0
         ? { items: persistedUploads.map(persistedUploadToStatus) }

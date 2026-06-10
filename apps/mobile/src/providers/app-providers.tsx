@@ -15,6 +15,7 @@ import { AppState, Platform } from 'react-native';
 
 import { mobileApiClient } from '../lib/circle-api-client';
 import { resolveNotificationHref } from '../lib/notification-deep-link';
+import { useBootstrapSession } from '../hooks/use-bootstrap-session';
 import {
   supportsNotificationHandler,
   supportsNotificationResponseBridge,
@@ -153,6 +154,12 @@ function QueryRuntimeBridge() {
   return null;
 }
 
+function SessionBootstrap() {
+  useBootstrapSession();
+
+  return null;
+}
+
 function NotificationBridge() {
   const queryClient = useQueryClient();
   const router = useRouter();
@@ -219,6 +226,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <QueryClientProvider client={queryClient}>
       <ShellBootstrap>
+        <SessionBootstrap />
         <QueryRuntimeBridge />
         <NotificationBridge />
         {children}

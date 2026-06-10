@@ -5,6 +5,7 @@ import {
   persistUploadIntent,
   persistUploadStatus,
   persistedUploadToStatus,
+  removePersistedUpload,
   replacePersistedUploads,
   serializePersistedUploads,
 } from './upload-recovery';
@@ -140,6 +141,44 @@ describe('upload recovery helpers', () => {
     );
 
     expect(refreshed).toEqual([]);
+  });
+
+  it('removes a deleted upload from local recovery', () => {
+    expect(
+      removePersistedUpload(
+        [
+          {
+            uploadId: 'keep-upload',
+            status: 'ready',
+            moderationStatus: 'published',
+            updatedAt: '2026-04-09T08:55:00.000Z',
+            expiresAt: null,
+            uploadUrl: null,
+            playbackUrl: 'https://stream.mux.com/example.m3u8',
+            posterUrl: null,
+            failureCode: null,
+            failureMessage: null,
+          },
+          {
+            uploadId: 'delete-upload',
+            status: 'processing',
+            moderationStatus: 'under_review',
+            updatedAt: '2026-04-09T08:56:00.000Z',
+            expiresAt: null,
+            uploadUrl: null,
+            playbackUrl: null,
+            posterUrl: null,
+            failureCode: null,
+            failureMessage: null,
+          },
+        ],
+        'delete-upload',
+      ),
+    ).toEqual([
+      expect.objectContaining({
+        uploadId: 'keep-upload',
+      }),
+    ]);
   });
 
   it('treats expired upload grants as failed during offline recovery', () => {
