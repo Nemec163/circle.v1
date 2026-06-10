@@ -4,6 +4,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colors, shape } from '@circle/design-tokens';
 
+import { SkeletonBlock } from '../src/components/mobile-skeleton';
 import { useUploadsList } from '../src/hooks/use-uploads-list';
 import {
   getUploadStatusCopy,
@@ -18,8 +19,6 @@ export default function UploadsScreen() {
 
   return (
     <SafeAreaView style={styles.safeArea} testID="screen.uploads">
-      <View style={styles.backgroundOrbPrimary} />
-      <View style={styles.backgroundOrbSecondary} />
       <ScrollView
         bounces={false}
         contentContainerStyle={styles.content}
@@ -39,11 +38,7 @@ export default function UploadsScreen() {
           </Link>
         </View>
 
-        {uploadsQuery.isLoading ? (
-          <View style={styles.messageCard}>
-            <Text style={styles.messageTitle}>Loading…</Text>
-          </View>
-        ) : null}
+        {uploadsQuery.isLoading ? <UploadsSkeleton /> : null}
 
         {uploadsQuery.isError && uploads.length === 0 ? (
           <View style={[styles.messageCard, styles.errorCard]}>
@@ -148,6 +143,34 @@ export default function UploadsScreen() {
   );
 }
 
+function UploadsSkeleton() {
+  return (
+    <View style={styles.list} testID="uploads.skeleton">
+      {Array.from({ length: 3 }).map((_, index) => (
+        <View key={index} style={styles.uploadCard}>
+          <View style={styles.uploadCardHeader}>
+            <SkeletonBlock
+              borderRadius={shape.buttonRadius}
+              height={29}
+              width={index === 2 ? 82 : 108}
+            />
+            <SkeletonBlock height={11} width={112} />
+          </View>
+          <SkeletonBlock height={18} width={index === 1 ? '74%' : '88%'} />
+          <SkeletonBlock
+            height={18}
+            style={styles.skeletonSecondaryLine}
+            width={index === 0 ? '62%' : '52%'}
+          />
+          <View style={styles.uploadCardFooter}>
+            <SkeletonBlock height={13} width={42} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 function formatUpdatedAt(updatedAt: string) {
   const date = new Date(updatedAt);
 
@@ -168,24 +191,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 14,
     paddingBottom: 48,
-  },
-  backgroundOrbPrimary: {
-    position: 'absolute',
-    top: -120,
-    right: -40,
-    height: 280,
-    width: 280,
-    borderRadius: shape.circleRadius,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-  },
-  backgroundOrbSecondary: {
-    position: 'absolute',
-    bottom: 80,
-    left: -80,
-    height: 220,
-    width: 220,
-    borderRadius: shape.circleRadius,
-    backgroundColor: 'rgba(255,255,255,0.025)',
   },
   topRow: {
     flexDirection: 'row',
@@ -405,5 +410,8 @@ const styles = StyleSheet.create({
     color: colors.textPrimary,
     fontSize: 13,
     fontWeight: '600',
+  },
+  skeletonSecondaryLine: {
+    opacity: 0.58,
   },
 });

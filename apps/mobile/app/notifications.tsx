@@ -6,6 +6,7 @@ import { colors, shape } from '@circle/design-tokens';
 
 import { BottomNav } from '../src/components/bottom-nav';
 import { Icon, TopNav } from '../src/components/mobile-chrome';
+import { SkeletonBlock } from '../src/components/mobile-skeleton';
 import { useMarkNotificationRead } from '../src/hooks/use-mark-notification-read';
 import { useNotificationsList } from '../src/hooks/use-notifications-list';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
@@ -93,11 +94,7 @@ export default function NotificationsScreen() {
           </View>
         ) : (
           <>
-            {notificationsQuery.isLoading ? (
-              <View style={styles.messageCard}>
-                <Text style={styles.messageTitle}>Loading…</Text>
-              </View>
-            ) : null}
+            {notificationsQuery.isLoading ? <NotificationsSkeleton /> : null}
 
             {notificationsQuery.isError ? (
               <View style={styles.messageCard}>
@@ -164,6 +161,51 @@ function formatActivityTime(label: string) {
   }
 
   return `${label} ago`;
+}
+
+function NotificationsSkeleton() {
+  return (
+    <>
+      {[
+        { key: 'today', rows: 3 },
+        { key: 'earlier', rows: 2 },
+      ].map((group) => (
+        <View key={group.key} style={styles.group}>
+          <SkeletonBlock
+            height={13}
+            style={styles.skeletonGroupLabel}
+            width={78}
+          />
+          {Array.from({ length: group.rows }).map((_, index) => (
+            <View
+              key={`${group.key}-${index}`}
+              style={styles.notificationCard}
+              testID={`notifications.skeleton.${group.key}.${index}`}
+            >
+              <SkeletonBlock borderRadius={20} height={40} width={40} />
+              <View style={styles.notificationMain}>
+                <SkeletonBlock
+                  height={16}
+                  width={index === 0 ? '74%' : '62%'}
+                />
+                <SkeletonBlock
+                  height={11}
+                  style={styles.skeletonSecondaryLine}
+                  width={48}
+                />
+              </View>
+              <SkeletonBlock
+                borderRadius={4}
+                height={8}
+                style={styles.skeletonUnreadDot}
+                width={8}
+              />
+            </View>
+          ))}
+        </View>
+      ))}
+    </>
+  );
 }
 
 const styles = StyleSheet.create({
@@ -263,6 +305,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     textTransform: 'uppercase',
   },
+  skeletonGroupLabel: {
+    marginBottom: 8,
+    marginHorizontal: 20,
+    opacity: 0.68,
+  },
   notificationCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -311,6 +358,12 @@ const styles = StyleSheet.create({
     height: 8,
     marginTop: 16,
     width: 8,
+  },
+  skeletonSecondaryLine: {
+    opacity: 0.58,
+  },
+  skeletonUnreadDot: {
+    opacity: 0.42,
   },
   messageCard: {
     marginHorizontal: 20,
