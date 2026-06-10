@@ -22,6 +22,11 @@ import { colors, motion, shape, spacing } from '@circle/design-tokens';
 
 import { useRuntimeConfig } from '../hooks/use-runtime-config';
 import { mobileApiClient } from '../lib/circle-api-client';
+import {
+  isFeedSoundEnabled,
+  subscribeFeedSound,
+  toggleFeedSound,
+} from '../lib/feed-sound';
 import { triggerImpact, triggerNotification } from '../lib/haptics';
 import {
   shouldShowFeedVideoBuffering,
@@ -619,9 +624,19 @@ function PlayableVideo({
   shouldPlay: boolean;
   source: string;
 }) {
+  const [feedSoundEnabled, setFeedSoundEnabledState] = useState(() =>
+    isFeedSoundEnabled(),
+  );
+  const [soundOverlayEnabled, setSoundOverlayEnabled] = useState<
+    boolean | null
+  >(null);
+  const soundOverlayFadeTimeoutRef = useRef<ReturnType<
+    typeof setTimeout
+  > | null>(null);
+  const soundOverlayOpacity = useRef(new Animated.Value(0)).current;
   const player = useVideoPlayer(source, (player) => {
     player.loop = true;
-    player.muted = true;
+    player.muted = !isFeedSoundEnabled();
     player.staysActiveInBackground = false;
     player.showNowPlayingNotification = false;
   });
@@ -632,6 +647,61 @@ function PlayableVideo({
     shouldPlay,
     status: playerStatus,
   });
+  const soundToggleAccessibilityLabel =
+    getFeedSoundAccessibilityLabel(feedSoundEnabled);
+
+  const showSoundToggleOverlay = useCallback(
+    (enabled: boolean) => {
+      setSoundOverlayEnabled(enabled);
+
+      if (soundOverlayFadeTimeoutRef.current) {
+        clearTimeout(soundOverlayFadeTimeoutRef.current);
+      }
+
+      soundOverlayOpacity.stopAnimation();
+      soundOverlayOpacity.setValue(1);
+      soundOverlayFadeTimeoutRef.current = setTimeout(() => {
+        soundOverlayFadeTimeoutRef.current = null;
+        Animated.timing(soundOverlayOpacity, {
+          duration: 220,
+          toValue: 0,
+          useNativeDriver: true,
+        }).start(({ finished }) => {
+          if (finished) {
+            setSoundOverlayEnabled(null);
+          }
+        });
+      }, 580);
+    },
+    [soundOverlayOpacity],
+  );
+
+  const handleToggleFeedSound = useCallback(() => {
+    const enabled = toggleFeedSound();
+
+    showSoundToggleOverlay(enabled);
+  }, [showSoundToggleOverlay]);
+
+  useEffect(() => {
+    const updatePlayerSound = (enabled: boolean) => {
+      setFeedSoundEnabledState(enabled);
+      player.muted = !enabled;
+    };
+
+    updatePlayerSound(isFeedSoundEnabled());
+
+    return subscribeFeedSound(updatePlayerSound);
+  }, [player]);
+
+  useEffect(() => {
+    return () => {
+      if (soundOverlayFadeTimeoutRef.current) {
+        clearTimeout(soundOverlayFadeTimeoutRef.current);
+      }
+
+      soundOverlayOpacity.stopAnimation();
+    };
+  }, [soundOverlayOpacity]);
 
   useEffect(() => {
     const subscription = player.addListener('statusChange', ({ status }) => {
@@ -697,13 +767,40 @@ function PlayableVideo({
 
   return (
     <View style={styles.video}>
-      <VideoView
-        player={player}
-        style={styles.video}
-        nativeControls={false}
-        allowsVideoFrameAnalysis={false}
-        contentFit="cover"
-      />
+      <Pressable
+        accessibilityLabel={soundToggleAccessibilityLabel}
+        accessibilityRole="button"
+        onPress={handleToggleFeedSound}
+        style={styles.videoButton}
+      >
+        <VideoView
+          player={player}
+          style={styles.video}
+          nativeControls={false}
+          allowsVideoFrameAnalysis={false}
+          contentFit="cover"
+        />
+        {soundOverlayEnabled !== null ? (
+          <Animated.View
+            accessible
+            accessibilityLabel={getFeedSoundAccessibilityLabel(
+              soundOverlayEnabled,
+            )}
+            pointerEvents="none"
+            style={[
+              styles.soundToggleOverlay,
+              { opacity: soundOverlayOpacity },
+            ]}
+            testID="feed.sound-toggle-overlay"
+          >
+            <Icon
+              color={colors.textPrimary}
+              name={soundOverlayEnabled ? 'volume_2' : 'volume_x'}
+              size={22}
+            />
+          </Animated.View>
+        ) : null}
+      </Pressable>
       {showBuffering ? (
         <View
           accessibilityLabel="Loading video"
@@ -867,6 +964,9 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
+  videoButton: {
+    flex: 1,
+  },
   bufferingOverlay: {
     ...StyleSheet.absoluteFillObject,
     alignItems: 'center',
@@ -976,6 +1076,21 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: '700',
   },
+  soundToggleOverlay: {
+    alignItems: 'center',
+    backgroundColor: colors.glassSheet,
+    borderColor: colors.glassBorderStrong,
+    borderRadius: 28,
+    borderWidth: StyleSheet.hairlineWidth,
+    height: 56,
+    justifyContent: 'center',
+    left: '50%',
+    marginLeft: -28,
+    marginTop: -28,
+    position: 'absolute',
+    top: '50%',
+    width: 56,
+  },
   pressed: {
     opacity: 0.78,
     transform: [{ scale: motion.pressScale }],
@@ -1006,6 +1121,10 @@ function formatRelativeTime(value: string) {
   }
 
   return `${Math.floor(deltaHours / 24)}d ago`;
+}
+
+function getFeedSoundAccessibilityLabel(enabled: boolean) {
+  return enabled ? 'Turn off sound' : 'Turn on sound';
 }
 
 function getViewerStatusLabel(
