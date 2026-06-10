@@ -182,6 +182,10 @@ Native-affecting changes:
 - `apps/mobile/ios/**`
 - `apps/mobile/android/**`
 - `scripts/ci/create-eas-ios-local-credentials.mjs`
+- repo-level dependency graph or package patches that can affect the Expo native build:
+  - `package.json`
+  - `pnpm-lock.yaml`
+  - `patches/**`
 
 Rules:
 

@@ -217,6 +217,7 @@ export default function RecordScreen() {
               setCameraAvailable(false);
               setCameraReady(false);
             }}
+            responsiveOrientationWhenOrientationLocked={false}
             style={styles.camera}
             videoQuality="720p"
           />

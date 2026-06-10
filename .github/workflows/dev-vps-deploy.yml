@@ -246,13 +246,13 @@ jobs:
             [ -z "$file" ] && continue
 
             case "$file" in
-              apps/mobile/*|packages/api-client/*|packages/contracts/*|packages/design-tokens/*)
+              apps/mobile/*|packages/api-client/*|packages/contracts/*|packages/design-tokens/*|package.json|pnpm-lock.yaml|patches/*)
                 mobile_changed=true
                 ;;
             esac
 
             case "$file" in
-              apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*|scripts/ci/create-eas-ios-local-credentials.mjs)
+              apps/mobile/app.config.*|apps/mobile/eas.json|apps/mobile/package.json|apps/mobile/ios/*|apps/mobile/android/*|scripts/ci/create-eas-ios-local-credentials.mjs|package.json|pnpm-lock.yaml|patches/*)
                 native_changed=true
                 ;;
             esac

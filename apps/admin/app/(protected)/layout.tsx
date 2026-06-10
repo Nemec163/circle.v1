@@ -3,11 +3,12 @@ import { redirect } from 'next/navigation';
 import type { ReactNode } from 'react';
 
 import { getAdminSession } from '../../src/auth';
+import { AdminNav, type AdminNavItem } from '../../src/components/admin-nav';
 
-const navItems = [
-  { href: '/moderation', label: 'Moderation queue' },
-  { href: '/reports', label: 'Reports' },
-  { href: '/runtime-config', label: 'Runtime config' },
+const navItems: AdminNavItem[] = [
+  { href: '/moderation', label: 'Moderation', meta: 'queue and launch gate' },
+  { href: '/reports', label: 'Reports', meta: 'user flags' },
+  { href: '/runtime-config', label: 'Runtime', meta: 'feature controls' },
 ];
 
 export default async function ProtectedLayout({
@@ -25,8 +26,11 @@ export default async function ProtectedLayout({
     <div className="shell" data-testid="admin.shell">
       <header className="shell__header">
         <div className="shell__brand" data-testid="admin.shell.brand">
-          <span className="shell__title">Circle Admin</span>
-          <span className="shell__subtitle">Moderator: {session.email}</span>
+          <Link className="shell__wordmark" href="/moderation">
+            circle
+          </Link>
+          <span className="shell__title">admin</span>
+          <span className="shell__subtitle">{session.email}</span>
         </div>
         <form action="/api/auth/sign-out" method="post">
           <button
@@ -39,22 +43,7 @@ export default async function ProtectedLayout({
         </form>
       </header>
       <div className="shell__body">
-        <nav
-          className="shell__nav"
-          aria-label="Admin sections"
-          data-testid="admin.nav"
-        >
-          {navItems.map((item) => (
-            <Link
-              className="shell__navLink"
-              data-testid={`admin.nav.${item.href.slice(1)}`}
-              href={item.href}
-              key={item.href}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
+        <AdminNav items={navItems} />
         <main className="shell__content">{children}</main>
       </div>
     </div>

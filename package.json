@@ -74,6 +74,9 @@
       "fast-uri": "3.1.2",
       "shell-quote": "1.8.4",
       "uuid": "14.0.0"
+    },
+    "patchedDependencies": {
+      "expo-camera@55.0.18": "patches/expo-camera@55.0.18.patch"
     }
   }
 }

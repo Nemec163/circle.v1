@@ -1,0 +1,26 @@
+diff --git a/ios/Current/CameraVideoRecording.swift b/ios/Current/CameraVideoRecording.swift
+index aca7b29993acf99d6849d875a64da10f8aa61a32..33ec2ec02520f7f5d4c5c5e0942dda3736fe5835 100644
+--- a/ios/Current/CameraVideoRecording.swift
++++ b/ios/Current/CameraVideoRecording.swift
+@@ -4,6 +4,7 @@ import ExpoModulesCore
+ 
+ protocol CameraVideoRecordingDelegate: AnyObject {
+   var responsiveWhenOrientationLocked: Bool { get }
++  var deviceOrientation: UIInterfaceOrientation { get }
+   var physicalOrientation: UIDeviceOrientation { get }
+   var mirror: Bool { get }
+   var appContext: AppContext? { get }
+@@ -29,9 +30,10 @@ class CameraVideoRecording: NSObject, AVCaptureFileOutputRecordingDelegate {
+     }
+ 
+     if let connection = videoFileOutput.connection(with: .video) {
+-      let orientation = await delegate?.responsiveWhenOrientationLocked == true ?
+-        delegate?.physicalOrientation ?? .unknown : UIDevice.current.orientation
+-      connection.videoOrientation = ExpoCameraUtils.videoOrientation(for: orientation)
++      let videoOrientation = await delegate?.responsiveWhenOrientationLocked == true ?
++        ExpoCameraUtils.videoOrientation(for: delegate?.physicalOrientation ?? .unknown) :
++        ExpoCameraUtils.videoOrientation(for: delegate?.deviceOrientation ?? .portrait)
++      connection.videoOrientation = videoOrientation
+       await setVideoOptions(options: options, for: connection, videoFileOutput: videoFileOutput, promise: promise)
+ 
+       if connection.isVideoOrientationSupported && delegate?.mirror == true {
