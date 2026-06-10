@@ -48,7 +48,8 @@ Companion docs:
 
 ## Phase 2: Green Auto-Publish
 
-- [ ] Create labeled moderation fixtures from real or synthetic-safe test assets
+- [x] Create labeled moderation fixtures from real or synthetic-safe test assets
+  - 2026-06-10: synthetic-safe policy fixtures live in [apps/shared/auto-moderation-fixtures.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/shared/auto-moderation-fixtures.ts) and are verified by [apps/api/src/services/auto-moderation-policy.test.ts](/Users/nmc/Documents/WORK-NMC/GitHub/NMC/circle.v1/apps/api/src/services/auto-moderation-policy.test.ts). They pin the aggregation policy only; live OpenAI/Mux calibration is still required before enabling green auto-publish.
 - [ ] Measure green overturn rate from moderator review
 - [ ] Add explicit policy thresholds for auto-publish
 - [ ] Enable only calibrated green path

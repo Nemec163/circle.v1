@@ -6,6 +6,10 @@ import {
   buildModerationFrameTimes,
   combineModerationSummaries,
 } from '@circle/shared/auto-moderation';
+import {
+  AUTO_MODERATION_POLICY_FIXTURES,
+  runModerationPolicyFixture,
+} from '@circle/shared/auto-moderation-fixtures';
 
 describe('auto moderation policy', () => {
   it('escalates multi-frame severe visual evidence to red', () => {
@@ -107,4 +111,19 @@ describe('auto moderation policy', () => {
     expect(frameTimes).toContain(7.5);
     expect(frameTimes[frameTimes.length - 1]).toBeCloseTo(14.75, 3);
   });
+
+  it.each(AUTO_MODERATION_POLICY_FIXTURES)(
+    'matches labeled fixture: $id',
+    (fixture) => {
+      const result = runModerationPolicyFixture(fixture);
+
+      expect(fixture.safeForRepository).toBe(true);
+      expect(result.visual.outcome).toBe(fixture.expected.visualOutcome);
+      expect(result.transcript.outcome).toBe(
+        fixture.expected.transcriptOutcome,
+      );
+      expect(result.risk.outcome).toBe(fixture.expected.finalOutcome);
+      expect(result.preflightDecision).toBe(fixture.expected.preflightDecision);
+    },
+  );
 });

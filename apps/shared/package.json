@@ -8,6 +8,10 @@
       "types": "./auto-moderation.ts",
       "default": "./auto-moderation.ts"
     },
+    "./auto-moderation-fixtures": {
+      "types": "./auto-moderation-fixtures.ts",
+      "default": "./auto-moderation-fixtures.ts"
+    },
     "./openai-safety": {
       "types": "./openai-safety.ts",
       "default": "./openai-safety.ts"
