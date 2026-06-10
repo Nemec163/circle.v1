@@ -51,6 +51,14 @@ export function shouldMountFeedPlayer(index: number, activeIndex: number) {
   return Math.abs(index - activeIndex) <= FEED_PLAYER_WINDOW_RADIUS;
 }
 
+export function getNextFeedIndex(currentIndex: number, totalItems: number) {
+  const boundedCurrentIndex = Math.max(0, Math.floor(currentIndex));
+  const boundedTotalItems = Math.max(0, Math.floor(totalItems));
+  const nextIndex = boundedCurrentIndex + 1;
+
+  return nextIndex < boundedTotalItems ? nextIndex : null;
+}
+
 export function shouldPrefetchFeed(activeIndex: number, totalItems: number) {
   if (totalItems === 0) {
     return true;

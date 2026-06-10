@@ -160,6 +160,7 @@ F7. Stretch polish: buffering spinner in `feed-card.tsx` PlayableVideo, skeleton
 - 2026-06-10: feed loading now uses the same shared mobile skeleton primitive and mirrors the real feed card layout instead of showing a text-only loading state.
 - 2026-06-10: reaction feedback badge now uses a native-driver spring animation on feed swipe/action commits, giving visible tactile confirmation without changing feed layout.
 - 2026-06-10: feed playback buffering now has an in-frame spinner overlay (`feed.video-buffering`) driven by player status, and the feed empty/error screens now use consistent circle visuals, primary recovery actions, and clearer copy instead of text-only fallback states.
+- 2026-06-10: feed cards now expose a visible `Next circle` rail button backed by the same paged feed queue state, giving VoiceOver/TalkBack users a non-gesture path to advance the feed.
 F8. Explicitly deferred (decision): preset filters (warm/mono/vivid) and caption editing from the prototype — real scope (video processing pipeline / metadata model). Cut from this milestone; revisit after beta feedback.
 - 2026-06-10: `docs/design/mobile-mvp-ui.md` now calls these prototype-only controls out as non-binding for this milestone, with explicit requirements before filters or creator-entered captions can be promoted.
 

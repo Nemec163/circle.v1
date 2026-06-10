@@ -4,6 +4,7 @@ import type { FeedItem } from '@circle/contracts';
 
 import {
   appendNextFeedItems,
+  getNextFeedIndex,
   rememberFeedItem,
   mergeFeedItems,
   shouldMountFeedPlayer,
@@ -106,6 +107,13 @@ describe('feed queue helpers', () => {
     expect(shouldPrefetchFeed(0, 5)).toBe(false);
     expect(shouldPrefetchFeed(1, 5)).toBe(false);
     expect(shouldPrefetchFeed(2, 5)).toBe(true);
+  });
+
+  it('returns a bounded next index for accessible feed navigation', () => {
+    expect(getNextFeedIndex(0, 3)).toBe(1);
+    expect(getNextFeedIndex(1, 3)).toBe(2);
+    expect(getNextFeedIndex(2, 3)).toBeNull();
+    expect(getNextFeedIndex(0, 0)).toBeNull();
   });
 
   it('keeps requesting /next until a truly new item can be appended', async () => {

@@ -32,8 +32,10 @@ import { CircleMediaFrame, GlassPill, Icon } from './mobile-chrome';
 import { ReportSheet } from './report-sheet';
 
 type FeedCardProps = {
+  canRequestNext?: boolean;
   item: FeedItem;
   onCreatorHidden?: (creatorId: string) => void;
+  onRequestNext?: () => void;
   shouldPlay: boolean;
   shouldMountPlayer: boolean;
   useFallbackPlayback: boolean;
@@ -52,8 +54,10 @@ type SharePayload = {
 const EMPTY_REPORT_REASONS: string[] = [];
 
 export function FeedCard({
+  canRequestNext = false,
   item,
   onCreatorHidden,
+  onRequestNext,
   shouldPlay,
   shouldMountPlayer,
   useFallbackPlayback,
@@ -309,6 +313,15 @@ export function FeedCard({
     [item.id, showShareNotice],
   );
 
+  const requestNextCircle = useCallback(() => {
+    if (!canRequestNext) {
+      return;
+    }
+
+    void triggerImpact('light');
+    onRequestNext?.();
+  }, [canRequestNext, onRequestNext]);
+
   const reactionStatus =
     reaction === 'liked' ? 'Liked' : reaction === 'disliked' ? 'Passed' : null;
 
@@ -509,6 +522,23 @@ export function FeedCard({
               testID="feed.share"
             >
               <Icon name="share" />
+            </Pressable>
+            <Pressable
+              accessibilityLabel={
+                canRequestNext ? 'Next circle' : 'No more queued circles'
+              }
+              accessibilityRole="button"
+              accessibilityState={{ disabled: !canRequestNext }}
+              disabled={!canRequestNext}
+              onPress={requestNextCircle}
+              style={({ pressed }) => [
+                styles.railButton,
+                !canRequestNext && styles.railButtonDisabled,
+                pressed && styles.pressed,
+              ]}
+              testID="feed.next"
+            >
+              <Icon name="chevronDown" />
             </Pressable>
           </View>
         </View>
@@ -878,6 +908,9 @@ const styles = StyleSheet.create({
     minHeight: 38,
     minWidth: 42,
     padding: 0,
+  },
+  railButtonDisabled: {
+    opacity: 0.34,
   },
   railLabel: {
     color: colors.textPrimary,

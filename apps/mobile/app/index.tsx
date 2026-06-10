@@ -26,7 +26,7 @@ import {
 } from '../src/components/mobile-chrome';
 import { useFeedQueue } from '../src/hooks/use-feed-queue';
 import { useRuntimeConfig } from '../src/hooks/use-runtime-config';
-import { shouldMountFeedPlayer } from '../src/lib/feed-queue';
+import { getNextFeedIndex, shouldMountFeedPlayer } from '../src/lib/feed-queue';
 import { useMobileShellStore } from '../src/store/mobile-shell-store';
 
 export default function HomeScreen() {
@@ -75,6 +75,31 @@ export default function HomeScreen() {
     listRef.current?.scrollToOffset({ animated: false, offset: 0 });
     void refresh({ preserveVisibleItems: true });
   }, [refresh]);
+
+  const onRequestNextFeedItem = useCallback(
+    (currentIndex: number) => {
+      const nextIndex = getNextFeedIndex(currentIndex, items.length);
+
+      if (nextIndex === null) {
+        return;
+      }
+
+      if (pageHeight > 0) {
+        listRef.current?.scrollToOffset({
+          animated: true,
+          offset: pageHeight * nextIndex,
+        });
+      } else {
+        listRef.current?.scrollToIndex({
+          animated: true,
+          index: nextIndex,
+        });
+      }
+
+      void setViewedIndex(nextIndex);
+    },
+    [items.length, pageHeight, setViewedIndex],
+  );
 
   const maintenanceMessage = configQuery.data?.copy.maintenanceMessage;
   const feedPageHeight = Math.max(pageHeight, 1);
@@ -221,8 +246,10 @@ export default function HomeScreen() {
         renderItem={({ item, index }) => (
           <View style={{ height: feedPageHeight }}>
             <FeedCard
+              canRequestNext={getNextFeedIndex(index, items.length) !== null}
               item={item}
               onCreatorHidden={removeCreator}
+              onRequestNext={() => onRequestNextFeedItem(index)}
               shouldPlay={index === activeIndex}
               shouldMountPlayer={shouldMountFeedPlayer(index, activeIndex)}
               useFallbackPlayback={useFallbackPlayback}
